@@ -194,7 +194,7 @@ describe('games', () => {
       best: { uci: 'e5f4', san: 'exf4' }, before: { type: 'cp', v: -160 }, after: { type: 'cp', v: -20 }, replyLine: [],
     } as unknown as ReviewedMove;
     expect(explain({ ...m, bestLine: ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2', 'Rb1'] })).toBe(
-      'exf4 was stronger. exf4 Bxf4 Qb6 Kh2 Qxb2 wins a pawn. Evaluation: Black is clearly better (-1.6) → about equal (-0.2).',
+      'exf4 was stronger. exf4 wins a pawn in a few moves. Evaluation: Black is clearly better (-1.6) → about equal (-0.2).',
     );
   });
   it('says what the answer to a mistake attacks, or that nothing is lost at once', () => {

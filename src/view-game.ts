@@ -31,6 +31,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   let variation: Variation | null = null;
   let demo: Demo | null = null;
   let playing = 0;
+  let shownFen = '';
   let flipped = r.side === 'b';
   let engine: Engine | undefined;
   let request = 0;
@@ -78,7 +79,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     demo = { kind, at };
     const chess = new Chess(kind === 'better' ? m.fenBefore : m.fenAfter);
     for (const san of sansOf(kind).slice(0, at)) chess.move(san);
-    board.show({ fen: chess.fen(), last: at ? chess.history({ verbose: true }).at(-1)!.lan : undefined });
+    shownFen = chess.fen();
+    board.show({ fen: shownFen, last: at ? chess.history({ verbose: true }).at(-1)!.lan : undefined });
     setEvalBar(bar, kind === 'better' ? m.before : m.after, flipped);
     for (const b of coach.querySelectorAll<HTMLElement>('[data-at]')) b.setAttribute('aria-current', String(b.dataset.at === `${kind} ${at}`));
     coach.querySelector<HTMLElement>('.undo')!.hidden = false;
@@ -189,7 +191,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         badge(m.cls, false),
         h('b', {}, numbered(m)),
         h('span', { style: `color:${CLS[m.cls].color}` }, t.cls[m.cls]),
-        h('span', { class: 'score' }, formatScore(m.after)),
+        // With lines below, each of them carries its own score.
+        m.replyLine.length ? null : h('span', { class: 'score' }, formatScore(m.after)),
       ),
       h('p', {}, explain(m)),
       m.replyLine.length ? replay('played', t.game.after(m.san), points.played) : '',
@@ -224,7 +227,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       { 'aria-label': t.game.wholeLine, title: t.game.wholeLine, onclick: () => rest.replaceWith(...sans.slice(until).map((san, i) => move(san, until + i))) },
       '…',
     );
-    return h('div', { class: 'line' }, h('button', { class: 'play', onclick: () => playDemo(kind, until) }, label), ...sans.slice(0, until).map(move), until < sans.length ? rest : null);
+    return h('div', { class: 'line' }, h('button', { class: 'play', onclick: () => playDemo(kind, until) }, label), ...sans.slice(0, until).map(move), until < sans.length ? rest : null, h('span', { class: 'score' }, formatScore(kind === 'better' ? r.moves[ply - 1].before : r.moves[ply - 1].after)));
   }
 
   /** Engine line whose moves can be clicked to see them on the board. */
@@ -301,6 +304,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const s = storyOf(r);
     if (!s) return null;
     const turn = s.move && [s.move.color === r.side ? t.story.turnMe : t.story.turnRival, ' ', jumpTo(s.move)];
+    // In a game of other people nobody is "you".
+    if (r.own === false) return s.move ? h('p', { class: 'story' }, t.story.turn, ' ', jumpTo(s.move)) : null;
     return h('p', { class: 'story' }, t.story[s.kind], t.story[s.kind] && turn ? ' ' : '', ...(turn ?? []));
   }
 
@@ -387,7 +392,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     return out;
   }
 
-  const mistakes = () => puzzlesFrom([{ review: r, side: r.side }]).length;
+  const mistakes = () => r.own !== false && puzzlesFrom([{ review: r, side: r.side }]).length;
 
   function summary() {
     const count = (c: Color, cls: Cls) => r.moves.filter((m) => m.color === c && m.cls === cls).length;
@@ -469,7 +474,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     {
       'aria-label': t.game.side,
       onchange: () => {
-        r.side = side.value as Color;
+        r.own = side.value !== 'none';
+        if (r.own) r.side = side.value as Color;
         moments = keyMoments(r);
         actions.changed();
         if (!variation) render();
@@ -477,10 +483,11 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     },
     h('option', { value: 'w' }, t.game.playedWhite),
     h('option', { value: 'b' }, t.game.playedBlack),
+    h('option', { value: 'none' }, t.game.playedNone),
   );
-  side.value = r.side;
+  side.value = r.own === false ? 'none' : r.side;
 
-  const position = () => (variation ? play(variation).fen() : ply ? r.moves[ply - 1].fenAfter : r.startFen);
+  const position = () => (demo ? shownFen : variation ? play(variation).fen() : ply ? r.moves[ply - 1].fenAfter : r.startFen);
   const copyItem = ([name, note]: string[], text: () => string) =>
     h(
       'button',

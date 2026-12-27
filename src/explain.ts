@@ -74,15 +74,16 @@ function reasons(m: ReviewedMove): string[] {
   const e = t.explain;
   const { wins, loses } = lineGap(m);
   const out: string[] = [];
-  if (wins) out.push(e.lineWins(wins.line.join(' '), wins.gain));
-  if (loses) out.push(e.lineLoses(loses.line.join(' '), -loses.gain));
+  if (wins) out.push(e.lineWins(wins.line, wins.gain));
+  if (loses) out.push(e.lineLoses(loses.line, -loses.gain));
   if (out.length) return out;
   const attack = answerThreat(m);
   if (attack) return [e.answerThreatens(attack.answer, attack.piece, attack.san)];
   const next = threat(m.fenBefore, m.best!.uci);
   if (next) return [e.threatens(m.best!.san, next.piece, next.san)];
-  // Saves the reader from looking for a tactic that is not there. After a blunder there is one, only further away.
-  return m.replyLine.length > 1 && m.cls !== 'blunder' ? [e.quiet] : [];
+  // Saves the reader from looking for a tactic that is not there.
+  if (m.replyLine.length < 2 || loses) return [];
+  return [m.cls === 'blunder' ? e.unseen : e.quiet];
 }
 
 /**

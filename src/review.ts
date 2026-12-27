@@ -453,6 +453,9 @@ export function reconcile(moves: { lan: string; color: string }[], evals: Line[]
   return out;
 }
 
+/** Moves kept of every engine line: enough to see what a mistake costs a few moves later. */
+const LINE = 10;
+
 export function buildReview(
   game: Game,
   prepared: Prepared,
@@ -480,7 +483,7 @@ export function buildReview(
     if (bookOpen && known) opening = known;
     bookOpen &&= loss < TRAP;
 
-    const bestLine = toSan(move.before, lines[0].pv);
+    const bestLine = toSan(move.before, lines[0].pv, LINE);
     const graded = {
       ply: i + 1,
       color,
@@ -501,7 +504,7 @@ export function buildReview(
       cls: bookOpen ? 'book' : classify(graded, reviewed[i - 1]),
       accuracy: moveAccuracy(loss),
       bestLine,
-      replyLine: toSan(move.after, evals[i + 1][0].pv),
+      replyLine: toSan(move.after, evals[i + 1][0].pv, LINE),
     });
   });
 
