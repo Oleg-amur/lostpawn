@@ -415,6 +415,7 @@ export const en = {
     average: (v: string) => `average of five: ${v}%`,
     smallSample: 'Too few games yet to call it a trend.',
     tooLate: (n: number) => `${plural(n, 'time', 'times')} the position was already lost, so there is nothing to train.`,
+    skipped: (n: number) => `Progress is compared over games in a row: ${plural(n, 'game', 'games')} in between ${n === 1 ? 'is' : 'are'} not reviewed yet.`,
     elsewhere: (n: number) => `Reviewed games outside this period or without a date: ${n}.`,
     undated: (n: number) => `Without a date, so not counted: ${n}.`,
     openGame: 'Open the game',

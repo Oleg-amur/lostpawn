@@ -7,7 +7,7 @@ import { openingName } from './openings';
 import { formatScore, numbered, scoreAt } from './review';
 import { inPeriod, playerSide, since } from './results';
 import { modeOf } from './sources';
-import { collect, mine, mistakeRate, motifOf, sideOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
+import { collect, lastRun, mine, mistakeRate, motifOf, sideOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
 import { getItem, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { badge, fold, h, svg } from './ui';
@@ -165,10 +165,12 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     filter.hidden = results.hidden = quality.hidden = blank;
 
     const games = mine(reviews.values(), nick(), mode, from);
-    const s = collect(games);
+    const { run, skipped } = lastRun(shown, games);
+    const s = collect(games, run);
     results.replaceChildren(resultsSection(shown, sideIn, s.flagged));
     const undated = from ? mine(reviews.values(), nick(), mode).filter((g) => !g.review.game.date).length : 0;
     note.replaceChildren(t.results.qualityNote(games.length, Math.max(shown.length, games.length)));
+    if (skipped && !s.change) note.append(' ', t.stats.skipped(skipped));
     if (undated && games.length) note.append(' ', t.stats.undated(undated), ' ', h('button', { class: 'link', onclick: allTime }, t.stats.period.all));
     if (!games.length) {
       focus.hidden = true;
@@ -221,6 +223,7 @@ function focusOn(s: Stats, train: (m: Motif) => void, { open, step }: Actions): 
   if (!top) return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
   const seen = (games: Mine[]) => mistakeRate(games, top.motif).toFixed(1);
   const half = s.change?.games;
+  const run = s.change?.run ?? [];
   const same = puzzles.filter((p) => motifOf(p.move) === top.motif);
   const { due, fresh, later } = sortOut(same);
   const ready = due.length + fresh.length;
@@ -234,7 +237,7 @@ function focusOn(s: Stats, train: (m: Motif) => void, { open, step }: Actions): 
       'p',
       { class: 'muted' },
       [
-        half && t.stats.lately(half, seen(s.games.slice(-2 * half, -half)), seen(s.games.slice(-half))),
+        half && t.stats.lately(half, seen(run.slice(-2 * half, -half)), seen(run.slice(-half))),
         half && half < 10 && s.insight.kind !== 'few' && t.stats.smallSample,
         top.count > same.length && t.stats.tooLate(top.count - same.length),
         s.insight.kind !== 'even' && insight(s),

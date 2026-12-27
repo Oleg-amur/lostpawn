@@ -2,7 +2,7 @@ import { DEFAULT_POSITION } from 'chess.js';
 import { epd, findMotifs, gameAccuracy, isError, lineGap, winFor, winWhite } from './review';
 import { endingOf, inPeriod } from './results';
 import { modeOf, parseClock, type Mode } from './sources';
-import type { Color, Review, ReviewedMove, Score } from './types';
+import type { Color, Game, Review, ReviewedMove, Score } from './types';
 
 export type Spot = 'opening' | 'middlegame' | 'endgame' | 'plenty' | 'half' | 'low' | 'fast' | 'normal' | 'slow';
 export type Bucket = { spot: Spot; moves: number; errors: number };
@@ -32,8 +32,8 @@ export type Stats = {
    */
   openings: { name: string; side: Color; games: number; scored: number; points: number; accuracy: number; after: number }[];
   brilliant: { review: Review; move: ReviewedMove }[];
-  /** Later half of the games against the earlier half; missing until both have enough games. */
-  change?: { games: number; accuracy: number; errors: number };
+  /** Later half of the last unbroken run of reviewed games against the earlier half; missing until both have enough games. */
+  change?: { games: number; accuracy: number; errors: number; /** What was compared, oldest first. */ run: Mine[] };
   /** Mistakes per 100 moves over everything. */
   average: number;
   insight: Insight;
@@ -160,7 +160,7 @@ export const rate = (b: { moves: number; errors: number }) => (b.moves ? (b.erro
 
 const buckets = (...spots: Spot[]): Bucket[] => spots.map((spot) => ({ spot, moves: 0, errors: 0 }));
 
-export function collect(games: Mine[]): Stats {
+export function collect(games: Mine[], run = games): Stats {
   const phases = buckets('opening', 'middlegame', 'endgame');
   const phaseAccuracy = PHASES.map((phase) => ({ phase, games: 0, accuracy: 0 }));
   const clock = buckets('plenty', 'half', 'low');
@@ -246,7 +246,7 @@ export function collect(games: Mine[]): Stats {
     flagged,
     openings: [...openings.values()].sort((a, b) => b.games - a.games).slice(0, 6),
     brilliant: brilliant.reverse(),
-    change: change(games.filter((g) => g.review.game.date)),
+    change: change(run.filter((g) => g.review.game.date)),
     average: rate(all),
     insight: insight(games.length, rate(all), [...phases, ...clock, ...thinking]),
   };
@@ -261,12 +261,27 @@ export function mistakeRate(games: Mine[], motif?: Motif): number {
 /** Fewer games than this in each half say more about luck than about progress. */
 const HALF = 5;
 
+/**
+ * The latest reviewed games with no unreviewed one between them, oldest first. Comparing across gaps would
+ * measure which games were picked for a review. `skipped` counts the gaps that keep the run too short.
+ */
+export function lastRun(played: Game[], games: Mine[]): { run: Mine[]; skipped: number } {
+  const reviewed = new Map(games.map((g) => [g.review.game.id, g]));
+  const order = played.filter((g) => g.date).sort((a, b) => b.date!.localeCompare(a.date!));
+  const from = order.findIndex((g) => reviewed.has(g.id));
+  if (from < 0) return { run: [], skipped: 0 };
+  const gap = order.findIndex((g, i) => i > from && !reviewed.has(g.id));
+  const last = order.slice(from, gap < 0 ? undefined : gap);
+  const skipped = order.slice(from, from + 2 * HALF).filter((g) => !reviewed.has(g.id)).length;
+  return { run: last.map((g) => reviewed.get(g.id)!).reverse(), skipped };
+}
+
 function change(games: Mine[]): Stats['change'] {
   const half = Math.min(20, Math.floor(games.length / 2));
   if (half < HALF) return undefined;
   const mean = (list: Mine[], of: (g: Mine) => number) => list.reduce((sum, g) => sum + of(g), 0) / list.length;
   const diff = (of: (list: Mine[]) => number) => of(games.slice(-half)) - of(games.slice(-2 * half, -half));
-  return { games: half, accuracy: diff((list) => mean(list, (g) => g.review.accuracy[g.side])), errors: diff((list) => mistakeRate(list)) };
+  return { games: half, run: games, accuracy: diff((list) => mean(list, (g) => g.review.accuracy[g.side])), errors: diff((list) => mistakeRate(list)) };
 }
 
 /** Names the weakest spot, but only when there is enough data to mean something. */

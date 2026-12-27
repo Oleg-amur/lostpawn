@@ -3,7 +3,7 @@ import { Batch } from '../src/batch';
 import { bookMoves, buildReview, epd, prepare, scoreAt, winWhite } from '../src/review';
 import { fromPgn, modeOf } from '../src/sources';
 import { endingOf, inPeriod, playerSide, share, since, tally } from '../src/results';
-import { collect, mine, mistakeRate, openingOf, phaseOf, phasesOf } from '../src/stats';
+import { collect, lastRun, mine, mistakeRate, openingOf, phaseOf, phasesOf } from '../src/stats';
 import type { Game, Line } from '../src/types';
 import { CLUB, OPERA } from './games';
 
@@ -51,6 +51,18 @@ it('compares halves by mistakes per 100 moves, so that long games do not look wo
   expect(mistakeRate(one, 'lostPiece')).toBe(0);
   expect(collect(games(4, 'w')).change).toBeUndefined();
   expect(collect([...games(5, 'b'), ...games(5, 'w')]).change).toMatchObject({ games: 5, errors: expect.closeTo(100 / 7) });
+});
+
+it('compares only games in a row, not those picked for a review', () => {
+  const played = Array.from({ length: 14 }, (_, i) => ({ ...club('w').game, id: `g${i}`, date: `2026-12-${10 + i}` }));
+  const reviewed = (skip: number[]) => played.filter((_, i) => !skip.includes(i)).map((game) => ({ review: { ...club('w'), game }, side: 'w' as const, score: null }));
+  const ids = (skip: number[]) => lastRun(played, reviewed(skip)).run.map((g) => g.review.game.id);
+  expect(ids([])).toHaveLength(14);
+  // The newest one is not reviewed yet, number 2 is missing: ten in a row are left.
+  expect(ids([2, 13])).toEqual(played.slice(3, 13).map((g) => g.id));
+  const { run, skipped } = lastRun(played, reviewed([6, 9]));
+  expect([run.length, skipped]).toEqual([4, 2]);
+  expect(collect(reviewed([6, 9]), run).change).toBeUndefined();
 });
 
 it('judges the opening apart from the rest of the game', () => {
