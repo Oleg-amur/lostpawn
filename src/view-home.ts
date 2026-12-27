@@ -7,11 +7,26 @@ import { formatTimeControl, modeOf, openInput } from './sources';
 import { sideOf } from './stats';
 import { getItem, setItem } from './store';
 import type { Game, Review } from './types';
+import { Board } from './board';
+import { streak } from './progress';
 import { badge, h, toast } from './ui';
 
 const PAGE = 50;
 
-export function homeView(reviews: Map<string, Review>, open: (g: Game) => void, add: (reviews: Review[]) => number): View {
+type Actions = {
+  open: (g: Game) => void;
+  add: (reviews: Review[]) => number;
+  example: () => void;
+  train: () => void;
+  /** Puzzles to repeat today and new ones. */
+  waiting: number;
+};
+
+/** Anderssen's queen sacrifice from the Immortal Game, the same game the example opens. */
+const SHOWCASE = { fen: 'r1bk2nr/p2p1pNp/n2B1Q2/1p1NP2P/6P1/3P4/P1P1K3/q5b1 b - - 2 22', last: 'f3f6', cls: 'brilliant', locked: true } as const;
+
+export function homeView(reviews: Map<string, Review>, { open, add, example, train, waiting }: Actions): View {
+
   const nick = h('input', {
     id: 'nick',
     value: getItem('nick'),
@@ -49,6 +64,7 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void, 
   }
 
   function draw() {
+    if (first && (archive || reviews.size)) layout();
     const all = allGames();
     const mode = savedMode();
     const games = mode ? all.filter((g) => modeOf(g.timeControl) === mode) : all;
@@ -162,53 +178,91 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void, 
     file.value = '';
   }
 
+  const search_ = h(
+    'form',
+    {
+      class: 'search',
+      onsubmit: (e: Event) => {
+        e.preventDefault();
+        void search();
+      },
+    },
+    h('label', { for: 'nick', class: 'sr' }, t.home.nick),
+    nick,
+    load,
+  );
+  const paste = h(
+    'details',
+    { class: 'paste' },
+    h('summary', {}, t.home.paste),
+    h('label', { for: 'pgn', class: 'sr' }, t.home.pasteLabel),
+    input,
+    inputStatus,
+    openBtn,
+  );
+  const backup = h(
+    'details',
+    { class: 'paste' },
+    h('summary', {}, t.backup.title),
+    h('p', { class: 'muted' }, t.backup.text),
+    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: saveBackup }, t.backup.save), h('button', { class: 'btn', onclick: () => file.click() }, t.backup.load)),
+    file,
+  );
+
+  /** The first visit: what this is, one field, and an example for those who only want to look. */
+  let board: Board | undefined;
+  function welcome() {
+    board = new Board('w', () => {});
+    board.show(SHOWCASE);
+    return h(
+      'div',
+      { class: 'welcome' },
+      h(
+        'div',
+        {},
+        h('h1', {}, t.home.welcome),
+        h('p', { class: 'lead' }, t.home.lead),
+        search_,
+        h('div', { class: 'row' }, h('button', { class: 'link', onclick: example }, t.home.example)),
+        paste,
+        status,
+      ),
+      h('figure', {}, board.el, h('figcaption', {}, badge('brilliant', false), t.home.showcase)),
+      h('ol', { class: 'steps' }, ...t.home.steps.map(([title, text]) => h('li', {}, h('b', {}, title), h('span', { class: 'muted' }, text)))),
+    );
+  }
+
+  /** What to do today; nothing to show until there are own mistakes. */
+  function todayCard() {
+    if (!waiting) return '';
+    const days = streak();
+    return h(
+      'div',
+      { class: 'today' },
+      h('div', {}, h('b', {}, t.home.today(Math.min(waiting, 5))), h('span', { class: 'muted' }, days > 1 ? t.train.streak(days) : t.home.todayNote)),
+      h('button', { class: 'btn primary', onclick: train }, t.home.trainNow),
+    );
+  }
+
+  const el = h('section', { class: 'home' });
+  let first = false;
+  function layout() {
+    first = !archive && !reviews.size;
+    board?.destroy();
+    board = undefined;
+    el.classList.toggle('first', first);
+    if (first) el.replaceChildren(welcome(), backup);
+    else el.replaceChildren(h('h1', {}, t.home.title), search_, paste, todayCard(), filter, list, status, more, backup);
+  }
+
+  layout();
   draw();
   return {
     refresh: draw,
-    destroy: () => (alive = false),
-    el: h(
-      'section',
-      { class: 'home' },
-      h('h1', {}, t.home.title),
-      h(
-        'form',
-        {
-          class: 'search',
-          onsubmit: (e: Event) => {
-            e.preventDefault();
-            void search();
-          },
-        },
-        h('label', { for: 'nick', class: 'sr' }, t.home.nick),
-        nick,
-        load,
-      ),
-      h(
-        'details',
-        { class: 'paste' },
-        h('summary', {}, t.home.paste),
-        h('label', { for: 'pgn', class: 'sr' }, t.home.pasteLabel),
-        input,
-        inputStatus,
-        openBtn,
-      ),
-      filter,
-      list,
-      status,
-      more,
-      h(
-        'details',
-        { class: 'paste' },
-        h('summary', {}, t.backup.title),
-        h('p', { class: 'muted' }, t.backup.text),
-        h(
-          'div',
-          { class: 'row' },
-          h('button', { class: 'btn', onclick: saveBackup }, t.backup.save),
-          h('button', { class: 'btn', onclick: () => file.click() }, t.backup.load),
-        ),
-        file,
-      ),
-    ),
+    destroy: () => {
+      alive = false;
+      board?.destroy();
+    },
+    el,
   };
 }

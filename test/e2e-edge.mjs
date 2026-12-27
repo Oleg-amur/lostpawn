@@ -23,7 +23,7 @@ async function open(viewport = { width: 1280, height: 860 }) {
     await page.click('nav >> text=Games');
     await page.click('text=Paste a link or PGN');
     await page.fill('#pgn', pgn);
-    await page.click('text=Review >> nth=0');
+    await page.click('.paste .btn >> nth=0');
   };
   return { page, errors, paste, shot: (name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }) };
 }
@@ -52,7 +52,9 @@ async function rareCases() {
 
   // Only this game's mistake; the queen is the wrong piece, the rook the right one.
   await page.click('text=Retry mistakes');
-  await page.waitForSelector('text=1 of 1 left');
+  await page.waitForSelector('.dots');
+  assert.equal(await page.locator('.dots li').count(), 1);
+  await page.waitForTimeout(700);
   const promote = async (piece) => {
     const box = await page.locator('cg-board').boundingBox();
     const at = (rank) => [box.x + (2.5 * box.width) / 8, box.y + ((8.5 - rank) * box.height) / 8];
@@ -177,8 +179,45 @@ async function cancelWhileTheBookLoads() {
   assert.equal(await page.locator('.game').count(), 0, 'a cancelled review was saved');
 }
 
+/** The example opens at once, can be trained, and leaves no trace among the user's games. */
+async function example() {
+  const { page, errors, shot } = await open();
+  await page.goto(`http://localhost:${port}/`);
+  await page.click('text=Or look at an example');
+  await page.waitForSelector('.moments button');
+  await page.click('text=Go through key moments');
+  await page.waitForSelector('text=/^Moment 1 of/');
+  await shot('example');
+  await page.click('nav >> text=Statistics');
+  await page.waitForSelector('.intro');
+  await page.click('.intro .btn');
+  await page.waitForSelector('.welcome');
+  assert.equal(await page.evaluate(() => localStorage.getItem('zevok:progress')), null);
+  assert.deepEqual(errors, []);
+}
+
+/** A puzzle solved today returns after three days, a missed one tomorrow. */
+async function repetition() {
+  const { page, paste } = await open();
+  await page.goto(`http://localhost:${port}/`);
+  await paste(MATE);
+  await page.waitForSelector('.summary');
+  await page.click('text=Retry mistakes');
+  const count = await page.locator('.dots li').count();
+  for (let i = 0; i < count; i++) {
+    await page.click('text=Show the answer');
+    await page.click('.train .btn.primary');
+  }
+  await page.click('nav >> text=Training');
+  await page.waitForSelector('text=Done for today');
+  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
+  await page.reload();
+  await page.click('.today .btn');
+  assert.equal(await page.locator('.dots li').count(), count);
+}
+
 try {
-  await Promise.all([brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
+  await Promise.all([example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
   console.log('ok');
 } finally {
   await browser.close();

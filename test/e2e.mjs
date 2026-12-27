@@ -64,6 +64,10 @@ try {
   await page.waitForSelector('.summary', { timeout: 120_000 });
   console.log('club game, 14 plies:', Date.now() - t, 'ms');
   await shot('summary');
+  assert.ok((await page.locator('.moments button').count()) > 0);
+  // Details are folded; once opened they stay open.
+  assert.equal(await page.locator('.phases').isVisible(), false);
+  await page.click('.summary .fold summary');
   // The opening has its own part, and its moves lead to the board.
   await page.waitForSelector('.theory li');
   assert.match(await page.textContent('.phases'), /^Accuracy by phase\d+Opening\d+$/);
@@ -94,6 +98,8 @@ try {
   // Training: every tried move is kept with where it leads.
   await page.click('nav >> text=Training');
   await page.waitForSelector('.feedback');
+  // The rival's move is played out before the board opens.
+  await page.waitForTimeout(700);
   await shot('train');
   const tries = () => page.locator('.try').evaluateAll((els) => els.map((x) => x.dataset.uci));
   const current = () => page.locator('.try [aria-current]').getAttribute('data-at');
@@ -125,7 +131,14 @@ try {
   await page.waitForSelector('text=/more strong moves? below|no other strong moves/');
   console.log('tries:', (await page.locator('.try').allTextContents()).join('\n  '));
   await shot('train-answer');
-  await page.click('.train .btn.primary');
+  // The end of the session says how it went and what comes next.
+  for (let i = 0; i < 6 && !(await page.locator('.train.over').count()); i++) {
+    if (await page.locator('text=Show the answer').count()) await page.click('text=Show the answer');
+    await page.click('.train .btn.primary');
+  }
+  await page.waitForSelector('text=/^0 of \\d at the first try$/');
+  await page.click('nav >> text=Training');
+  await page.waitForSelector('text=Done for today');
 
   // Paste a PGN.
   await page.click('nav >> text=Games');

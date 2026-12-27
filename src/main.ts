@@ -2,18 +2,20 @@ import '@fontsource-variable/golos-text';
 import 'chessground/assets/chessground.base.css';
 import 'chessground/assets/chessground.cburnett.css';
 import './style.css';
-import { restore } from './archive';
+import { archive, restore } from './archive';
+import { readReviews } from './backup';
 import { Batch } from './batch';
 import { analyseAll } from './engine';
 import { APP, lang, LANGS, setLang, t, type Lang } from './i18n';
 import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
-import { trainView, type Source } from './view-train';
+import { setSound, soundOn } from './sound';
+import { trainView, waiting, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
-import { motifOf, type Motif } from './stats';
+import { motifOf, sideOf, type Motif } from './stats';
 import { getItem, loadReviews, saveReview } from './store';
-import { h, toast } from './ui';
+import { h, svg, toast } from './ui';
 import type { Color, Game, Review, ReviewedMove } from './types';
 
 export type View = { el: HTMLElement; destroy?: () => void; refresh?: () => void };
@@ -51,7 +53,25 @@ function drawHeader(tab?: Tab) {
   header.replaceChildren(
     h('button', { class: 'logo', onclick: () => showHome(), 'aria-label': `${APP}, ${t.nav.logo}` }, APP, h('i', { 'aria-hidden': 'true' }, '??')),
     h('nav', {}, link('home', showHome), link('train', () => showTrain()), link('stats', showStats)),
-    h('div', { class: 'end' }, running, language),
+    h('div', { class: 'end' }, running, sound(), language),
+  );
+}
+
+function sound() {
+  const on = soundOn();
+  return h(
+    'button',
+    {
+      class: 'sound',
+      'aria-pressed': String(on),
+      'aria-label': t.nav.sound,
+      title: t.nav.sound,
+      onclick: (e: Event) => {
+        setSound(!on);
+        (e.currentTarget as HTMLElement).replaceWith(sound());
+      },
+    },
+    svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: `M4 9v6h4l5 4V5L8 9z ${on ? 'M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11' : 'm17 9.5 5 5m0-5-5 5'}` })),
   );
 }
 
@@ -86,7 +106,9 @@ function show(view: View, tab?: Tab, again?: () => void) {
 }
 
 function showHome() {
-  show(homeView(reviews, openGame, restoreReviews), 'home', showHome);
+  const sources = allSources();
+  const actions = { open: openGame, add: restoreReviews, example: showExample, train: () => showTrain(), waiting: waiting(sources) };
+  show(homeView(reviews, actions), 'home', showHome);
 }
 
 /** Adds reviews from a backup file, keeping the deeper one where both exist. Returns how many were added. */
@@ -101,11 +123,25 @@ function restoreReviews(found: Review[]): number {
   return added.size;
 }
 
+const allSources = (): Source[] => {
+  const nick = archive?.nick ?? getItem('nick').toLowerCase();
+  return [...reviews.values()].map((review) => ({ review, side: sideOf(review, nick) ?? review.side }));
+};
+
+/** A famous game reviewed in advance, so that the app can be tried at once. It never joins the user's own games. */
+async function showExample() {
+  try {
+    const [review] = readReviews(await (await fetch('example.json', { signal: AbortSignal.timeout(20_000) })).json());
+    showReview(review, 0, true);
+  } catch {
+    toast(t.errors.generic);
+  }
+}
+
 /** All puzzles, those of the given games, or only one kind of mistake in them. */
 function showTrain(games?: Source[], motif?: Motif) {
   const only = motif && { label: t.stats.motifs[motif], test: (m: ReviewedMove) => motifOf(m) === motif };
-  const sources = games ?? [...reviews.values()].map((review) => ({ review, side: review.side }));
-  show(trainView(sources, showReview, showHome, only), 'train', () => showTrain(games, motif));
+  show(trainView(games ?? allSources(), (r, ply) => showReview(r, ply, !reviews.has(r.game.id)), showHome, !!games, only), 'train', () => showTrain(games, motif));
 }
 
 function showStats() {
@@ -121,17 +157,18 @@ async function keep(r: Review) {
   toast(t.errors.storage, 10_000);
 }
 
-function showReview(r: Review, ply = 0) {
+function showReview(r: Review, ply = 0, example = false) {
   show(
     gameView(r, ply, {
       book: loadBook,
-      deeper: r.nodes < DEEP ? () => analyse(r.game, r.side, DEEP) : undefined,
-      changed: () => void keep(r),
+      deeper: r.nodes < DEEP && !example ? () => analyse(r.game, r.side, DEEP) : undefined,
+      changed: () => void (example || keep(r)),
+      example,
       moved: (to) => (ply = to),
       train: () => showTrain([{ review: r, side: r.side }]),
     }),
     undefined,
-    () => showReview(r, ply),
+    () => showReview(r, ply, example),
   );
 }
 

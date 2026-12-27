@@ -2,7 +2,7 @@
 
 Free chess game review that runs entirely in the browser. Enter a chess.com username, a lichess link or a PGN and get every move graded and explained, puzzles from your own mistakes, and statistics over many games. Interface in English, Ukrainian and Russian.
 
-There is no server: Stockfish 19 (lite) runs on your device, and games and reviews stay in the browser (IndexedDB), tied to the site's address. A backup file on the Games page moves them elsewhere.
+There is no server: Stockfish 19 (lite) runs on your device, and games and reviews stay in the browser (IndexedDB), tied to the site's address. A backup file on the Games page moves them and the training progress elsewhere.
 
 ```
 npm install
@@ -30,6 +30,12 @@ Engine scores become win probability (the Lichess curve). A move loses the diffe
 Opening moves from the book are labelled Book unless they lose 20 or more: the book also names traps.
 
 A piece does not count as given up when taking it loses as much elsewhere, when it was lost anyway, or when the move answers a check. The rules are in `classify` and `sacrifice` in `src/review.ts`; bump `RULES` after changing them so that saved reviews are regraded.
+
+## Training
+
+Puzzles are your own mistakes, unless the position was already lost, in sessions of five. One solved at the first try returns after 3, 7, 21, 60 and then every 180 days; a missed one returns the next day. The intervals are in `src/progress.ts`.
+
+`public/example.json` is the game offered on the first visit: a backup with one review, loaded without saving it.
 
 ## Credits
 
