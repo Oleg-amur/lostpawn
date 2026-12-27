@@ -288,6 +288,14 @@ td .disc { display: inline-block; margin-right: .25rem; }
 .menu > div button { display: grid; width: 100%; padding: .375rem .75rem; border-radius: 6px; text-align: left; }
 .menu > div button:hover { background: var(--line); }
 
+/* The column is as tall as the board: the graph stays in place and long texts scroll inside. */
+@media (min-width: 861px) {
+  .game-review .right { contain: size; }
+  .game-review .right > * { flex: none; }
+  .game-review .coach { flex: 0 1 auto; min-height: 10rem; overflow-y: auto; }
+  .game-review .moves { flex: 1 1 0; height: auto; min-height: 7rem; }
+}
+
 /* training */
 .train .board { width: round(down, 100%, 8px); }
 .train .right { padding-top: 1rem; }

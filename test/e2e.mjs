@@ -174,6 +174,24 @@ try {
   await page.click('.menu summary');
   await page.mouse.click(5, 400);
   assert.equal(await page.getAttribute('.menu', 'open'), null);
+
+  // The graph stays where it is, in view, while the moves are paged through.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const places = new Set();
+  for (const key of ['Home', ...Array(9).fill('ArrowRight'), 'End']) {
+    await page.keyboard.press(key);
+    places.add(await page.evaluate(() => {
+      const box = document.querySelector('.graphbox').getBoundingClientRect();
+      const right = document.querySelector('.tools').getBoundingClientRect().bottom - document.querySelector('.left').getBoundingClientRect().bottom;
+      return `${box.top} ${box.bottom < innerHeight} ${right < 1} ${scrollY}`;
+    }));
+  }
+  console.log('graph:', [...places]);
+  assert.equal(places.size, 1);
+  assert.match([...places][0], /true true 0$/);
+  await page.keyboard.press('Home');
+  await shot('summary-720');
+  await page.setViewportSize({ width: 1280, height: 860 });
   // Flip the board, then play a move on it: starts a side line.
   await page.click('[aria-label="Flip the board"]');
   await page.click('[aria-label="To the start"]');

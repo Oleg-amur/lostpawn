@@ -78,6 +78,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   function render() {
     request++;
     engine?.stop();
+    coach.scrollTop = 0;
     if (variation) renderVariation(variation);
     else renderMove();
     setCursor(variation ? variation.base : ply);
@@ -380,7 +381,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
 
   const el = h(
     'section',
-    { class: 'review' },
+    { class: 'review game-review' },
     h(
       'div',
       { class: 'left' },
@@ -404,8 +405,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     h(
       'div',
       { class: 'right' },
-      coach,
       graph,
+      coach,
       moves,
       h(
         'div',
