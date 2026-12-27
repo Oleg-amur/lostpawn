@@ -62,6 +62,15 @@ describe('classify', () => {
     expect(grade(opera, 'Qb8+', [mate, line(100, 'b3e6')], { type: 'mate', v: 1 })).toBe('brilliant');
     expect(grade(opera, 'Qb8+', [mate, line(1500, 'b3e6')], { type: 'mate', v: 1 })).toBe('brilliant');
     expect(grade(start, 'e4', [line(30, 'e2e4'), line(25, 'd2d4')], cp(30))).toBe('best');
+    // Another mate just as near makes the queen a detour.
+    expect(grade(opera, 'Qb8+', [mate, { ...mate, pv: ['b3b7'] }], { type: 'mate', v: 1 })).toBe('best');
+  });
+  it('does not praise a rook given up in a game that is won anyway', () => {
+    // From a real game: queen and rook against a pawn, and a long mate after the rook takes it.
+    const fen = '2r5/p2K4/2P5/8/P7/5k2/8/6q1 b - - 1 58';
+    const mate = (v: number, move: string): Line => ({ score: { type: 'mate', v }, pv: [move], depth: 10 });
+    expect(grade(fen, 'Rxc6', [mate(-9, 'c8c6'), line(-1200, 'c8a8')], { type: 'mate', v: -8 })).toBe('best');
+    expect(grade(fen, 'Rxc6', [mate(-7, 'g1d4'), mate(-9, 'c8c6')], { type: 'mate', v: -8 })).toBe('excellent');
   });
 });
 

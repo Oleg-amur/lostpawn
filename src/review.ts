@@ -178,10 +178,13 @@ export function toSan(fen: string, pv: string[], max = 6): string[] {
 // ---------- classification ----------
 
 /** Bump when the rules below change: saved reviews are regraded on load. */
-export const RULES = 4;
+export const RULES = 5;
 
 /** Standing this well without the sacrifice (about +5) means it was not needed. */
 const WON = 86;
+
+/** In a won game only a short mating attack is worth praise; a longer mate is just winning. */
+const SHORT_MATE = 5;
 
 /** The book also names traps. A move that loses this much is a blunder there too; dubious gambits lose 5-15. */
 const TRAP = 20;
@@ -252,14 +255,18 @@ export function classify(m: Gradable, prev?: { loss: number; uci: string; fenBef
     const second = m.alt ? winFor(m.alt, m.color) : before;
     if (after >= 50) {
       const given = sacrifice(m);
-      const mates = mateFor(m.after, m.color) > 0;
+      const mate = mateFor(m.after, m.color);
       // What was on offer without the sacrifice.
       const without = isBest ? second : before;
       // Holding a draw is only worth it when nothing else held it.
       const matters = after >= 55 || after - without >= 5;
       if (given && matters && without < WON) return 'brilliant';
-      // Giving up the moved rook or queen to force mate counts however good the rest was.
-      if (given && mates && VALUE[given.piece] >= 5 && given.square === m.uci.slice(2, 4)) return 'brilliant';
+      // Giving up the moved rook or queen for a quick mate counts in a won game too, unless the
+      // game was about to end just as quickly without it.
+      const other = isBest ? m.alt : m.before;
+      const otherMate = other ? mateFor(other, m.color) : 0;
+      const quick = mate > 0 && mate <= SHORT_MATE && (!otherMate || otherMate > mate + 2);
+      if (given && quick && VALUE[given.piece] >= 5 && given.square === m.uci.slice(2, 4)) return 'brilliant';
     }
     if (isBest && before - second >= 15 && second < WON && after >= 40 && !chess.inCheck()) {
       const move = chess.move(m.uci);
@@ -299,7 +306,7 @@ export function regrade(r: Review): boolean {
     }
     // Early reviews lack the second choice, so praise in them can be withdrawn but not added.
     if (m.alt) m.cls = classify(m, r.moves[i - 1]);
-    else if (m.cls === 'brilliant' && (winFor(m.after, m.color) < 55 || !sacrifice(m))) m.cls = m.best?.uci === m.uci ? 'best' : 'excellent';
+    else if (m.cls === 'brilliant' && (winFor(m.after, m.color) < 55 || mateFor(m.after, m.color) > SHORT_MATE || !sacrifice(m))) m.cls = m.best?.uci === m.uci ? 'best' : 'excellent';
   });
   r.rules = RULES;
   return true;

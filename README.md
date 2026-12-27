@@ -25,7 +25,7 @@ Engine scores become win probability (the Lichess curve). A move loses the diffe
 | Inaccuracy / Mistake / Blunder | loses 5–10 / 10–20 / 20 or more |
 | Miss | loses 10 or more right after the opponent's own mistake, without ending up worse |
 | Great | the best move when the second best loses 15 or more, except obvious captures and answers to a check |
-| Brilliant | best or nearly best, really gives up a piece, does not leave you worse, and you were not already winning (about +5) without it. Two limits: giving up the moved rook or queen to force mate always counts, and a sacrifice that only keeps a draw counts when other moves lose it |
+| Brilliant | best or nearly best, really gives up a piece, does not leave you worse, and you were not already winning (about +5) without it. Two limits: giving up the moved rook or queen for mate in 5 or less also counts in a won game, unless mate was as near without it, and a sacrifice that only keeps a draw counts when other moves lose it |
 
 Opening moves from the book are labelled Book unless they lose 20 or more: the book also names traps.
 
