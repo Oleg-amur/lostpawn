@@ -64,6 +64,15 @@ try {
   await page.waitForSelector('.summary', { timeout: 120_000 });
   console.log('club game, 14 plies:', Date.now() - t, 'ms');
   await shot('summary');
+  // The opening has its own part, and its moves lead to the board.
+  const start = await page.textContent('.opening');
+  console.log('opening:', start);
+  assert.match(start, /opening accuracy.*Book moves up to move \d.*left the book first.*costliest opening move: [56]\.\w+\. Better: /);
+  const slip = page.locator('.opening .link').last();
+  const slipName = await slip.textContent();
+  await slip.click();
+  assert.equal(await page.textContent('.verdict b'), slipName);
+  await page.click('[aria-label="To the start"]');
 
   await page.click('.moves button[data-ply="11"]');
   await page.waitForSelector('.verdict');

@@ -3,7 +3,7 @@ import type { Batch } from './batch';
 import { modeFilter, periodFilter, savedMode, savedPeriod } from './filter';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
-import { numbered } from './review';
+import { formatScore, numbered, scoreAt } from './review';
 import { inPeriod, playerSide, since } from './results';
 import { modeOf } from './sources';
 import { collect, mine, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
@@ -257,9 +257,10 @@ function openings(s: Stats) {
     'section',
     {},
     h('h3', {}, t.stats.openings),
+    h('p', { class: 'muted' }, t.stats.openingsNote),
     h(
       'div',
-      { class: 'tablebox' },
+      { class: 'tablebox openings' },
       h(
         'table',
         {},
@@ -275,6 +276,7 @@ function openings(s: Stats) {
               h('td', {}, o.games),
               h('td', {}, o.scored ? `${((o.points / o.scored) * 100).toFixed(0)}%` : '–'),
               h('td', {}, `${o.accuracy.toFixed(0)}%`),
+              h('td', {}, formatScore(scoreAt(o.after))),
             ),
           ),
         ),

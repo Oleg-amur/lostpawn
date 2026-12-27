@@ -246,6 +246,8 @@ td .disc { display: inline-block; margin-right: .25rem; }
 .accuracy .b { background: #0b0f0d; color: var(--bone); }
 .accuracy b { font-size: 1.5rem; line-height: 1.2; }
 .accuracy small { color: inherit; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opening { display: grid; gap: .25rem; }
+.opening h3, .opening p { margin: 0; }
 .counts { display: grid; grid-template-columns: 1fr 10rem 1fr; row-gap: .125rem; align-items: center; text-align: center; }
 .counts span { display: flex; align-items: center; gap: .5rem; }
 .counts .badge { display: inline-grid; }

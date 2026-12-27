@@ -1,7 +1,8 @@
-import { findMotifs, isError, winFor } from './review';
+import { DEFAULT_POSITION } from 'chess.js';
+import { epd, findMotifs, gameAccuracy, isError, winFor, winWhite } from './review';
 import { endingOf, inPeriod } from './results';
 import { modeOf, parseClock, type Mode } from './sources';
-import type { Color, Review, ReviewedMove } from './types';
+import type { Color, Review, ReviewedMove, Score } from './types';
 
 export type Spot = 'opening' | 'middlegame' | 'endgame' | 'plenty' | 'half' | 'low' | 'fast' | 'normal' | 'slow';
 export type Bucket = { spot: Spot; moves: number; errors: number };
@@ -24,8 +25,11 @@ export type Stats = {
   winning: { had: number; won: number };
   /** Games lost on time, and how many of them were not worse on the board. */
   flagged: { games: number; notWorse: number };
-  /** `scored` leaves out unfinished games. */
-  openings: { name: string; side: Color; games: number; scored: number; points: number; accuracy: number }[];
+  /**
+   * `scored` leaves out unfinished games. `accuracy` covers the opening only, and `after` is the
+   * player's average win probability at its end.
+   */
+  openings: { name: string; side: Color; games: number; scored: number; points: number; accuracy: number; after: number }[];
   brilliant: { review: Review; move: ReviewedMove }[];
   /** Mistakes per 100 moves over everything. */
   average: number;
@@ -57,6 +61,42 @@ export function phaseOf(fen: string): 0 | 1 | 2 {
   // Six pieces or fewer besides kings and pawns: the endgame, same border Lichess uses.
   if ((board.match(/[nbrq]/gi) ?? []).length <= 6) return 2;
   return Number(move) <= 10 ? 0 : 1;
+}
+
+export type Opening = {
+  /** Missing for a side that has not moved. */
+  accuracy: { w?: number; b?: number };
+  /** The last book move, and the move that left the book. */
+  book?: ReviewedMove;
+  left?: ReviewedMove;
+  /** The costliest inaccuracy or error of each side. */
+  slip: { w?: ReviewedMove; b?: ReviewedMove };
+  after: Score;
+  /** The game ended before the opening did. */
+  whole: boolean;
+};
+
+/** How the opening went: the first ten moves, or longer while the book lasts. */
+export function openingOf(r: Review): Opening | null {
+  // A game set up from another position has no opening.
+  if (epd(r.startFen) !== epd(DEFAULT_POSITION)) return null;
+  const end = r.moves.findIndex((m) => m.cls !== 'book' && phaseOf(m.fenBefore) !== 0);
+  const moves = end < 0 ? r.moves : r.moves.slice(0, end);
+  const wins = [moves[0].before, ...moves.map((m) => m.after)].map(winWhite);
+  const accuracies = moves.map((m) => m.accuracy);
+  const colors = moves.map((m) => m.color);
+  const accuracy = (c: Color) => (colors.includes(c) ? gameAccuracy(wins, accuracies, colors, c) : undefined);
+  const slip = (c: Color) =>
+    moves.filter((m) => m.color === c && (isError(m.cls) || m.cls === 'inaccuracy')).sort((a, b) => b.loss - a.loss)[0];
+  const book = moves.findLast((m) => m.cls === 'book');
+  return {
+    accuracy: { w: accuracy('w'), b: accuracy('b') },
+    book,
+    left: book && r.moves[book.ply],
+    slip: { w: slip('w'), b: slip('b') },
+    after: moves.at(-1)!.after,
+    whole: end < 0,
+  };
 }
 
 /** Working out a motif takes milliseconds and the page is redrawn often. A review never changes its moves. */
@@ -135,11 +175,14 @@ export function collect(games: Mine[]): Stats {
       flagged.games++;
       if (winFor(review.moves.at(-1)!.after, side) >= 50) flagged.notWorse++;
     }
-    if (review.opening) {
+    const start = review.opening ? openingOf(review) : null;
+    const accuracy = start?.accuracy[side];
+    if (review.opening && start && accuracy !== undefined) {
       const name = review.opening.split(':')[0];
       const key = `${side}${name}`;
-      const o = openings.get(key) ?? { name, side, games: 0, scored: 0, points: 0, accuracy: 0 };
-      o.accuracy = (o.accuracy * o.games + review.accuracy[side]) / (o.games + 1);
+      const o = openings.get(key) ?? { name, side, games: 0, scored: 0, points: 0, accuracy: 0, after: 0 };
+      o.accuracy = (o.accuracy * o.games + accuracy) / (o.games + 1);
+      o.after = (o.after * o.games + winFor(start.after, side)) / (o.games + 1);
       o.games++;
       if (score !== null) {
         o.scored++;

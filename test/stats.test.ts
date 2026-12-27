@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import { Batch } from '../src/batch';
-import { buildReview, prepare } from '../src/review';
+import { buildReview, epd, prepare, scoreAt, winWhite } from '../src/review';
 import { fromPgn, modeOf } from '../src/sources';
 import { endingOf, inPeriod, playerSide, share, since, tally } from '../src/results';
-import { collect, mine, phaseOf } from '../src/stats';
+import { collect, mine, openingOf, phaseOf } from '../src/stats';
 import type { Game, Line } from '../src/types';
-import { CLUB } from './games';
+import { CLUB, OPERA } from './games';
 
 const club = (side: 'w' | 'b' = 'w') => {
   const p = prepare(CLUB);
@@ -41,6 +41,38 @@ it('collects errors of the right player only', () => {
   expect(s.clock[0].errors).toBe(1);
   const rival = collect(mine(reviews, 'rival', ''));
   expect(rival).toMatchObject({ errorsPerGame: 0, winning: { had: 1, won: 1 } });
+});
+
+it('judges the opening apart from the rest of the game', () => {
+  const p = prepare(OPERA);
+  const review = (bookPlies: number, score: (i: number) => number) => {
+    const book = Object.fromEntries(p.moves.slice(0, bookPlies).map((m) => [epd(m.after), 'Philidor Defense: Main']));
+    const evals = p.positions.map((_, i): Line[] => [{ score: { type: 'cp', v: score(i) }, pv: ['a2a3'], depth: 1 }]);
+    return buildReview(fromPgn(OPERA), p, evals, book, 'w', 1);
+  };
+  // White slips on 8.Nc3 (ply 15), and throws the game away on 13.Rxd7 (ply 25).
+  const r = review(5, (i) => (i < 15 ? 100 : i < 25 ? -50 : -900));
+  const o = openingOf(r)!;
+  expect(o.book!.san).toBe('d4');
+  expect(o.left!.san).toBe('Bg4');
+  expect(o.slip.w!.san).toBe('Nc3');
+  expect(o.slip.b).toBeUndefined();
+  expect(o).toMatchObject({ after: { type: 'cp', v: -50 }, whole: false });
+  expect(o.accuracy.b).toBeCloseTo(100, 0);
+  expect(o.accuracy.w!).toBeGreaterThan(r.accuracy.w + 5);
+
+  // The table takes the opening's numbers, seen from the player's side.
+  const row = (side: 'w' | 'b') => collect([{ review: r, side, score: null }]).openings[0];
+  expect(row('w')).toMatchObject({ name: 'Philidor Defense', accuracy: o.accuracy.w });
+  expect(row('w').after).toBeCloseTo(winWhite({ type: 'cp', v: -50 }));
+  expect(row('b').after).toBeCloseTo(100 - winWhite({ type: 'cp', v: -50 }));
+
+  // The book can run past move 10, and a game can end inside it.
+  expect(openingOf(review(24, (i) => (i < 24 ? 0 : 70)))).toMatchObject({ after: { v: 70 }, book: { ply: 24 }, left: { ply: 25 } });
+  expect(openingOf(review(99, () => 0))).toMatchObject({ whole: true, left: undefined });
+  expect(openingOf(review(0, () => 0))).toMatchObject({ book: undefined, left: undefined });
+  expect(openingOf({ ...r, startFen: '4k3/8/8/8/8/8/4R3/4K3 w - - 0 1' })).toBeNull();
+  expect(scoreAt(winWhite({ type: 'cp', v: 130 })).v).toBeCloseTo(130);
 });
 
 it('runs a batch, survives a pause and a bad game', async () => {

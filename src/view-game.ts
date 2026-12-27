@@ -6,6 +6,7 @@ import { t } from './i18n';
 import type { View } from './main';
 import { endingOf } from './results';
 import { finished, formatScore, isError, numbered, toSan, winWhite } from './review';
+import { openingOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { puzzlesFrom } from './view-train';
 import { badge, CLS, copy, h, LOUD, setEvalBar, svg } from './ui';
@@ -195,6 +196,26 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     );
   }
 
+  /** How the opening went for both sides, and what the user could have done better in it. */
+  function openingPart() {
+    const o = openingOf(r);
+    const name = r.opening ?? t.game.noOpening;
+    if (!o) return h('p', { class: 'muted' }, name);
+    const percent = (c: Color) => h('b', {}, o.accuracy[c]?.toFixed(0) ?? '–');
+    const jump = (m: ReviewedMove) => h('button', { class: 'link', onclick: () => go(m.ply) }, numbered(m));
+    const slip = o.slip[r.side];
+    return h(
+      'div',
+      { class: 'opening' },
+      h('h3', {}, name),
+      h('div', { class: 'counts' }, percent('w'), h('span', {}, t.game.openingAccuracy), percent('b')),
+      o.book ? h('p', {}, t.game.theory(Number(o.book.fenBefore.split(' ')[5]))) : null,
+      o.left ? h('p', {}, o.left.color === r.side ? t.game.leftMe : t.game.leftRival, ' ', jump(o.left)) : null,
+      slip ? h('p', {}, t.game.slip, ' ', jump(slip), slip.best ? `. ${t.game.better}: ${slip.best.san}` : '') : null,
+      o.whole ? null : h('p', {}, t.game.afterOpening, ' ', h('b', {}, formatScore(o.after))),
+    );
+  }
+
   function summary() {
     const count = (c: Color, cls: Cls) => r.moves.filter((m) => m.color === c && m.cls === cls).length;
     const rows = (Object.keys(CLS) as Cls[]).filter((cls) => cls === 'brilliant' || (cls !== 'forced' && (count('w', cls) || count('b', cls))));
@@ -220,7 +241,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         { class: 'counts' },
         ...rows.flatMap((cls) => [jump('w', cls), h('span', {}, badge(cls, false), t.cls[cls]), jump('b', cls)]),
       ),
-      h('p', { class: 'muted' }, r.opening ?? t.game.noOpening),
+      openingPart(),
       h(
         'div',
         { class: 'row' },

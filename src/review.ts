@@ -18,6 +18,12 @@ export function winWhite(s: Score): number {
 
 export const winFor = (s: Score, c: Color) => (c === 'w' ? winWhite(s) : 100 - winWhite(s));
 
+/** The score that gives White this win probability, for showing averages. Ends at ten pawns. */
+export function scoreAt(win: number): Score {
+  const w = Math.max(2.5, Math.min(97.5, win));
+  return { type: 'cp', v: Math.log(w / (100 - w)) / 0.00368208 };
+}
+
 export function formatScore(s: Score): string {
   if (s.type === 'over') return s.v === 0 ? '½' : '#';
   if (s.type === 'mate') return `${s.v < 0 ? '-' : ''}M${Math.abs(s.v)}`;

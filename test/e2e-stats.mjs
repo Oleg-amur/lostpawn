@@ -85,6 +85,9 @@ try {
   await page.hover('.plot', { position: { x: 200, y: 60 } });
   await page.waitForSelector('.tip:not([hidden])');
   await shot('stats');
+  const openings = await page.locator('.openings tbody tr').allTextContents();
+  console.log(openings.join(' | '));
+  assert.ok(openings.length && openings.every((x) => /%[+-]?\d+\.\d$/.test(x)), 'openings end with the evaluation after them');
 
   await page.click('.brilliants button');
   await page.waitForSelector('text=Brilliant');
