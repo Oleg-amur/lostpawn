@@ -11,6 +11,7 @@ const server = await preview({ preview: { port, strictPort: true } });
 const browser = await chromium.launch();
 const LONG = 'W'.repeat(20);
 const MATE = `[White "Me"]\n[Black "${LONG}"]\n[WhiteElo "1200"]\n[BlackElo "1200"]\n[Date "2026.12.20"]\n[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1`;
+const NAMED = '[White "Other"]\n[Black "Rival"]\n[Date "2026.12.22"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0';
 const STALEMATE = '[White "Me"]\n[Black "Rival"]\n[Date "2026.12.21"]\n[Result "1/2-1/2"]\n[SetUp "1"]\n[FEN "8/k1P5/2K5/8/8/8/8/8 w - - 0 1"]\n\n1. c8=Q 1/2-1/2';
 
 async function open(viewport = { width: 1280, height: 860 }) {
@@ -83,8 +84,8 @@ async function rareCases() {
   await page.click('nav >> text=Statistics');
   await page.waitForSelector('text=Based on reviewed games: 2 of 2');
   assert.match(await page.textContent('.results h2'), /2 games/);
-  await page.click('button.bar');
   await page.click('text=All kinds of mistakes');
+  await page.click('button.bar');
   await page.waitForSelector('.train, .empty');
 
   // A backup moves everything to another browser.
@@ -203,6 +204,7 @@ async function example() {
   await page.waitForSelector('text=/^Moment 4 of 5/');
   assert.match(await page.textContent('.verdict'), /Nxe6.*Miss/);
   await shot('example');
+  await page.click('.coach >> text=Next moment');
   await page.click('.coach >> text=Retry mistakes');
   for (let n = await page.locator('.dots li').count(); n; n--) {
     await page.click('text=Show the answer');
@@ -314,6 +316,17 @@ async function whoseGame() {
   await paste(STALEMATE, 2);
   await page.waitForSelector('.summary');
   assert.equal(await page.locator('text=Retry mistakes').count(), 0);
+  // A name typed but never searched still says whose side it is.
+  await page.click('.logo');
+  await page.fill('#nick', 'Rival');
+  await page.click('.paste summary');
+  await page.fill('#pgn', NAMED);
+  await page.click('.paste .btn');
+  await page.waitForSelector('.summary');
+  await page.waitForSelector('.orientation-black');
+  await page.selectOption('.right select', 'w');
+  await page.waitForSelector('.orientation-white');
+  await page.selectOption('.right select', 'none');
   await page.click('nav >> text=Statistics');
   await page.waitForSelector('text=Based on reviewed games: 1 of 1');
   await page.waitForFunction(() => document.querySelector('.key b')?.textContent === '1');
@@ -331,15 +344,6 @@ async function hint() {
   await page.evaluate(() => { window.setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }; });
   await page.click('text=Show the answer');
   await page.waitForSelector('text=did not save your training progress');
-}
-
-try {
-  await Promise.all([silentEngine(), whoseGame(), hint(), answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
-  console.log('ok');
-} finally {
-  await browser.close();
-  await server.close();
-}
   // The summary promises no return day for what was not saved, and saves it when there is room again.
   for (let n = await page.locator('.dots li').count(); n > 1; n--) {
     await page.click('.train .btn.primary');
@@ -353,3 +357,12 @@ try {
   await page.evaluate(() => (Storage.prototype.setItem = window.setItem));
   await page.click('text=Save the results again');
   await page.waitForSelector('.outcomes >> text=returns tomorrow');
+}
+
+try {
+  await Promise.all([silentEngine(), whoseGame(), hint(), answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
+  console.log('ok');
+} finally {
+  await browser.close();
+  await server.close();
+}

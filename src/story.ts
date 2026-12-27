@@ -64,8 +64,9 @@ export function keyMoments(r: Review): ReviewedMove[] {
   const worth = (m: ReviewedMove) => {
     if (m === decisive) return 1000;
     if (m.cls === 'brilliant') return 500;
-    if (isError(m.cls)) return m.color === r.side ? 100 + m.loss : m.loss;
-    return m.cls === 'great' && m.color === r.side ? 5 : 0;
+    const mine = r.own === false || m.color === r.side;
+    if (isError(m.cls)) return mine ? 100 + m.loss : m.loss;
+    return m.cls === 'great' && mine ? 5 : 0;
   };
   return r.moves
     .filter((m) => worth(m))

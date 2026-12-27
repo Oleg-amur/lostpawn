@@ -134,7 +134,7 @@ try {
   const [best] = await tries();
   assert.equal(await current(), `${best} 1`);
   assert.equal((await tries()).length, 3);
-  await page.locator('.try').last().locator('.line button').nth(1).click();
+  await page.locator('.try').last().locator('.line [data-at]').nth(1).click();
   assert.match(await current(), / 2$/);
   // The puzzle stays open for more moves after the answer.
   await page.click('text=Try another move');

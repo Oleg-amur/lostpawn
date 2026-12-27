@@ -4,8 +4,8 @@ import { openingName } from './openings';
 import { findMotifs, forkTargets, formatScore, isError, lineGain, lineGap, mateFor, numbered, sacrifice, threat } from './review';
 import type { Color, Review, ReviewedMove, Score } from './types';
 
-/** One or two sentences about a move, built from engine facts in the current language. */
-export function explain(m: ReviewedMove): string {
+/** One or two sentences about a move, built from engine facts in the current language. `scored` adds the numbers. */
+export function explain(m: ReviewedMove, scored = true): string {
   const e = t.explain;
   const best = m.best?.san;
   const wrong = isError(m.cls) || m.cls === 'inaccuracy';
@@ -46,7 +46,7 @@ export function explain(m: ReviewedMove): string {
     else if (f.missedFork) parts.push(e.missedFork(best, f.missedFork.slice(0, 2)));
     else parts.push(e.stronger(best), ...(parts.length ? [] : reasons(m)));
   }
-  parts.push(shift(m.before, m.after));
+  parts.push(shift(m.before, m.after, scored));
   return parts.join(' ');
 }
 
@@ -58,7 +58,14 @@ export function answerThreat(m: ReviewedMove): { uci: string; answer: string; pi
   return found && { uci, answer: m.replyLine[0], ...found };
 }
 
-/** How many moves of each line it takes to see the point: up to the capture, the mate or the answer. */
+/** Whether the lines show what the mistake costs, or only the evaluation does. */
+export function concrete(m: ReviewedMove): boolean {
+  const { wins, loses } = lineGap(m);
+  const found = Object.keys(findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] })).length;
+  return !!(found || wins || loses || answerThreat(m) || (m.best && threat(m.fenBefore, m.best.uci)));
+}
+
+/** How many moves of each line it takes to see the point: up to the capture, the mate or the answer. Both start from the position before the move. */
 export function proof(m: ReviewedMove): { played: number; better: number } {
   const f = findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] });
   const { wins, loses } = lineGap(m);
@@ -66,7 +73,7 @@ export function proof(m: ReviewedMove): { played: number; better: number } {
   const all = 12;
   const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? 3 : loses ? loses.line.length - 1 : 2;
   const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? 3 : wins ? wins.line.length : 3;
-  return { played: Math.max(1, Math.min(m.replyLine.length, played)), better: Math.max(1, Math.min(m.bestLine.length, better)) };
+  return { played: 1 + Math.max(1, Math.min(m.replyLine.length, played)), better: Math.max(1, Math.min(m.bestLine.length, better)) };
 }
 
 /** Why the best move is better when no single tactic says it: compares where the two lines lead. */
@@ -130,25 +137,26 @@ function level(s: Score): { side: Color; size: number } {
 }
 
 /** A score in words, with the number after it. */
-function standing(s: Score): string {
+function standing(s: Score, scored = true): string {
   const { side, size } = level(s);
-  return `${t.explain.standing(side, size)} (${formatScore(s)})`;
+  return t.explain.standing(side, size) + (scored ? ` (${formatScore(s)})` : '');
 }
 
 /** How a move changed the evaluation; the same words are not said twice. */
-function shift(before: Score, after: Score): string {
+function shift(before: Score, after: Score, scored = true): string {
   const [a, b] = [level(before), level(after)];
   return a.size && a.size === b.size && a.side === b.side
-    ? t.explain.still(t.explain.standing(a.side, a.size), formatScore(before), formatScore(after))
-    : t.explain.scores(standing(before), standing(after));
+    ? t.explain.still(t.explain.standing(a.side, a.size), scored ? `, ${formatScore(before)} → ${formatScore(after)}` : '')
+    : t.explain.scores(standing(before, scored), standing(after, scored));
 }
 
 /** Text for an AI chat: the game plus engine facts, so the model explains instead of guessing. */
 export function chatPrompt(r: Review): string {
   const p = t.prompt;
   const { game } = r;
+  const others = r.own === false;
   const facts = r.moves
-    .filter((m) => m.color === r.side && (isError(m.cls) || m.cls === 'inaccuracy' || m.cls === 'brilliant'))
+    .filter((m) => (others || m.color === r.side) && (isError(m.cls) || m.cls === 'inaccuracy' || m.cls === 'brilliant'))
     .map(
       (m) =>
         `- ${numbered(m)} [${m.cls}] ${formatScore(m.before)} → ${formatScore(m.after)}. ` +
@@ -156,7 +164,7 @@ export function chatPrompt(r: Review): string {
         `${m.clock ? ` ${p.clock}: ${m.clock}.` : ''}\n  FEN: ${m.fenBefore}`,
     );
   return [
-    p.intro(r.side),
+    others ? p.introOther : p.intro(r.side),
     p.facts,
     p.ask,
     '',
@@ -165,7 +173,7 @@ export function chatPrompt(r: Review): string {
     '',
     `${p.moves}: ${r.moves.map((m, i) => (m.color === 'w' || i === 0 ? numbered(m) : m.san)).join(' ')}`,
     '',
-    p.moments,
+    others ? p.momentsOther : p.moments,
     ...(facts.length ? facts : [p.none]),
   ].join('\n');
 }

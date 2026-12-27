@@ -168,7 +168,8 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
       // The user may have gone elsewhere while the link was loading.
       if (!alive) return;
       draft.id = game.id;
-      if (reviews.has(game.id) || playerSide(game, nick.value.trim().toLowerCase())) return open(game);
+      const known = playerSide(game, nick.value.trim().toLowerCase());
+      if (known || reviews.has(game.id)) return open(game, known ?? undefined);
       const side = (label: string, played: Color | null) => h('button', { class: 'btn', onclick: () => open(game, played) }, label);
       who.replaceChildren(
         h('p', {}, t.home.who),
