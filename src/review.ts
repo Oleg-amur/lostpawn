@@ -154,12 +154,14 @@ export function classify(f: Facts): Cls {
 
   if (isBest || f.loss < 2) {
     // Brilliant: gives up at least two pawns of material on purpose, still stands fine,
-    // and the game was not already won without it.
-    const won = f.move.captured ? VALUE[f.move.captured] : 0;
-    const alternative = isBest ? second : before;
-    if (after >= 50 && alternative < 95 && f.after.type !== 'over') {
-      const offered = bestCapture(f.fenAfter).gain - won;
-      if (offered >= 2 && !f.move.promotion) return 'brilliant';
+    // and the game was not already won without it. Giving up a rook or a queen to force
+    // mate always counts, however good the alternatives were.
+    if (after >= 50 && f.after.type !== 'over' && !f.move.promotion) {
+      const offered = bestCapture(f.fenAfter).gain - (f.move.captured ? VALUE[f.move.captured] : 0);
+      const mates = mateFor(f.after, f.color) > 0;
+      const alternative = isBest ? second : before;
+      if (offered >= 2 && alternative < 95 && (before < 95 || mates)) return 'brilliant';
+      if (offered >= 5 && mates) return 'brilliant';
     }
     // Great: the only move that holds the evaluation, and not an obvious capture.
     if (isBest && before - second >= 15 && after >= 40 && f.after.type !== 'over') {
@@ -180,7 +182,6 @@ export function classify(f: Facts): Cls {
 // ---------- explanations ----------
 
 function explain(f: Facts, cls: Cls, bestSan: string | undefined, reply: string | undefined): string {
-  const opp = other(f.color);
   const best = f.lines[0];
 
   if (f.after.type === 'over') return f.after.v === 0 ? 'Партия заканчивается вничью.' : 'Мат.';
@@ -208,43 +209,73 @@ function explain(f: Facts, cls: Cls, bestSan: string | undefined, reply: string 
   }
 
   // Something went wrong: say what the opponent gets, then what was missed.
+  const m = findMotifs({ ...f, before: best.score, bestSan, reply });
+  const names = (pieces: PieceSymbol[]) => pieces.slice(0, 2).map((p) => PIECE_ACC[p]).join(' и ');
   const parts: string[] = [];
-  const allowed = mateFor(f.after, opp);
-  const missedMate = mateFor(best.score, f.color);
-  if (allowed && !mateFor(best.score, opp)) {
-    parts.push(`Пропускает мат в ${allowed}${reply ? `: ${reply}` : ''}.`);
-  } else if (reply) {
-    const chess = new Chess(f.fenAfter);
-    const r = chess.move(reply);
-    const won = f.move.captured ? VALUE[f.move.captured] : 0;
-    const net = r.captured ? captureGain(new Chess(f.fenAfter), r) - won : 0;
-    const fork = forkTargets(chess.fen(), r.to, opp);
-    // A pawn grabbed with a fork is about the fork; a whole piece speaks for itself.
-    if (fork.length && net < 3) {
-      parts.push(`Попадает под двойной удар ${reply}: сразу на ${fork.slice(0, 2).map((p) => PIECE_ACC[p]).join(' и ')}.`);
-    } else if (r.captured && net >= 1) {
-      parts.push(`Теряет ${PIECE_ACC[r.captured]}: ${reply}.`);
-    }
-  }
+  if (m.allowedMate) parts.push(`Пропускает мат в ${m.allowedMate}${reply ? `: ${reply}` : ''}.`);
+  else if (m.forked) parts.push(`Попадает под двойной удар ${reply}: сразу на ${names(m.forked)}.`);
+  else if (m.lost) parts.push(`Теряет ${PIECE_ACC[m.lost]}: ${reply}.`);
 
-  if (bestSan) {
-    const chess = new Chess(f.fenBefore);
-    const b = chess.move(bestSan);
-    if (missedMate && !mateFor(f.after, f.color)) {
-      parts.push(`Был мат в ${missedMate}: ${bestSan}.`);
-    } else if (b.captured && captureGain(new Chess(f.fenBefore), b) >= 1) {
-      parts.push(`Можно было забрать ${PIECE_ACC[b.captured]}: ${bestSan}.`);
-    } else {
-      const fork = forkTargets(chess.fen(), b.to, f.color);
-      parts.push(
-        fork.length
-          ? `Был двойной удар ${bestSan}: на ${fork.slice(0, 2).map((p) => PIECE_ACC[p]).join(' и ')}.`
-          : `Сильнее было ${bestSan}.`,
-      );
-    }
-  }
+  if (m.missedMate) parts.push(`Был мат в ${m.missedMate}: ${bestSan}.`);
+  else if (m.missedCapture) parts.push(`Можно было забрать ${PIECE_ACC[m.missedCapture]}: ${bestSan}.`);
+  else if (m.missedFork) parts.push(`Был двойной удар ${bestSan}: на ${names(m.missedFork)}.`);
+  else if (bestSan) parts.push(`Сильнее было ${bestSan}.`);
+
   parts.push(`Оценка: ${formatScore(best.score)} → ${formatScore(f.after)}.`);
   return parts.join(' ');
+}
+
+export type Motifs = {
+  allowedMate?: number;
+  forked?: PieceSymbol[];
+  lost?: PieceSymbol;
+  missedMate?: number;
+  missedCapture?: PieceSymbol;
+  missedFork?: PieceSymbol[];
+};
+
+/** What a bad move allowed and what it missed. At most one of each kind. */
+export function findMotifs(e: {
+  color: Color;
+  uci: string;
+  fenBefore: string;
+  fenAfter: string;
+  before: Score;
+  after: Score;
+  bestSan?: string;
+  reply?: string;
+}): Motifs {
+  const opp = other(e.color);
+  const out: Motifs = {};
+
+  const allowed = mateFor(e.after, opp);
+  if (allowed && !mateFor(e.before, opp)) {
+    out.allowedMate = allowed;
+  } else if (e.reply) {
+    const captured = new Chess(e.fenBefore).move(e.uci).captured;
+    const chess = new Chess(e.fenAfter);
+    const r = chess.move(e.reply);
+    const net = r.captured ? captureGain(new Chess(e.fenAfter), r) - (captured ? VALUE[captured] : 0) : 0;
+    const fork = forkTargets(chess.fen(), r.to, opp);
+    // A pawn grabbed with a fork is about the fork; a whole piece speaks for itself.
+    if (fork.length && net < 3) out.forked = fork;
+    else if (r.captured && net >= 1) out.lost = r.captured;
+  }
+
+  if (e.bestSan) {
+    const chess = new Chess(e.fenBefore);
+    const b = chess.move(e.bestSan);
+    const mate = mateFor(e.before, e.color);
+    if (mate && !mateFor(e.after, e.color)) {
+      out.missedMate = mate;
+    } else if (b.captured && captureGain(new Chess(e.fenBefore), b) >= 1) {
+      out.missedCapture = b.captured;
+    } else {
+      const fork = forkTargets(chess.fen(), b.to, e.color);
+      if (fork.length) out.missedFork = fork;
+    }
+  }
+  return out;
 }
 
 // ---------- building a review ----------
