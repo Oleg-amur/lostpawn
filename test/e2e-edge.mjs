@@ -92,9 +92,13 @@ async function rareCases() {
   await load(json.replace('"id":', '"url":"javascript:alert(1)","id":'));
   await other.page.waitForSelector('text=not a Lost Pawn backup');
   assert.equal(await other.page.locator('.game').count(), 0);
-  // A field of the wrong type must not get in: it would break every later start.
-  await load(json.replace('"id":', '"timeControl":600,"id":'));
-  await other.page.waitForSelector('.toast');
+  // Fields of the wrong type must not get in: they would break every later start.
+  for (const bad of [json.replace('"id":', '"timeControl":600,"id":'), json.replace(/"replyLine":\[[^\]]*\]/, '"replyLine":"e5"')]) {
+    assert.notEqual(bad, json);
+    await other.page.evaluate(() => document.querySelector('.toast')?.remove());
+    await load(bad);
+    await other.page.waitForSelector('text=not a Lost Pawn backup');
+  }
   await other.page.reload();
   await other.page.click('text=Backup');
   assert.equal(await other.page.locator('.game').count(), 0);
@@ -151,8 +155,26 @@ async function importDuringSearch() {
   assert.match(await save(), /"nodes":1000000/);
 }
 
+async function cancelWhileTheBookLoads() {
+  const { page, paste } = await open();
+  let release;
+  const held = new Promise((r) => (release = r));
+  await page.route('**/book.json', async (r) => { await held; await r.continue(); });
+  await page.goto(`http://localhost:${port}/`);
+  await paste(MATE);
+  await page.waitForFunction(() => { const p = document.querySelector('.loading progress'); return p && p.value === p.max && p.max > 1; });
+  await page.click('text=Cancel');
+  const answered = page.waitForResponse('**/book.json');
+  release();
+  await answered;
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.waitForSelector('.home');
+  assert.equal(await page.locator('.game').count(), 0, 'a cancelled review was saved');
+}
+
 try {
-  await Promise.all([brokenEngine(), rareCases(), importDuringSearch()]);
+  await Promise.all([brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
   console.log('ok');
 } finally {
   await browser.close();

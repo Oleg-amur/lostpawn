@@ -58,4 +58,4 @@ const isMove = (m: ReviewedMove) =>
   (m.alt === undefined || isScore(m.alt)) &&
   (m.best === undefined || text(m.best.uci, m.best.san)) &&
   maybe('string', m.clock, m.opening) &&
-  text(...m.bestLine, ...m.replyLine);
+  [m.bestLine, m.replyLine].every((line) => Array.isArray(line) && text(...line));

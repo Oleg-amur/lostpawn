@@ -91,12 +91,14 @@ function showHome() {
 
 /** Adds reviews from a backup file, keeping the deeper one where both exist. Returns how many were added. */
 function restoreReviews(found: Review[]): number {
-  const added = found.filter((r) => r.nodes > (reviews.get(r.game.id)?.nodes ?? 0));
-  for (const r of added) {
+  const added = new Map<string, Review>();
+  for (const r of found) {
+    if (r.nodes <= (reviews.get(r.game.id)?.nodes ?? 0)) continue;
     reviews.set(r.game.id, r);
-    void keep(r);
+    added.set(r.game.id, r);
   }
-  return added.length;
+  for (const r of added.values()) void keep(r);
+  return added.size;
 }
 
 /** All puzzles, those of the given games, or only one kind of mistake in them. */
@@ -142,10 +144,13 @@ const sideFor = (game: Game, nick = getItem('nick')): Color => (game.black.toLow
 
 let book: Promise<Record<string, string>> | undefined;
 const loadBook = () =>
-  (book ??= fetch('book.json')
+  (book ??= fetch('book.json', { signal: AbortSignal.timeout(20_000) })
     .then((r) => (r.ok ? r.json() : {}))
     // Without the book the review still works, opening moves are just judged like any other.
-    .catch(() => ({})));
+    .catch(() => {
+      book = undefined;
+      return {};
+    }));
 
 /** Runs the engine over a game and keeps the result. */
 async function review(game: Game, side: Color, nodes: number, onProgress: (done: number, total: number) => void, signal: AbortSignal) {
@@ -155,6 +160,7 @@ async function review(game: Game, side: Color, nodes: number, onProgress: (done:
     analyseAll(prepared.positions, nodes, (done) => onProgress(done, total), signal),
     loadBook(),
   ]);
+  signal.throwIfAborted();
   // A deeper one may have come from a backup meanwhile.
   const saved = reviews.get(game.id);
   if (saved && saved.nodes > nodes) return saved;

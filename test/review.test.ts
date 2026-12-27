@@ -176,6 +176,15 @@ describe('games', () => {
     expect(r.moves[2].cls).toBe('excellent');
     expect(regrade(r)).toBe(false);
   });
+  it('withdraws a saved brilliant that only kept a draw', () => {
+    const pgn = '[SetUp "1"]\n[FEN "8/8/8/3k4/8/1N6/8/1N2K3 w - - 0 1"]\n\n1. Nd4 *';
+    const p = prepare(pgn);
+    const r = buildReview(fromPgn(pgn), p, [[line(0, 'b3d4')], [line(0, 'd5d4')]], {}, 'w', 1);
+    r.moves[0].cls = 'brilliant';
+    r.rules = 3;
+    expect(regrade(r)).toBe(true);
+    expect(r.moves[0].cls).toBe('best');
+  });
   it('does not hide a blunder behind the opening book', () => {
     const pgn = '1. f3 e5 2. g4 Qh4# 0-1';
     const p = prepare(pgn);

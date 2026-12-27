@@ -121,7 +121,7 @@ export function toSan(fen: string, pv: string[], max = 6): string[] {
 // ---------- classification ----------
 
 /** Bump when the rules below change: saved reviews are regraded on load. */
-export const RULES = 3;
+export const RULES = 4;
 
 /** Standing this well without the sacrifice (about +5) means it was not needed. */
 const WON = 86;
