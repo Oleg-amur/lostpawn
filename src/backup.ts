@@ -1,3 +1,4 @@
+import { regrade } from './review';
 import { getItem, setItem } from './store';
 import type { Review, ReviewedMove } from './types';
 import { CLS } from './ui';
@@ -10,10 +11,11 @@ export function writeBackup(reviews: Iterable<Review>): string {
   return JSON.stringify(backup);
 }
 
-/** Reads a backup file and adds its solved puzzles. Throws when the file is something else. */
+/** Reads a backup file and adds its solved puzzles. Throws before changing anything when the file is something else. */
 export function readBackup(text: string): Review[] {
   const data = JSON.parse(text) as Backup;
   if (data?.app !== 'lostpawn' || data.version !== 1 || !data.reviews.every(isReview)) throw new Error('Not a backup');
+  data.reviews.forEach(regrade);
   const extra = Array.isArray(data.solved) ? data.solved.filter((id) => typeof id === 'string') : [];
   setItem('solved', JSON.stringify([...new Set([...solved(), ...extra])]));
   return data.reviews;
@@ -28,6 +30,7 @@ function solved(): string[] {
 }
 
 const text = (...values: unknown[]) => values.every((v) => typeof v === 'string');
+const maybe = (type: string, ...values: unknown[]) => values.every((v) => v === undefined || typeof v === type);
 const isScore = (s?: { type: string; v: number }) => !!s && /^(cp|mate|over)$/.test(s.type) && Number.isFinite(s.v);
 
 /** The file comes from outside, so everything the screens rely on is checked, links included. */
@@ -35,6 +38,8 @@ function isReview(r: Review): boolean {
   const g = r?.game;
   return (
     text(g?.id, g?.white, g?.black, g?.result, g?.pgn, r.startFen) &&
+    maybe('string', g.url, g.date, g.timeControl, g.ending, r.opening) &&
+    maybe('number', g.whiteElo, g.blackElo, r.rules) &&
     (g.url === undefined || /^https:\/\//.test(g.url)) &&
     /^[wb]$/.test(r.side) &&
     [r.nodes, r.savedAt, r.accuracy?.w, r.accuracy?.b].every(Number.isFinite) &&
@@ -52,5 +57,5 @@ const isMove = (m: ReviewedMove) =>
   isScore(m.after) &&
   (m.alt === undefined || isScore(m.alt)) &&
   (m.best === undefined || text(m.best.uci, m.best.san)) &&
-  Array.isArray(m.bestLine) &&
-  Array.isArray(m.replyLine);
+  maybe('string', m.clock, m.opening) &&
+  text(...m.bestLine, ...m.replyLine);

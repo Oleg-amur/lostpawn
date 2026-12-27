@@ -76,7 +76,8 @@ export function fromPgn(pgn: string): Game {
   const elo = (v?: string) => Number(v) || undefined;
   const link = known(h.Link) ?? known(h.Site);
   // Only the address of one game will do: a tournament or study page would be shared by many.
-  const url = link && /^https:\/\/(www\.)?(chess\.com\/\S*game\/\S*\d{6}|lichess\.org\/[A-Za-z0-9]{8}([A-Za-z0-9]{4})?([/#?]|$))/.test(link) ? link : undefined;
+  // Lichess ids are random letters and digits; an all-lowercase word such as /analysis is a page.
+  const url = link && /^https:\/\/(www\.)?(chess\.com\/\S*game\/\S*\d{6}|lichess\.org\/(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{8}([A-Za-z0-9]{4})?([/#?]|$))/.test(link) ? link : undefined;
   const start = h.FEN ? `:${h.FEN}` : '';
   return {
     id: url ?? `pgn:${chess.history().join(' ')}:${h.White}:${h.Black}${start}`,

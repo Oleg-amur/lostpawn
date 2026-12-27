@@ -233,7 +233,7 @@ export function regrade(r: Review): boolean {
     }
     // Early reviews lack the second choice, so praise in them can be withdrawn but not added.
     if (m.alt) m.cls = classify(m, r.moves[i - 1]);
-    else if (m.cls === 'brilliant' && !sacrifice(m)) m.cls = m.best?.uci === m.uci ? 'best' : 'excellent';
+    else if (m.cls === 'brilliant' && (winFor(m.after, m.color) < 55 || !sacrifice(m))) m.cls = m.best?.uci === m.uci ? 'best' : 'excellent';
   });
   r.rules = RULES;
   return true;

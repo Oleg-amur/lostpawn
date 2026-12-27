@@ -80,15 +80,17 @@ export function missingMonths(since: Date | null): number {
   }).length;
 }
 
-/** The `count` newest games that pass the test, loading older months back to `from` as needed. */
+/** The `count` newest games that pass the test, loading older months back to `from` as needed. Empty if the player changes meanwhile. */
 export async function newestGames(test: (g: Game) => boolean, count: number, from: Date | null): Promise<Game[]> {
+  const nick = archive?.nick;
   for (;;) {
+    if (archive?.nick !== nick) return [];
     const found = archive?.games.filter(test) ?? [];
     if (found.length >= count || !missingMonths(from)) return found.slice(0, count);
     try {
       await loadOlder();
     } catch (e) {
-      if (found.length) return found;
+      if (found.length && archive?.nick === nick) return found;
       throw e;
     }
   }

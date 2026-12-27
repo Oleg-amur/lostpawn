@@ -92,8 +92,16 @@ async function rareCases() {
   await load(json.replace('"id":', '"url":"javascript:alert(1)","id":'));
   await other.page.waitForSelector('text=not a Lost Pawn backup');
   assert.equal(await other.page.locator('.game').count(), 0);
+  // A field of the wrong type must not get in: it would break every later start.
+  await load(json.replace('"id":', '"timeControl":600,"id":'));
+  await other.page.waitForSelector('.toast');
+  await other.page.reload();
+  await other.page.click('text=Backup');
+  assert.equal(await other.page.locator('.game').count(), 0);
   await load(json);
   await other.page.waitForSelector('text=Loaded: 2 reviews');
+  await load(json);
+  await other.page.waitForSelector('text=Loaded: 0 reviews');
   await other.page.reload();
   // The long name must not push a phone screen wide; the language switch must not lose the move.
   await other.page.click(`.game >> text=${LONG}`);
@@ -108,8 +116,43 @@ async function rareCases() {
   assert.deepEqual(other.errors, []);
 }
 
+/** A deeper review that arrives from a backup during the search must win. */
+async function importDuringSearch() {
+  const { page, paste } = await open({ width: 320, height: 640 });
+  await page.goto(`http://localhost:${port}/`);
+  await paste(MATE);
+  await page.waitForSelector('.summary');
+  await page.click('nav >> text=Games');
+  await page.click('text=Backup');
+  const save = async () => {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('text=Save to a file')]);
+    return readFile(await download.path(), 'utf8');
+  };
+  const deep = (await save()).replaceAll(/"nodes":\d+/g, '"nodes":1000000');
+  await page.evaluate(() => new Promise((done) => (indexedDB.deleteDatabase('zevok').onsuccess = done)));
+  await page.reload();
+
+  let release;
+  const held = new Promise((r) => (release = r));
+  await page.route('**/stockfish.wasm', async (r) => { await held; await r.continue(); });
+  await page.click('text=Paste a link or PGN');
+  await page.fill('#pgn', MATE);
+  // Leave the file picker at hand: the loading screen replaces the page.
+  const picker = await page.$('input[type=file]');
+  await page.click('.paste .btn >> nth=0');
+  await page.waitForSelector('.loading');
+  assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'loading screen too wide');
+  await picker.setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(deep) });
+  await page.waitForSelector('text=Loaded: 1 review');
+  release();
+  await page.waitForSelector('.summary');
+  await page.click('nav >> text=Games');
+  await page.click('text=Backup');
+  assert.match(await save(), /"nodes":1000000/);
+}
+
 try {
-  await Promise.all([brokenEngine(), rareCases()]);
+  await Promise.all([brokenEngine(), rareCases(), importDuringSearch()]);
   console.log('ok');
 } finally {
   await browser.close();

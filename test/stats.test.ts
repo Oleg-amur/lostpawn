@@ -77,6 +77,8 @@ it('reads how a game ended from the API code, the header or the moves', () => {
   expect(endingOf(pgn('CheckmateFan won by resignation'))).toBe('resignation');
   expect(endingOf({ pgn: '1. e4 e5 2. Nf3 (2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#) Nc6 1-0' } as Game)).toBe('other');
   expect(endingOf({ pgn: '1. f3 e5 2. g4 Qh4 0-1' } as Game)).toBe('checkmate');
+  const shuffle = '[Termination "Normal"]\n\n1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 1/2-1/2';
+  expect(endingOf({ pgn: shuffle, result: '½-½' } as Game)).toBe('repetition');
   // A # inside a comment or header is not a mate.
   expect(endingOf({ pgn: '[Event "Game #5"]\n\n1. f3 e5 2. g4 {#} Qh4# 0-1' } as Game)).toBe('checkmate');
   expect(endingOf({ pgn: '[Event "Game #5"]\n\n1. f3 {#} e5 0-1' } as Game)).toBe('other');
@@ -92,6 +94,9 @@ it('counts results by ending, colour and rating', () => {
   expect(r.byColor.w).toEqual({ won: 1, drawn: 0, lost: 1 });
   expect(r.endings.find((e) => e.ending === 'time')?.tally).toEqual({ won: 0, drawn: 0, lost: 2 });
   expect(r.ratings).toEqual([{ mode: 'bullet', from: 700, to: 700 }, { mode: 'rapid', from: 1000, to: 1030 }]);
+
+  // An unfinished game changes nothing, the rating included.
+  expect(tally([...games, g(10, 'Me', '*', '', 1500)], (x) => playerSide(x, 'me'))).toEqual(r);
 
   const from = since('week', Date.UTC(2026, 0, 10));
   expect(games.filter((x) => inPeriod(x, from)).map((x) => x.id)).toEqual(['9', '5', '7']);

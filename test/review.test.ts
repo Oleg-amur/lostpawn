@@ -142,7 +142,8 @@ describe('games', () => {
     const b = '8/2P5/2K5/k7/8/8/8/8 w - - 0 1';
     expect(id(a)).not.toBe(id(b));
     expect(id(a, 'https://lichess.org/tournament/abc')).not.toBe(id(b, 'https://lichess.org/tournament/abc'));
-    expect(id(a, 'https://lichess.org/abcdefgh')).toBe('https://lichess.org/abcdefgh');
+    expect(id(a, 'https://lichess.org/analysis')).not.toBe('https://lichess.org/analysis');
+    expect(id(a, 'https://lichess.org/abcdEf12')).toBe('https://lichess.org/abcdEf12');
   });
   it('knows the result of a finished position without the engine', () => {
     const p = prepare(OPERA);

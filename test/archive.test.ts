@@ -42,3 +42,21 @@ it('does not search months before the chosen period', async () => {
   expect(await newestGames(() => true, 20, new Date('2026-11-20'))).toEqual([]);
   expect(asked.at(-1)).toBe('third/games/2026/11');
 });
+
+it('returns nothing when the player changes during the search', async () => {
+  let release = () => {};
+  const slow = new Promise<void>((r) => (release = r));
+  answers = {
+    'alice/games/archives': months('alice', '2026/11', '2026/12'),
+    'alice/games/2026/12': none,
+    'alice/games/2026/11': () => slow.then(none),
+    'bob/games/archives': months('bob', '2026/12'),
+    'bob/games/2026/12': async () => ({ games: [{ url: 'u', pgn: '1. e4', end_time: 1, rules: 'chess', time_control: '600', white: { result: 'win' }, black: {} }] }),
+  };
+  await refresh('alice');
+  const search = newestGames(() => true, 5, null);
+  await refresh('bob');
+  release();
+  expect(archive?.games).toHaveLength(1);
+  expect(await search).toEqual([]);
+});

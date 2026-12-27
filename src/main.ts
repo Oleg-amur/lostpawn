@@ -65,7 +65,7 @@ const batch = new Batch(
   async (game, signal) => {
     // Opened by hand while it waited in the queue, perhaps with a deeper search.
     if (reviews.has(game.id)) return;
-    await review(game, sideFor(game), FAST, () => {}, signal);
+    await review(game, sideFor(game, batch.nick), FAST, () => {}, signal);
   },
   () => {
     drawRunning();
@@ -89,14 +89,14 @@ function showHome() {
   show(homeView(reviews, openGame, restoreReviews), 'home', showHome);
 }
 
-/** Adds reviews from a backup file, keeping the deeper one where both exist. */
-function restoreReviews(found: Review[]) {
-  for (const r of found) {
-    if ((reviews.get(r.game.id)?.nodes ?? 0) >= r.nodes) continue;
-    regrade(r);
+/** Adds reviews from a backup file, keeping the deeper one where both exist. Returns how many were added. */
+function restoreReviews(found: Review[]): number {
+  const added = found.filter((r) => r.nodes > (reviews.get(r.game.id)?.nodes ?? 0));
+  for (const r of added) {
     reviews.set(r.game.id, r);
     void keep(r);
   }
+  return added.length;
 }
 
 /** All puzzles, those of the given games, or only one kind of mistake in them. */
@@ -138,7 +138,7 @@ function openGame(game: Game) {
   void analyse(game, sideFor(game), FAST);
 }
 
-const sideFor = (game: Game): Color => (game.black.toLowerCase() === getItem('nick').toLowerCase() ? 'b' : 'w');
+const sideFor = (game: Game, nick = getItem('nick')): Color => (game.black.toLowerCase() === nick.toLowerCase() ? 'b' : 'w');
 
 let book: Promise<Record<string, string>> | undefined;
 const loadBook = () =>
@@ -155,6 +155,9 @@ async function review(game: Game, side: Color, nodes: number, onProgress: (done:
     analyseAll(prepared.positions, nodes, (done) => onProgress(done, total), signal),
     loadBook(),
   ]);
+  // A deeper one may have come from a backup meanwhile.
+  const saved = reviews.get(game.id);
+  if (saved && saved.nodes > nodes) return saved;
   const result = buildReview(game, prepared, lines, openings, side, nodes);
   reviews.set(game.id, result);
   void keep(result);

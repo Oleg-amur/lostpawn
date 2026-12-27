@@ -11,7 +11,7 @@ import { badge, h, toast } from './ui';
 
 const PAGE = 50;
 
-export function homeView(reviews: Map<string, Review>, open: (g: Game) => void, add: (reviews: Review[]) => void): View {
+export function homeView(reviews: Map<string, Review>, open: (g: Game) => void, add: (reviews: Review[]) => number): View {
   const nick = h('input', {
     id: 'nick',
     value: getItem('nick'),
@@ -154,9 +154,7 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void, 
     const picked = file.files?.[0];
     if (!picked) return;
     try {
-      const found = readBackup(await picked.text());
-      add(found);
-      toast(t.backup.done(found.length));
+      toast(t.backup.done(add(readBackup(await picked.text()))));
       draw();
     } catch {
       toast(t.backup.bad);

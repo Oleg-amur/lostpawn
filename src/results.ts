@@ -48,18 +48,33 @@ const WORDS: [RegExp, Ending][] = [
   [/by 50/i, 'fifty'],
 ];
 
+/** Replaying a game takes a millisecond or more and the statistics are redrawn often. */
+const replayed = new WeakMap<Game, Ending>();
+
+function finalPosition(g: Game): Ending {
+  const chess = new Chess();
+  try {
+    chess.loadPgn(g.pgn);
+  } catch {
+    return 'other';
+  }
+  if (chess.isCheckmate()) return 'checkmate';
+  if (chess.isStalemate()) return 'stalemate';
+  // These positions can also be played on, so they only explain a draw.
+  if (g.result !== '½-½') return 'other';
+  if (chess.isInsufficientMaterial()) return 'insufficient';
+  if (chess.isThreefoldRepetition()) return 'repetition';
+  return chess.isDrawByFiftyMoves() ? 'fifty' : 'other';
+}
+
 export function endingOf(g: Game): Ending {
   if (g.ending && CODES[g.ending]) return CODES[g.ending];
   const header = /\[Termination "([^"]*)"\]/.exec(g.pgn)?.[1] ?? '';
   const found = WORDS.find(([words]) => words.test(header));
   if (found) return found[1];
-  try {
-    const chess = new Chess();
-    chess.loadPgn(g.pgn);
-    return chess.isCheckmate() ? 'checkmate' : chess.isStalemate() ? 'stalemate' : 'other';
-  } catch {
-    return 'other';
-  }
+  const ending = replayed.get(g) ?? finalPosition(g);
+  replayed.set(g, ending);
+  return ending;
 }
 
 export type Tally = { won: number; drawn: number; lost: number };
@@ -87,12 +102,12 @@ export function tally(games: Game[], sideOf: (g: Game) => Color | null): Results
   for (const g of [...games].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))) {
     const side = sideOf(g);
     if (!side) continue;
+    const key = g.result === '½-½' ? 'drawn' : g.result === '1-0' ? (side === 'w' ? 'won' : 'lost') : g.result === '0-1' ? (side === 'b' ? 'won' : 'lost') : null;
+    if (!key) continue; // Unfinished.
     const mode = modeOf(g.timeControl);
     const elo = side === 'w' ? g.whiteElo : g.blackElo;
     if (mode && elo) ratings.set(mode, { from: ratings.get(mode)?.from ?? elo, to: elo });
 
-    const key = g.result === '½-½' ? 'drawn' : g.result === '1-0' ? (side === 'w' ? 'won' : 'lost') : g.result === '0-1' ? (side === 'b' ? 'won' : 'lost') : null;
-    if (!key) continue; // Unfinished.
     const ending = endingOf(g);
     if (!endings.has(ending)) endings.set(ending, empty());
     for (const t of [all, byColor[side], endings.get(ending)!]) t[key]++;

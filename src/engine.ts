@@ -18,11 +18,12 @@ export function parseInfo(text: string, blackToMove: boolean): (Line & { index: 
   };
 }
 
+const DOWNLOAD_LIMIT = 60_000;
 let files: Promise<void> | undefined;
 
 /** A worker that cannot download its engine stays silent, so the page fetches the file first and can say what is wrong. */
 const download = () =>
-  (files ??= fetch('engine/stockfish.wasm')
+  (files ??= fetch('engine/stockfish.wasm', { signal: AbortSignal.timeout(DOWNLOAD_LIMIT) })
     .then(async (res) => {
       if (!res.ok) throw new Error(String(res.status));
       await res.arrayBuffer();

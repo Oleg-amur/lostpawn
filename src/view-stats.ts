@@ -72,6 +72,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
   async function start() {
     const mode = savedMode();
     const from = since(savedPeriod());
+    const owner = nick();
     looking = true;
     error = '';
     drawControl();
@@ -83,7 +84,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       error = (e as Error).message;
     }
     looking = false;
-    if (games.length) void batch.start(games);
+    if (games.length) void batch.start(games, owner);
     drawControl();
   }
 

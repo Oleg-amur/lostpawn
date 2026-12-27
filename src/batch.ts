@@ -8,6 +8,8 @@ export class Batch {
   done = 0;
   failed = 0;
   running = false;
+  /** Whose games these are; another player may be picked while they wait. */
+  nick = '';
   private queue: Game[] = [];
   private current?: AbortController;
   private paused = false;
@@ -24,8 +26,9 @@ export class Batch {
     return this.done ? Math.round((this.spent / this.done / 1000) * (this.total - this.done - this.failed)) : undefined;
   }
 
-  async start(games: Game[]) {
+  async start(games: Game[], nick = '') {
     if (this.running || !games.length) return;
+    this.nick = nick;
     this.queue = [...games];
     this.total = games.length;
     this.done = this.failed = this.spent = 0;
