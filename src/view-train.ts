@@ -1,6 +1,8 @@
 import { Chess } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
+import { explain } from './explain';
+import { t } from './i18n';
 import type { View } from './main';
 import { finished, isError, numbered, winFor } from './review';
 import { getItem, setItem } from './store';
@@ -41,9 +43,9 @@ export function trainView(
       el: h(
         'section',
         { class: 'empty' },
-        h('h1', {}, only ? 'Таких задач нет' : 'Здесь будут твои ошибки'),
-        h('p', {}, only ? 'Эти ошибки были в уже проигранных позициях, их перерешивать нет смысла.' : 'Разбери партию, и каждый твой зевок станет задачей: та же позиция, но ход можно выбрать заново.'),
-        h('button', { class: 'btn primary', onclick: home }, 'Выбрать партию'),
+        h('h1', {}, only ? t.train.noneTitle : t.train.emptyTitle),
+        h('p', {}, only ? t.train.noneText : t.train.emptyText),
+        h('button', { class: 'btn primary', onclick: home }, t.train.pick),
       ),
     };
   }
@@ -65,12 +67,12 @@ export function trainView(
     if (!p) {
       boardBox.replaceChildren();
       panel.replaceChildren(
-        h('h1', {}, 'Всё перерешал'),
-        h('p', {}, `Задач решено: ${all.length}. Разбери ещё партию или пройди эти заново.`),
+        h('h1', {}, t.train.doneTitle),
+        h('p', {}, t.train.doneText(all.length)),
         h(
           'div',
           { class: 'row' },
-          h('button', { class: 'btn primary', onclick: home }, 'К партиям'),
+          h('button', { class: 'btn primary', onclick: home }, t.train.toGames),
           h(
             'button',
             {
@@ -82,7 +84,7 @@ export function trainView(
                 next();
               },
             },
-            'Пройти заново',
+            t.train.again,
           ),
         ),
       );
@@ -91,7 +93,7 @@ export function trainView(
     tries = 0;
     board = new Board(p.move.color, (uci) => void check(p, uci));
     boardBox.replaceChildren(board.el);
-    ask(p, `Ты сыграл ${numbered(p.move)}. Найди ход сильнее.`);
+    ask(p, t.train.task(numbered(p.move)));
   }
 
   const save = () => setItem('solved', JSON.stringify([...solved]));
@@ -99,19 +101,19 @@ export function trainView(
   function ask(p: Puzzle, text: string, kind = '') {
     board!.show({ fen: p.move.fenBefore, hint: tries > 1 ? p.move.best!.uci.slice(0, 2) : undefined });
     draw(p, text, kind, [
-      h('button', { class: 'btn', onclick: () => reveal(p) }, 'Показать ответ'),
-      h('button', { class: 'btn', onclick: () => skip() }, 'Пропустить'),
+      h('button', { class: 'btn', onclick: () => reveal(p) }, t.train.show),
+      h('button', { class: 'btn', onclick: () => skip() }, t.train.skip),
     ]);
   }
 
   function draw(p: Puzzle, text: string, kind: string, buttons: HTMLElement[]) {
     const { game } = p.review;
     panel.replaceChildren(
-      h('p', { class: 'muted' }, `${only ? `${only.label}. ` : ''}Осталось ${queue.length} из ${all.length}`),
-      h('h1', {}, p.move.color === 'w' ? 'Ход белых' : 'Ход чёрных'),
+      h('p', { class: 'muted' }, `${only ? `${only.label}. ` : ''}${t.train.left(queue.length, all.length)}`),
+      h('h1', {}, p.move.color === 'w' ? t.train.white : t.train.black),
       h('p', { class: `feedback ${kind}`, role: 'status' }, text),
       h('div', { class: 'row' }, ...buttons),
-      h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply) }, `${game.white} – ${game.black}: открыть в разборе`),
+      h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply) }, t.train.open(game.white, game.black)),
     );
   }
 
@@ -124,13 +126,13 @@ export function trainView(
     const chess = new Chess(p.move.fenBefore);
     chess.move(uci);
     board!.show({ fen: chess.fen(), last: uci, cls: 'best', locked: true });
-    draw(p, text, kind, [h('button', { class: 'btn primary', onclick: next }, 'Дальше')]);
+    draw(p, text, kind, [h('button', { class: 'btn primary', onclick: next }, t.train.next)]);
   }
 
   function reveal(p: Puzzle) {
     // Shown, not solved: it comes back at the end of the queue.
     queue.push(queue.shift()!);
-    finish(p, p.move.best!.uci, `${p.move.bestLine.join(' ')}. ${p.move.text}`, '');
+    finish(p, p.move.best!.uci, `${p.move.bestLine.join(' ')}. ${explain(p.move)}`, '');
   }
 
   function success(p: Puzzle, uci: string, text: string) {
@@ -143,19 +145,19 @@ export function trainView(
   async function check(p: Puzzle, uci: string) {
     const best = p.move.best!;
     // The board always promotes to a queen; trust the engine if it wanted another piece.
-    if (uci.slice(0, 4) === best.uci.slice(0, 4)) return success(p, best.uci, `Да, ${best.san}! ${p.move.text}`);
+    if (uci.slice(0, 4) === best.uci.slice(0, 4)) return success(p, best.uci, `${t.train.right(best.san)} ${explain(p.move)}`);
     const chess = new Chess(p.move.fenBefore);
     const san = chess.move(uci).san;
     if (uci !== p.move.uci) {
       board!.show({ fen: chess.fen(), last: uci, locked: true });
-      draw(p, `Проверяю ${san}…`, '', []);
+      draw(p, t.train.checking(san), '', []);
       try {
         const over = finished(chess);
         engine ??= new Engine();
         const score = over ?? (await engine.analyse({ startFen: chess.fen(), moves: [], blackToMove: chess.turn() === 'b' }, 300_000))[0].score;
         if (!alive || queue[0] !== p) return;
         if (winFor(p.move.before, p.move.color) - winFor(score, p.move.color) <= TOLERANCE) {
-          return success(p, uci, `${san} тоже хорош. Движок выбрал бы ${best.san}.`);
+          return success(p, uci, t.train.alsoGood(san, best.san));
         }
       } catch (e) {
         if (alive) ask(p, (e as Error).message, 'bad');
@@ -163,7 +165,7 @@ export function trainView(
       }
     }
     tries++;
-    ask(p, uci === p.move.uci ? 'Это тот же ход, что и в партии.' : `${san} не помогает. ${tries > 1 ? 'Подсказка на доске.' : 'Попробуй ещё.'}`, 'bad');
+    ask(p, uci === p.move.uci ? t.train.same : tries > 1 ? t.train.wrongHint(san) : t.train.wrong(san), 'bad');
   }
 
   next();

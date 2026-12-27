@@ -1,7 +1,9 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import { parseInfo } from '../src/engine';
-import { bestCapture, buildReview, chatPrompt, classify, prepare, reconcile, winFor, winWhite } from '../src/review';
+import { chatPrompt, explain } from '../src/explain';
+import { setLang } from '../src/i18n';
+import { bestCapture, buildReview, classify, prepare, reconcile, regrade, sacrifice, winFor, winWhite } from '../src/review';
 import { formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
 import type { Line, Score } from '../src/types';
 import { CLUB, OPERA } from './games';
@@ -31,31 +33,66 @@ describe('material', () => {
 });
 
 describe('classify', () => {
-  const facts = (fen: string, san: string, lines: Line[], after: Score, extra = {}) => {
-    const chess = new Chess(fen);
-    const legalMoves = chess.moves().length;
-    const move = chess.move(san);
+  const grade = (fen: string, san: string, lines: Line[], after: Score, prev?: { loss: number; uci: string; fenBefore: string }) => {
+    const move = new Chess(fen).move(san);
     const color = move.color;
-    const isBest = lines[0].pv[0] === move.lan;
-    const loss = isBest ? 0 : Math.max(0, winFor(lines[0].score, color) - winFor(after, color));
-    return { color, uci: move.lan, move, prevLoss: 0, legalMoves, fenBefore: fen, fenAfter: move.after, lines, after, loss, inBook: false, ...extra };
+    const best = lines[0].pv[0];
+    const loss = best === move.lan ? 0 : Math.max(0, winFor(lines[0].score, color) - winFor(after, color));
+    return classify(
+      { ply: 1, color, san, uci: move.lan, fenBefore: fen, fenAfter: move.after, before: lines[0].score, after, best: { uci: best, san: '' }, alt: lines[1]?.score, loss },
+      prev,
+    );
   };
   const start = new Chess().fen();
+  const opera = '4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 1 16';
 
   it('grades by lost win probability', () => {
-    const grade = (after: number) => classify(facts(start, 'a3', [line(0, 'e2e4'), line(0, 'd2d4')], cp(after)));
-    expect([0, -40, -80, -150, -400].map(grade)).toEqual(['excellent', 'good', 'inaccuracy', 'mistake', 'blunder']);
+    const played = (after: number) => grade(start, 'a3', [line(0, 'e2e4'), line(0, 'd2d4')], cp(after));
+    expect([0, -40, -80, -150, -400].map(played)).toEqual(['excellent', 'good', 'inaccuracy', 'mistake', 'blunder']);
   });
   it('calls a wasted gift a miss, not a blunder', () => {
-    expect(classify(facts(start, 'a3', [line(400, 'e2e4')], cp(0), { prevLoss: 30 }))).toBe('miss');
+    const before = new Chess(start);
+    before.move('f3');
+    const slip = { loss: 30, uci: 'e7e5', fenBefore: before.fen() };
+    before.move('e5');
+    expect(grade(before.fen(), 'a3', [line(400, 'e2e4')], cp(0), slip)).toBe('miss');
   });
-  it('sees a sound queen sacrifice as brilliant and a plain good move as best', () => {
-    const fen = '4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 1 16';
+  it('praises a queen given up for mate, however good the rest was', () => {
     const mate: Line = { score: { type: 'mate', v: 2 }, pv: ['b3b8'], depth: 10 };
-    expect(classify(facts(fen, 'Qb8+', [mate, line(100, 'b3e6')], { type: 'mate', v: 1 }))).toBe('brilliant');
-    // A queen given up for mate counts even when another move wins too.
-    expect(classify(facts(fen, 'Qb8+', [mate, line(1500, 'b3e6')], { type: 'mate', v: 1 }))).toBe('brilliant');
-    expect(classify(facts(start, 'e4', [line(30, 'e2e4'), line(25, 'd2d4')], cp(30)))).toBe('best');
+    expect(grade(opera, 'Qb8+', [mate, line(100, 'b3e6')], { type: 'mate', v: 1 })).toBe('brilliant');
+    expect(grade(opera, 'Qb8+', [mate, line(1500, 'b3e6')], { type: 'mate', v: 1 })).toBe('brilliant');
+    expect(grade(start, 'e4', [line(30, 'e2e4'), line(25, 'd2d4')], cp(30))).toBe('best');
+  });
+});
+
+describe('sacrifice', () => {
+  const after = (moves: string) => {
+    const chess = new Chess();
+    chess.loadPgn(moves);
+    const m = chess.history({ verbose: true }).at(-1)!;
+    return sacrifice({ fenBefore: m.before, fenAfter: m.after, uci: m.lan });
+  };
+  const byrne = '1. Nf3 Nf6 2. c4 g6 3. Nc3 Bg7 4. d4 O-O 5. Bf4 d5 6. Qb3 dxc4 7. Qxc4 c6 8. e4 Nbd7 9. Rd1 Nb6 10. Qc5 Bg4 11. Bg5 Na4';
+
+  it('finds the famous ones', () => {
+    expect(after(byrne)?.piece).toBe('n');
+    expect(after(`${byrne} 12. Qa3 Nxc3 13. bxc3 Nxe4 14. Bxe7 Qb6 15. Bc4 Nxc3 16. Bc5 Rfe8+ 17. Kf1 Be6`)?.piece).toBe('q');
+  });
+  it('ignores a piece that cannot be taken because more is hanging', () => {
+    // From a real game: 9.d4 leaves the knight on d5 attacked, but also attacks the queen on c5.
+    const fenBefore = 'rnb1kb1r/ppppn1pp/5p2/2qNP3/5p2/1B3N2/PPPP2PP/R1BQK2R w KQkq - 3 9';
+    const fenAfter = new Chess(fenBefore).move('d4').after;
+    expect(sacrifice({ fenBefore, fenAfter, uci: 'd2d4' })).toBeNull();
+  });
+  it('ignores answers to a check and pieces that were lost anyway', () => {
+    expect(
+      after(
+        `${byrne} 12. Qa3 Nxc3 13. bxc3 Nxe4 14. Bxe7 Qb6 15. Bc4 Nxc3 16. Bc5 Rfe8+ 17. Kf1 Be6 18. Bxb6 Bxc4+ 19. Kg1 Ne2+ 20. Kf1 Nxd4+ 21. Kg1 Ne2+ 22. Kf1 Nc3+ 23. Kg1 axb6 24. Qb4 Ra4 25. Qxb6 Nxd1 26. h3 Rxa2 27. Kh2 Nxf2 28. Re1 Rxe1 29. Qd8+ Bf8`,
+      ),
+    ).toBeNull();
+    // The knight on a8 has no way out; moving the king does not make it a sacrifice.
+    const fenBefore = 'Nr6/p2k4/1p6/8/8/8/8/4K3 w - - 0 1';
+    expect(sacrifice({ fenBefore, fenAfter: new Chess(fenBefore).move('Kd1').after, uci: 'e1d1' })).toBeNull();
   });
 });
 
@@ -83,20 +120,6 @@ describe('reconcile', () => {
   });
 });
 
-it('does not praise a block in a game that is long won', () => {
-  // Byrne - Fischer, 29...Bf8: the rook on e1 hangs, but Black is up everything anyway.
-  const chess = new Chess();
-  chess.loadPgn(
-    '1. Nf3 Nf6 2. c4 g6 3. Nc3 Bg7 4. d4 O-O 5. Bf4 d5 6. Qb3 dxc4 7. Qxc4 c6 8. e4 Nbd7 9. Rd1 Nb6 10. Qc5 Bg4 11. Bg5 Na4 12. Qa3 Nxc3 13. bxc3 Nxe4 14. Bxe7 Qb6 15. Bc4 Nxc3 16. Bc5 Rfe8+ 17. Kf1 Be6 18. Bxb6 Bxc4+ 19. Kg1 Ne2+ 20. Kf1 Nxd4+ 21. Kg1 Ne2+ 22. Kf1 Nc3+ 23. Kg1 axb6 24. Qb4 Ra4 25. Qxb6 Nxd1 26. h3 Rxa2 27. Kh2 Nxf2 28. Re1 Rxe1 29. Qd8+ Bf8',
-  );
-  const move = chess.history({ verbose: true }).at(-1)!;
-  const verdict = classify({
-    color: 'b', uci: move.lan, move, prevLoss: 0, legalMoves: 2, fenBefore: move.before, fenAfter: move.after,
-    lines: [line(-850, move.lan), { score: { type: 'mate', v: 3 }, pv: ['g7f6'], depth: 10 }], after: cp(-850), loss: 0, inBook: false,
-  });
-  expect(verdict).not.toBe('brilliant');
-});
-
 describe('games', () => {
   it('reads a chess.com PGN with clocks', () => {
     const game = fromPgn(CLUB);
@@ -118,14 +141,32 @@ describe('games', () => {
     expect(r.moves[10].loss).toBeGreaterThan(40);
     expect(r.accuracy.w).toBeLessThan(r.accuracy.b);
     expect(chatPrompt(r)).toContain('6.Qe3 [blunder] 0.0 → -9.0');
+    // The same review speaks every language.
+    const say = (lang: 'en' | 'ru' | 'uk') => {
+      setLang(lang);
+      return explain({ ...r.moves[10], replyLine: ['Nxc2+'] });
+    };
+    expect(say('ru')).toContain('двойной удар Nxc2+: сразу на короля и ферзя');
+    expect(say('uk')).toContain('подвійний удар Nxc2+: одразу на короля і ферзя');
+    expect(say('en')).toContain('double attack, Nxc2+, on the king and queen');
+  });
+  it('withdraws undeserved praise from saved reviews', () => {
+    const p = prepare(CLUB);
+    const r = buildReview(fromPgn(CLUB), p, p.positions.map(() => [line(0, 'a2a3')]), {}, 'w', 1);
+    for (const m of r.moves) delete m.alt;
+    r.moves[2].cls = 'brilliant';
+    delete r.rules;
+    expect(regrade(r)).toBe(true);
+    expect(r.moves[2].cls).toBe('excellent');
+    expect(regrade(r)).toBe(false);
   });
   it('explains bad input', async () => {
     expect(() => fromPgn('hello')).toThrow();
-    await expect(openInput('https://www.chess.com/game/live/123456789', '')).rejects.toThrow('ник');
-    await expect(openInput('https://example.com/x', '')).rejects.toThrow('Не узнаю');
+    await expect(openInput('https://www.chess.com/game/live/123456789', '')).rejects.toThrow('username');
+    await expect(openInput('https://example.com/x', '')).rejects.toThrow('Unknown link');
   });
   it('formats time controls and API results', () => {
-    expect(['600', '180+2', '30', '1/86400', '-'].map(formatTimeControl)).toEqual(['10 мин', '3+2', '30 сек', '1 дн./ход', '']);
+    expect(['600', '180+2', '30', '1/86400', '-'].map(formatTimeControl)).toEqual(['10 min', '3+2', '30 sec', '1 day/move', '']);
     const side = (result: string) => ({ username: 'x', rating: 1, result });
     const g = { url: 'u', end_time: 0, time_control: '600', rules: 'chess', white: side('agreed'), black: side('agreed') };
     expect(fromApi(g).result).toBe('½-½');

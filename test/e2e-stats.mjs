@@ -9,7 +9,7 @@ const shots = process.argv[2];
 const port = Number(process.env.PORT ?? 4189);
 const server = await preview({ preview: { port, strictPort: true } });
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 860 } });
 page.setDefaultTimeout(8000);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -35,10 +35,10 @@ await page.route('https://api.chess.com/**', (route) => {
 try {
   await page.goto(`http://localhost:${port}/`);
   await page.fill('#nick', 'tester');
-  await page.click('text=Показать партии');
+  await page.click('text=Show games');
   await page.waitForSelector('.game');
   assert.equal(await page.locator('.game').count(), 3);
-  await page.click('.filter >> text=Рапид');
+  await page.click('.filter >> text=Rapid');
   assert.equal(await page.locator('.game').count(), 2);
   await shot('home-filter');
 
@@ -50,14 +50,14 @@ try {
   assert.deepEqual(requests, []);
 
   // Three rapid games exist, one of them in the older month: the batch finds it.
-  await page.click('nav >> text=Статистика');
-  await page.click('text=Начать');
+  await page.click('nav >> text=Statistics');
+  await page.click('.batch .btn.primary');
   await page.waitForSelector('.running:not([hidden])');
   await shot('stats-running');
   await page.waitForFunction(() => document.querySelector('.tiles b')?.textContent === '3', null, { timeout: 60_000 });
   await page.waitForSelector('.running', { state: 'hidden' });
-  await page.click('.filter >> text=Все');
-  await page.click('text=Начать');
+  await page.click('.filter >> text=All');
+  await page.click('.batch .btn.primary');
   await page.waitForFunction(() => document.querySelector('.tiles b')?.textContent === '5', null, { timeout: 60_000 });
   await page.waitForSelector('.running', { state: 'hidden' });
   assert.ok((await page.locator('.brilliants button').count()) >= 2, 'brilliant moves are listed');
@@ -66,16 +66,28 @@ try {
   await shot('stats');
 
   await page.click('.brilliants button');
-  await page.waitForSelector('text=Блестящий');
-  await page.click('nav >> text=Статистика');
+  await page.waitForSelector('text=Brilliant');
+  await page.click('nav >> text=Statistics');
   await page.click('button.bar');
   await page.waitForSelector('.feedback, .empty');
-  await page.click('nav >> text=Партии');
+  await page.click('nav >> text=Games');
   await page.waitForSelector('.game .badge');
   await shot('home-reviewed');
 
+  // Every language draws every screen, and the choice survives a reload.
+  for (const [code, word] of [['uk', 'Статистика'], ['ru', 'Точность'], ['en', 'Accuracy']]) {
+    await page.selectOption('.lang', code);
+    await page.click('nav button >> nth=2');
+    await page.waitForSelector(`text=${word}`);
+    await shot(`stats-${code}`);
+  }
+  await page.selectOption('.lang', 'uk');
+  await page.reload();
+  await page.waitForSelector('nav >> text=Партії');
+  await page.selectOption('.lang', 'en');
+
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.click('nav >> text=Статистика');
+  await page.click('nav >> text=Statistics');
   await page.waitForSelector('.tiles');
   assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'too wide on a phone');
   await shot('stats-mobile');

@@ -2,21 +2,14 @@ import { findMotifs, isError, winFor } from './review';
 import { modeOf, parseClock, type Mode } from './sources';
 import type { Color, Review, ReviewedMove } from './types';
 
-export type Bucket = { label: string; moves: number; errors: number };
+export type Spot = 'opening' | 'middlegame' | 'endgame' | 'plenty' | 'half' | 'low' | 'fast' | 'normal' | 'slow';
+export type Bucket = { spot: Spot; moves: number; errors: number };
 
-export const MOTIFS = {
-  allowedMate: 'Пропустил мат',
-  lostPiece: 'Отдал фигуру',
-  forked: 'Попал под двойной удар',
-  missedMate: 'Не увидел свой мат',
-  missedCapture: 'Не забрал материал',
-  missedFork: 'Не увидел свой двойной удар',
-  lostPawn: 'Отдал пешку',
-  other: 'Остальное',
-} as const;
-export type Motif = keyof typeof MOTIFS;
+export type Motif = 'allowedMate' | 'lostPiece' | 'forked' | 'missedMate' | 'missedCapture' | 'missedFork' | 'lostPawn' | 'other';
 
 export type Mine = { review: Review; side: Color; score: 0 | 0.5 | 1 | null };
+
+export type Insight = { kind: 'few' } | { kind: 'even' } | { kind: 'worst'; bucket: Bucket };
 
 export type Stats = {
   games: Mine[];
@@ -33,7 +26,9 @@ export type Stats = {
   winning: { had: number; won: number };
   openings: { name: string; side: Color; games: number; points: number; accuracy: number }[];
   brilliant: { review: Review; move: ReviewedMove }[];
-  insight: string;
+  /** Mistakes per 100 moves over everything. */
+  average: number;
+  insight: Insight;
 };
 
 export function sideOf(r: Review, nick: string): Color | null {
@@ -78,17 +73,17 @@ export function motifOf(m: ReviewedMove): Motif {
 
 export const rate = (b: { moves: number; errors: number }) => (b.moves ? (b.errors / b.moves) * 100 : 0);
 
-const buckets = (...labels: string[]): Bucket[] => labels.map((label) => ({ label, moves: 0, errors: 0 }));
+const buckets = (...spots: Spot[]): Bucket[] => spots.map((spot) => ({ spot, moves: 0, errors: 0 }));
 
 export function collect(games: Mine[]): Stats {
-  const phases = buckets('Дебют', 'Миттельшпиль', 'Эндшпиль');
-  const clock = buckets('Больше половины', 'От 20% до половины', 'Меньше 20%');
-  const thinking = buckets('До 3 секунд', '3–15 секунд', 'Дольше 15 секунд');
+  const phases = buckets('opening', 'middlegame', 'endgame');
+  const clock = buckets('plenty', 'half', 'low');
+  const thinking = buckets('fast', 'normal', 'slow');
   const motifs = new Map<Motif, number>();
   const openings = new Map<string, { name: string; side: Color; games: number; points: number; accuracy: number }>();
   const brilliant: Stats['brilliant'] = [];
   const winning = { had: 0, won: 0 };
-  const all: Bucket = { label: '', moves: 0, errors: 0 };
+  const all = { moves: 0, errors: 0 };
 
   for (const { review, side, score } of games) {
     const tc = parseClock(review.game.timeControl);
@@ -104,7 +99,7 @@ export function collect(games: Mine[]): Stats {
       // Theory and only moves say nothing about how someone plays.
       if (m.cls === 'book' || m.cls === 'forced') continue;
       const error = isError(m.cls);
-      const add = (b: Bucket) => {
+      const add = (b: { moves: number; errors: number }) => {
         b.moves++;
         if (error) b.errors++;
       };
@@ -151,18 +146,14 @@ export function collect(games: Mine[]): Stats {
     winning,
     openings: [...openings.values()].sort((a, b) => b.games - a.games).slice(0, 6),
     brilliant: brilliant.reverse(),
-    insight: insight(games.length, all, [
-      ...phases.map((b, i) => ({ ...b, where: ['в дебюте', 'в миттельшпиле', 'в эндшпиле'][i] })),
-      ...clock.map((b, i) => ({ ...b, where: ['пока времени ещё много', 'когда осталось меньше половины времени', 'когда осталось меньше 20% времени'][i] })),
-      ...thinking.map((b, i) => ({ ...b, where: ['когда ходишь быстрее 3 секунд', 'когда думаешь 3–15 секунд', 'когда думаешь дольше 15 секунд'][i] })),
-    ]),
+    average: rate(all),
+    insight: insight(games.length, rate(all), [...phases, ...clock, ...thinking]),
   };
 }
 
 /** Names the weakest spot, but only when there is enough data to mean something. */
-function insight(games: number, all: Bucket, spots: (Bucket & { where: string })[]): string {
-  if (games < 10) return `Разобрано партий: ${games}. Выводам можно верить примерно с десяти.`;
+function insight(games: number, average: number, spots: Bucket[]): Insight {
+  if (games < 10) return { kind: 'few' };
   const worst = spots.filter((b) => b.moves >= 40 && b.errors >= 5).sort((a, b) => rate(b) - rate(a))[0];
-  if (!worst || rate(worst) < rate(all) * 1.25) return 'Явного слабого места нет: ошибки распределены ровно.';
-  return `Чаще всего ошибаешься ${worst.where}: ${rate(worst).toFixed(0)} ошибок на 100 ходов, а в среднем ${rate(all).toFixed(0)}.`;
+  return worst && rate(worst) >= average * 1.25 ? { kind: 'worst', bucket: worst } : { kind: 'even' };
 }

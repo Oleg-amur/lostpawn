@@ -1,8 +1,10 @@
 import { Chess } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
+import { chatPrompt, explain } from './explain';
+import { t } from './i18n';
 import type { View } from './main';
-import { chatPrompt, finished, formatScore, isError, numbered, toSan, winWhite } from './review';
+import { finished, formatScore, isError, numbered, toSan, winWhite } from './review';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { badge, CLS, copy, h, LOUD, setEvalBar, svg } from './ui';
 
@@ -111,12 +113,12 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         { class: 'verdict' },
         badge(m.cls, false),
         h('b', {}, numbered(m)),
-        h('span', { style: `color:${CLS[m.cls].color}` }, CLS[m.cls].name),
+        h('span', { style: `color:${CLS[m.cls].color}` }, t.cls[m.cls]),
         h('span', { class: 'score' }, formatScore(m.after)),
       ),
-      h('p', {}, m.opening ? `${m.opening}.` : m.text),
-      better ? line('Лучше', ply - 1, m.bestLine) : '',
-      m.replyLine.length ? line('Дальше', ply, m.replyLine) : '',
+      h('p', {}, explain(m)),
+      better ? line(t.game.better, ply - 1, m.bestLine) : '',
+      m.replyLine.length ? line(t.game.next, ply, m.replyLine) : '',
     );
   }
 
@@ -138,10 +140,10 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const score = h('span', { class: 'score' }, '…');
     const next = h('div', { class: 'line' });
     coach.replaceChildren(
-      h('div', { class: 'verdict' }, h('b', {}, 'Свой вариант'), score),
+      h('div', { class: 'verdict' }, h('b', {}, t.game.line), score),
       h('p', { class: 'played' }, v.sans.join(' ')),
       next,
-      h('button', { class: 'btn', onclick: () => go(v.base) }, 'Вернуться к партии'),
+      h('button', { class: 'btn', onclick: () => go(v.base) }, t.game.back),
     );
     const over = finished(chess);
     if (over) {
@@ -162,7 +164,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         score.textContent = formatScore(best.score);
         setEvalBar(bar, best.score, flipped);
         board.show({ fen, last, arrow: best.pv[0] });
-        next.replaceChildren(...line('Дальше', v.base, toSan(fen, best.pv)).childNodes);
+        next.replaceChildren(...line(t.game.next, v.base, toSan(fen, best.pv)).childNodes);
         next.querySelectorAll('button').forEach((b, i) => {
           b.replaceWith(h('button', { onclick: () => explore(v.base, [...v.sans, ...toSan(fen, best.pv).slice(0, i + 1)]) }, b.textContent));
         });
@@ -188,20 +190,20 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         'div',
         { class: 'accuracy' },
         h('div', { class: 'w' }, h('b', {}, `${r.accuracy.w.toFixed(1)}`), h('small', {}, r.game.white)),
-        h('span', {}, 'точность'),
+        h('span', {}, t.game.accuracy),
         h('div', { class: 'b' }, h('b', {}, `${r.accuracy.b.toFixed(1)}`), h('small', {}, r.game.black)),
       ),
       h(
         'div',
         { class: 'counts' },
-        ...rows.flatMap((cls) => [jump('w', cls), h('span', {}, badge(cls, false), CLS[cls].name), jump('b', cls)]),
+        ...rows.flatMap((cls) => [jump('w', cls), h('span', {}, badge(cls, false), t.cls[cls]), jump('b', cls)]),
       ),
-      h('p', { class: 'muted' }, r.opening ?? 'Дебют не из базы'),
+      h('p', { class: 'muted' }, r.opening ?? t.game.noOpening),
       h(
         'div',
         { class: 'row' },
-        h('button', { class: 'btn primary', onclick: () => nextMoment(1) }, 'Пройти по моментам'),
-        mine ? h('button', { class: 'btn', onclick: actions.train }, 'Перерешать ошибки') : null,
+        h('button', { class: 'btn primary', onclick: () => nextMoment(1) }, t.game.moments),
+        mine ? h('button', { class: 'btn', onclick: actions.train }, t.game.retry) : null,
       ),
     );
   }
@@ -223,7 +225,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
               onclick: () => go(m.ply),
               style: LOUD.includes(m.cls) ? `--c:${CLS[m.cls].color}` : undefined,
               class: LOUD.includes(m.cls) ? 'loud' : undefined,
-              'aria-label': `${numbered(m)}, ${CLS[m.cls].name}`,
+              'aria-label': `${numbered(m)}, ${t.cls[m.cls]}`,
             },
             m.san,
             LOUD.includes(m.cls) ? h('i', {}, CLS[m.cls].mark) : null,
@@ -249,15 +251,15 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   const side = h(
     'select',
     {
-      'aria-label': 'За кого я играл',
+      'aria-label': t.game.side,
       onchange: () => {
         r.side = side.value as Color;
         actions.changed();
         if (!ply && !variation) render();
       },
     },
-    h('option', { value: 'w' }, 'Я играл белыми'),
-    h('option', { value: 'b' }, 'Я играл чёрными'),
+    h('option', { value: 'w' }, t.game.playedWhite),
+    h('option', { value: 'b' }, t.game.playedBlack),
   );
   side.value = r.side;
 
@@ -273,11 +275,11 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h(
         'div',
         { class: 'controls' },
-        btn('В начало', '⏮', () => go(0)),
-        btn('Назад', '◀', () => step(-1)),
-        btn('Вперёд', '▶', () => step(1)),
-        btn('Следующий важный момент', '??▶', () => nextMoment(1)),
-        btn('Перевернуть доску', '⇅', () => {
+        btn(t.game.start, '⏮', () => go(0)),
+        btn(t.game.prev, '◀', () => step(-1)),
+        btn(t.game.forward, '▶', () => step(1)),
+        btn(t.game.nextMoment, '??▶', () => nextMoment(1)),
+        btn(t.game.flip, '⇅', () => {
           flipped = !flipped;
           board.orient(flipped ? 'b' : 'w');
           render();
@@ -293,10 +295,10 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h(
         'div',
         { class: 'row tools' },
-        h('button', { class: 'btn', onclick: () => void copy(chatPrompt(r), 'Скопировано. Вставляй в ChatGPT.') }, 'Скопировать для ChatGPT'),
-        actions.deeper ? h('button', { class: 'btn', onclick: actions.deeper }, 'Пересчитать глубже') : null,
+        h('button', { class: 'btn', onclick: () => void copy(chatPrompt(r), t.game.copied) }, t.game.copy),
+        actions.deeper ? h('button', { class: 'btn', onclick: actions.deeper }, t.game.deeper) : null,
         side,
-        r.game.url ? h('a', { href: r.game.url, target: '_blank', rel: 'noreferrer' }, 'Открыть оригинал') : null,
+        r.game.url ? h('a', { href: r.game.url, target: '_blank', rel: 'noreferrer' }, t.game.original) : null,
       ),
     ),
   );
@@ -342,7 +344,7 @@ function drawGraph(r: Review, go: (ply: number) => void) {
   const cursor = svg('line', { y1: 0, y2: H, class: 'cursor' });
   const el = svg(
     'svg',
-    { viewBox: `0 0 ${W} ${H}`, class: 'graph', preserveAspectRatio: 'none', role: 'img', 'aria-label': 'График оценки по ходам' },
+    { viewBox: `0 0 ${W} ${H}`, class: 'graph', preserveAspectRatio: 'none', role: 'img', 'aria-label': t.game.graph },
     svg('polygon', { points: `0,${H} ${points.join(' ')} ${W},${H}`, class: 'area' }),
     svg('line', { x1: 0, x2: W, y1: H / 2, y2: H / 2, class: 'mid' }),
     cursor,
@@ -353,7 +355,7 @@ function drawGraph(r: Review, go: (ply: number) => void) {
     .map((m) =>
       h('i', {
         style: `left:${(m.ply / n) * 100}%;top:${100 - winWhite(m.after)}%;--c:${CLS[m.cls].color}`,
-        title: `${numbered(m)} ${CLS[m.cls].name}`,
+        title: `${numbered(m)} ${t.cls[m.cls]}`,
       }),
     );
   const box = h('div', { class: 'graphbox' }, el, ...dots);

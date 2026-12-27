@@ -1,17 +1,9 @@
 import { Chess, type Color as ChessColor, type Move, type PieceSymbol, type Square } from 'chess.js';
 import type { Position } from './engine';
+import { t } from './i18n';
 import type { Cls, Color, Game, Line, Review, ReviewedMove, Score } from './types';
 
 const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
-const PIECE_ACC: Record<PieceSymbol, string> = {
-  p: 'пешку',
-  n: 'коня',
-  b: 'слона',
-  r: 'ладью',
-  q: 'ферзя',
-  k: 'короля',
-};
-
 export const epd = (fen: string) => fen.split(' ').slice(0, 4).join(' ');
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
@@ -34,7 +26,7 @@ export function formatScore(s: Score): string {
 }
 
 /** Mate length for `c`, or 0 when that side has no forced mate. */
-const mateFor = (s: Score, c: Color) => (s.type === 'mate' && s.v > 0 === (c === 'w') ? Math.abs(s.v) : 0);
+export const mateFor = (s: Score, c: Color) => (s.type === 'mate' && s.v > 0 === (c === 'w') ? Math.abs(s.v) : 0);
 
 function moveAccuracy(loss: number): number {
   const raw = 103.1668100711649 * Math.exp(-0.04354415386753951 * loss) - 3.166924740191411 + 1;
@@ -128,102 +120,116 @@ export function toSan(fen: string, pv: string[], max = 6): string[] {
 
 // ---------- classification ----------
 
-type Facts = {
-  color: Color;
-  uci: string;
-  move: Move;
-  prev?: Move;
-  prevLoss: number;
-  legalMoves: number;
-  fenBefore: string;
-  fenAfter: string;
-  lines: Line[];
-  after: Score;
-  loss: number;
-  inBook: boolean;
-};
+/** Bump when the rules below change: saved reviews are regraded on load. */
+export const RULES = 2;
 
-export function classify(f: Facts): Cls {
-  if (f.inBook) return 'book';
-  if (f.legalMoves === 1) return 'forced';
+/** Standing this well without the sacrifice (about +5) means it was not needed. */
+const WON = 86;
 
-  const before = winFor(f.lines[0].score, f.color);
-  const after = winFor(f.after, f.color);
-  const isBest = f.lines[0].pv[0] === f.uci;
-  const second = f.lines[1] ? winFor(f.lines[1].score, f.color) : before;
+/** Whether the opponent already wins this piece and no move of it helps. */
+function trapped(fen: string, sq: Square): boolean {
+  const chess = new Chess(fen);
+  const piece = chess.get(sq);
+  if (!piece) return false;
+  // Ask what the opponent could take if it were their move now.
+  const parts = fen.split(' ');
+  parts[1] = piece.color === 'w' ? 'b' : 'w';
+  parts[3] = '-';
+  let threatened: number;
+  try {
+    threatened = exchange(new Chess(parts.join(' ')), sq);
+  } catch {
+    return false; // The opponent's king would be in check: not a position to ask this in.
+  }
+  if (threatened < 2) return false;
+  return chess.moves({ square: sq, verbose: true }).every((m) => {
+    const taken = m.captured ? VALUE[m.captured] : 0;
+    chess.move(m);
+    const lost = exchange(chess, m.to);
+    chess.undo();
+    return lost - taken >= 2;
+  });
+}
 
-  if (isBest || f.loss < 2) {
-    // Brilliant: gives up at least two pawns of material on purpose, still stands fine,
-    // and the game was not already won without it. Giving up a rook or a queen to force
-    // mate always counts, however good the alternatives were.
-    if (after >= 50 && f.after.type !== 'over' && !f.move.promotion) {
-      const offered = bestCapture(f.fenAfter).gain - (f.move.captured ? VALUE[f.move.captured] : 0);
-      const mates = mateFor(f.after, f.color) > 0;
-      const alternative = isBest ? second : before;
-      if (offered >= 2 && alternative < 95 && (before < 95 || mates)) return 'brilliant';
-      if (offered >= 5 && mates) return 'brilliant';
+/**
+ * The piece a move really gives up, if any. A piece that can be taken is not a sacrifice when
+ * taking it loses as much elsewhere, when it was lost anyway, or when the move merely answers a check.
+ */
+export function sacrifice(m: { fenBefore: string; fenAfter: string; uci: string }): { piece: PieceSymbol; square: Square } | null {
+  const before = new Chess(m.fenBefore);
+  if (before.inCheck()) return null;
+  const move = before.move(m.uci);
+  if (move.promotion) return null;
+  const won = move.captured ? VALUE[move.captured] : 0;
+
+  const chess = new Chess(m.fenAfter);
+  let best: { piece: PieceSymbol; square: Square; net: number } | null = null;
+  for (const take of chess.moves({ verbose: true })) {
+    if (!take.captured || take.captured === 'p') continue;
+    const taken = VALUE[take.captured];
+    if (taken - won < 2) continue;
+    const net = taken - won - bestCapture(take.after).gain;
+    if (net >= 2 && net > (best?.net ?? 0)) best = { piece: take.captured, square: take.to, net };
+  }
+  if (!best) return null;
+  const from = best.square === move.to ? move.from : best.square;
+  return trapped(m.fenBefore, from) ? null : { piece: best.piece, square: best.square };
+}
+
+type Gradable = Omit<ReviewedMove, 'cls' | 'accuracy' | 'bestLine' | 'replyLine'>;
+
+/** Grades a move from its scores. `prev` is the opponent's move before it. */
+export function classify(m: Gradable, prev?: { loss: number; uci: string; fenBefore: string }): Cls {
+  const chess = new Chess(m.fenBefore);
+  if (chess.moves().length === 1) return 'forced';
+  if (m.after.type === 'over' && m.after.v !== 0) return 'best';
+
+  const before = winFor(m.before, m.color);
+  const after = winFor(m.after, m.color);
+  const isBest = m.best?.uci === m.uci;
+
+  if (isBest || m.loss < 2) {
+    const second = m.alt ? winFor(m.alt, m.color) : before;
+    if (after >= 50) {
+      const given = sacrifice(m);
+      const mates = mateFor(m.after, m.color) > 0;
+      // What was on offer without the sacrifice.
+      const without = isBest ? second : before;
+      if (given && without < WON) return 'brilliant';
+      // Giving up the moved rook or queen to force mate counts however good the rest was.
+      if (given && mates && VALUE[given.piece] >= 5 && given.square === m.uci.slice(2, 4)) return 'brilliant';
     }
-    // Great: the only move that holds the evaluation, and not an obvious capture.
-    if (isBest && before - second >= 15 && after >= 40 && f.after.type !== 'over') {
-      const recapture = f.move.captured && f.prev?.captured && f.prev.to === f.move.to;
-      const obvious = f.move.captured && captureGain(new Chess(f.fenBefore), f.move) > 0;
+    if (isBest && before - second >= 15 && second < WON && after >= 40 && !chess.inCheck()) {
+      const move = chess.move(m.uci);
+      const taken = prev && new Chess(prev.fenBefore).move(prev.uci);
+      const recapture = move.captured && taken?.captured && taken.to === move.to;
+      const obvious = move.captured && captureGain(new Chess(m.fenBefore), move) > 0;
       if (!recapture && !obvious) return 'great';
     }
     return isBest ? 'best' : 'excellent';
   }
 
-  if (f.loss < 5) return 'good';
-  if (f.loss < 10) return 'inaccuracy';
+  if (m.loss < 5) return 'good';
+  if (m.loss < 10) return 'inaccuracy';
   // Miss: the opponent has just slipped and the chance went by, but nothing was lost.
-  if (f.prevLoss >= 10 && after >= 45) return 'miss';
-  return f.loss < 20 ? 'mistake' : 'blunder';
+  if (prev && prev.loss >= 10 && after >= 45) return 'miss';
+  return m.loss < 20 ? 'mistake' : 'blunder';
 }
 
-// ---------- explanations ----------
-
-function explain(f: Facts, cls: Cls, bestSan: string | undefined, reply: string | undefined): string {
-  const best = f.lines[0];
-
-  if (f.after.type === 'over') return f.after.v === 0 ? 'Партия заканчивается вничью.' : 'Мат.';
-  switch (cls) {
-    case 'book':
-      return 'Теоретический ход.';
-    case 'forced':
-      return 'Единственный возможный ход.';
-    case 'brilliant': {
-      const { move } = bestCapture(f.fenAfter);
-      const what = move?.captured ? `Отдаёт ${PIECE_ACC[move.captured]}` : 'Жертвует материал';
-      const mate = mateFor(f.after, f.color);
-      return mate ? `${what}, а взамен форсированный мат в ${mate}.` : `${what}, и позиция это оправдывает.`;
-    }
-    case 'great':
-      return f.lines[1]
-        ? `Единственный сильный ход: следующий по силе уже ${formatScore(f.lines[1].score)}.`
-        : 'Единственный сильный ход.';
-    case 'best':
-      return 'Лучший ход по мнению движка.';
-    case 'excellent':
-      return `Почти не уступает лучшему${bestSan ? ` (${bestSan})` : ''}.`;
-    case 'good':
-      return `Нормальный ход, но ${bestSan ?? 'другой'} чуть точнее.`;
-  }
-
-  // Something went wrong: say what the opponent gets, then what was missed.
-  const m = findMotifs({ ...f, before: best.score, bestSan, reply });
-  const names = (pieces: PieceSymbol[]) => pieces.slice(0, 2).map((p) => PIECE_ACC[p]).join(' и ');
-  const parts: string[] = [];
-  if (m.allowedMate) parts.push(`Пропускает мат в ${m.allowedMate}${reply ? `: ${reply}` : ''}.`);
-  else if (m.forked) parts.push(`Попадает под двойной удар ${reply}: сразу на ${names(m.forked)}.`);
-  else if (m.lost) parts.push(`Теряет ${PIECE_ACC[m.lost]}: ${reply}.`);
-
-  if (m.missedMate) parts.push(`Был мат в ${m.missedMate}: ${bestSan}.`);
-  else if (m.missedCapture) parts.push(`Можно было забрать ${PIECE_ACC[m.missedCapture]}: ${bestSan}.`);
-  else if (m.missedFork) parts.push(`Был двойной удар ${bestSan}: на ${names(m.missedFork)}.`);
-  else if (bestSan) parts.push(`Сильнее было ${bestSan}.`);
-
-  parts.push(`Оценка: ${formatScore(best.score)} → ${formatScore(f.after)}.`);
-  return parts.join(' ');
+/** Brings a saved review up to the current rules. Returns false when it already was. */
+export function regrade(r: Review): boolean {
+  if (r.rules === RULES) return false;
+  r.moves.forEach((m, i) => {
+    if (m.cls === 'book') return;
+    // Early reviews lack the second choice, so praise in them can be withdrawn but not added.
+    if (m.alt) m.cls = classify(m, r.moves[i - 1]);
+    else if (m.cls === 'brilliant' && !sacrifice(m)) m.cls = m.best?.uci === m.uci ? 'best' : 'excellent';
+  });
+  r.rules = RULES;
+  return true;
 }
+
+// ---------- motifs ----------
 
 export type Motifs = {
   allowedMate?: number;
@@ -292,7 +298,7 @@ export function prepare(pgn: string): Prepared {
   const chess = new Chess();
   chess.loadPgn(pgn);
   const moves = chess.history({ verbose: true });
-  if (!moves.length) throw new Error('В этой партии нет ходов.');
+  if (!moves.length) throw new Error(t.errors.noMoves);
   const comments = new Map(chess.getComments().map((c) => [c.fen, c.comment]));
   const clocks = moves.map((m) => /\[%clk ([\d:.]+)\]/.exec(comments.get(m.after) ?? '')?.[1]);
 
@@ -382,24 +388,8 @@ export function buildReview(
     bookOpen &&= known !== undefined;
     if (bookOpen && known) opening = known;
 
-    const facts: Facts = {
-      color,
-      uci: move.lan,
-      move,
-      prev: moves[i - 1],
-      prevLoss: reviewed[i - 1]?.loss ?? 0,
-      legalMoves: new Chess(move.before).moves().length,
-      fenBefore: move.before,
-      fenAfter: move.after,
-      lines,
-      after,
-      loss,
-      inBook: bookOpen,
-    };
-    const cls = classify(facts);
     const bestLine = toSan(move.before, lines[0].pv);
-    const replyLine = toSan(move.after, evals[i + 1][0].pv);
-    reviewed.push({
+    const graded = {
       ply: i + 1,
       color,
       san: move.san,
@@ -407,16 +397,19 @@ export function buildReview(
       fenBefore: move.before,
       fenAfter: move.after,
       clock: clocks[i],
-      cls,
       loss,
-      accuracy: moveAccuracy(loss),
       before: lines[0].score,
       after,
       best: lines[0].pv[0] ? { uci: lines[0].pv[0], san: bestLine[0] } : undefined,
-      bestLine,
-      replyLine,
+      alt: lines[1]?.score,
       opening: bookOpen && known ? known : undefined,
-      text: explain(facts, cls, bestLine[0], replyLine[0]),
+    };
+    reviewed.push({
+      ...graded,
+      cls: bookOpen ? 'book' : classify(graded, reviewed[i - 1]),
+      accuracy: moveAccuracy(loss),
+      bestLine,
+      replyLine: toSan(move.after, evals[i + 1][0].pv),
     });
   });
 
@@ -434,6 +427,7 @@ export function buildReview(
     opening,
     side,
     savedAt: Date.now(),
+    rules: RULES,
   };
 }
 
@@ -443,31 +437,4 @@ export const isError = (c: Cls) => c === 'mistake' || c === 'miss' || c === 'blu
 export function numbered(m: ReviewedMove): string {
   const n = m.fenBefore.split(' ')[5];
   return `${n}${m.color === 'w' ? '.' : '...'}${m.san}`;
-}
-
-/** Text for ChatGPT: the game plus engine facts, so the model explains instead of guessing. */
-export function chatPrompt(r: Review): string {
-  const { game } = r;
-  const me = r.side === 'w' ? 'белыми' : 'чёрными';
-  const facts = r.moves
-    .filter((m) => m.color === r.side && (isError(m.cls) || m.cls === 'inaccuracy' || m.cls === 'brilliant'))
-    .map(
-      (m) =>
-        `- ${numbered(m)} [${m.cls}] ${formatScore(m.before)} → ${formatScore(m.after)}. ` +
-        `Лучше: ${m.bestLine.join(' ') || '-'}. Ответ соперника: ${m.replyLine.join(' ') || '-'}.` +
-        `${m.clock ? ` На часах: ${m.clock}.` : ''}\n  FEN: ${m.fenBefore}`,
-    );
-  return [
-    `Разбери мою партию. Я играл ${me}. Объясняй простым языком, под мой рейтинг.`,
-    'Оценки и варианты ниже посчитал Stockfish (плюс значит, что лучше у белых). Опирайся на них и не придумывай своих вариантов.',
-    'Скажи: 1) почему ошибочные ходы плохие и что я не заметил; 2) что у этих ошибок общего; 3) что мне потренировать.',
-    '',
-    `Белые: ${game.white} (${game.whiteElo ?? '?'}), чёрные: ${game.black} (${game.blackElo ?? '?'}), результат ${game.result}.`,
-    `Дебют: ${r.opening ?? 'неизвестен'}. Точность: белые ${r.accuracy.w.toFixed(0)}%, чёрные ${r.accuracy.b.toFixed(0)}%.`,
-    '',
-    `Ходы: ${r.moves.map((m, i) => (m.color === 'w' || i === 0 ? numbered(m) : m.san)).join(' ')}`,
-    '',
-    'Мои важные моменты:',
-    ...(facts.length ? facts : ['- заметных ошибок нет']),
-  ].join('\n');
 }

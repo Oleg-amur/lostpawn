@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { Cls, Score } from './types';
 import { formatScore, winWhite } from './review';
 
@@ -28,18 +29,18 @@ export function svg(tag: string, attrs: Record<string, string | number>, ...chil
   return el;
 }
 
-export const CLS: Record<Cls, { name: string; mark: string; color: string }> = {
-  brilliant: { name: 'Блестящий', mark: '!!', color: '#1fb8a6' },
-  great: { name: 'Сильный', mark: '!', color: '#5a93d6' },
-  best: { name: 'Лучший', mark: '★', color: '#6fae4a' },
-  excellent: { name: 'Отличный', mark: '✓', color: '#7fae62' },
-  good: { name: 'Хороший', mark: '✓', color: '#8a9f86' },
-  book: { name: 'Теория', mark: '≡', color: '#a98a68' },
-  forced: { name: 'Вынужденный', mark: '→', color: '#84908b' },
-  inaccuracy: { name: 'Неточность', mark: '?!', color: '#e3b341' },
-  mistake: { name: 'Ошибка', mark: '?', color: '#e98a3a' },
-  miss: { name: 'Упущено', mark: '✕', color: '#e0708a' },
-  blunder: { name: 'Зевок', mark: '??', color: '#e5533d' },
+export const CLS: Record<Cls, { mark: string; color: string }> = {
+  brilliant: { mark: '!!', color: '#1fb8a6' },
+  great: { mark: '!', color: '#5a93d6' },
+  best: { mark: '★', color: '#6fae4a' },
+  excellent: { mark: '✓', color: '#7fae62' },
+  good: { mark: '✓', color: '#8a9f86' },
+  book: { mark: '≡', color: '#a98a68' },
+  forced: { mark: '→', color: '#84908b' },
+  inaccuracy: { mark: '?!', color: '#e3b341' },
+  mistake: { mark: '?', color: '#e98a3a' },
+  miss: { mark: '✕', color: '#e0708a' },
+  blunder: { mark: '??', color: '#e5533d' },
 };
 
 /** Classes worth a coloured mark in the move list and on the graph. */
@@ -47,7 +48,7 @@ export const LOUD: Cls[] = ['brilliant', 'great', 'inaccuracy', 'mistake', 'miss
 
 export function badge(cls: Cls, title = true) {
   const c = CLS[cls];
-  return h('span', { class: 'badge', style: `--c:${c.color}`, title: title && c.name, 'aria-hidden': 'true' }, c.mark);
+  return h('span', { class: 'badge', style: `--c:${c.color}`, title: title && t.cls[cls], 'aria-hidden': 'true' }, c.mark);
 }
 
 /** Badge for chessground, drawn in the top right corner of a square. */
@@ -67,7 +68,7 @@ export function setEvalBar(bar: HTMLElement, s: Score, flipped: boolean) {
   const label = bar.querySelector('span')!;
   label.textContent = formatScore(s).replace(/[+-]/, '');
   label.className = white >= 50 ? 'on-white' : 'on-black';
-  bar.setAttribute('aria-label', `Оценка ${formatScore(s)}`);
+  bar.setAttribute('aria-label', `${t.game.evaluation} ${formatScore(s)}`);
 }
 
 let toastTimer = 0;
@@ -86,7 +87,7 @@ export async function copy(text: string, done: string) {
   } catch {
     // Plain http on a phone has no clipboard access: show the text to copy by hand.
     const area = h('textarea', { readonly: true, rows: 12, value: text });
-    const dialog = h('dialog', {}, h('p', {}, 'Скопируй текст:'), area, h('button', { class: 'btn', onclick: () => dialog.close() }, 'Закрыть'));
+    const dialog = h('dialog', {}, h('p', {}, t.game.copyManual), area, h('button', { class: 'btn', onclick: () => dialog.close() }, t.game.close));
     dialog.addEventListener('close', () => dialog.remove());
     document.body.append(dialog);
     dialog.showModal();

@@ -5,12 +5,13 @@ import './style.css';
 import { restore } from './archive';
 import { Batch } from './batch';
 import { analyseAll } from './engine';
+import { APP, lang, LANGS, setLang, t, type Lang } from './i18n';
 import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
 import { trainView } from './view-train';
-import { buildReview, prepare } from './review';
-import { MOTIFS, motifOf, type Motif } from './stats';
+import { buildReview, prepare, regrade } from './review';
+import { motifOf, type Motif } from './stats';
 import { getItem, loadReviews, saveReview } from './store';
 import { h } from './ui';
 import type { Color, Game, Review, ReviewedMove } from './types';
@@ -20,24 +21,44 @@ export type View = { el: HTMLElement; destroy?: () => void; refresh?: () => void
 const FAST = 300_000;
 const DEEP = 1_000_000;
 
+type Tab = 'home' | 'train' | 'stats';
+
 const app = document.getElementById('app')!;
 const main = h('main');
-const nav = {
-  home: h('button', { onclick: () => showHome() }, 'Партии'),
-  train: h('button', { onclick: () => showTrain() }, 'Тренировка'),
-  stats: h('button', { onclick: () => showStats() }, 'Статистика'),
-};
+const header = h('header', { class: 'top' });
 const running = h('button', { class: 'running', hidden: true, onclick: () => showStats() });
-app.append(
-  h(
-    'header',
-    { class: 'top' },
-    h('button', { class: 'logo', onclick: () => showHome(), 'aria-label': 'Зевок, на главную' }, 'Зевок', h('i', { 'aria-hidden': 'true' }, '??')),
-    h('nav', {}, nav.home, nav.train, nav.stats),
-    running,
-  ),
-  main,
-);
+app.append(header, main);
+
+function drawHeader(tab?: Tab) {
+  document.documentElement.lang = lang;
+  document.title = APP;
+  const link = (name: Tab, open: () => void) => h('button', { 'aria-current': name === tab ? 'page' : 'false', onclick: open }, t.nav[name]);
+  const language = h(
+    'select',
+    {
+      class: 'lang',
+      'aria-label': t.nav.language,
+      onchange: () => {
+        setLang(language.value as Lang);
+        drawHeader(tab);
+        drawRunning();
+        reopen?.();
+      },
+    },
+    ...Object.entries(LANGS).map(([code, name]) => h('option', { value: code }, name)),
+  );
+  language.value = lang;
+  header.replaceChildren(
+    h('button', { class: 'logo', onclick: () => showHome(), 'aria-label': `${APP}, ${t.nav.logo}` }, APP, h('i', { 'aria-hidden': 'true' }, '??')),
+    h('nav', {}, link('home', showHome), link('train', () => showTrain()), link('stats', showStats)),
+    h('div', { class: 'end' }, running, language),
+  );
+}
+
+function drawRunning() {
+  running.hidden = !batch.running;
+  running.textContent = t.stats.running(batch.done + batch.failed, batch.total);
+}
 
 const reviews = new Map<string, Review>();
 const batch = new Batch(
@@ -45,32 +66,34 @@ const batch = new Batch(
     await review(game, sideFor(game), FAST, () => {}, signal);
   },
   () => {
-    running.hidden = !batch.running;
-    running.textContent = `Разбор ${batch.done + batch.failed} из ${batch.total}`;
+    drawRunning();
     current?.refresh?.();
   },
 );
 let current: View | undefined;
+/** Draws the current screen again, for a language switch. Unset while a game is being analysed. */
+let reopen: (() => void) | undefined;
 
-function show(view: View, tab?: keyof typeof nav) {
+function show(view: View, tab?: Tab, again?: () => void) {
   current?.destroy?.();
   current = view;
+  reopen = again;
   main.replaceChildren(view.el);
-  for (const [k, b] of Object.entries(nav)) b.setAttribute('aria-current', k === tab ? 'page' : 'false');
+  drawHeader(tab);
   scrollTo(0, 0);
 }
 
 function showHome() {
-  show(homeView(reviews, openGame), 'home');
+  show(homeView(reviews, openGame), 'home', showHome);
 }
 
 function showTrain(motif?: Motif) {
-  const only = motif && { label: MOTIFS[motif], test: (m: ReviewedMove) => motifOf(m) === motif };
-  show(trainView([...reviews.values()], showReview, showHome, only), 'train');
+  const only = motif && { label: t.stats.motifs[motif], test: (m: ReviewedMove) => motifOf(m) === motif };
+  show(trainView([...reviews.values()], showReview, showHome, only), 'train', () => showTrain(motif));
 }
 
 function showStats() {
-  show(statsView(reviews, batch, { open: showReview, train: showTrain, home: showHome }), 'stats');
+  show(statsView(reviews, batch, { open: showReview, train: showTrain, home: showHome }), 'stats', showStats);
 }
 
 function showReview(r: Review, ply = 0) {
@@ -80,6 +103,8 @@ function showReview(r: Review, ply = 0) {
       changed: () => void saveReview(r),
       train: () => showTrain(),
     }),
+    undefined,
+    () => showReview(r, ply),
   );
 }
 
@@ -115,8 +140,8 @@ async function review(game: Game, side: Color, nodes: number, onProgress: (done:
 async function analyse(game: Game, side: Color, nodes: number) {
   const abort = new AbortController();
   const bar = h('progress', { max: 1, value: 0 });
-  const status = h('p', { class: 'muted', role: 'status' }, 'Запускаю Stockfish…');
-  const actions = h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => showHome() }, 'Отмена'));
+  const status = h('p', { class: 'muted', role: 'status' }, t.loading.engine);
+  const actions = h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => showHome() }, t.loading.cancel));
   show({
     el: h('section', { class: 'loading' }, h('h1', {}, `${game.white} – ${game.black}`), bar, status, actions),
     destroy: () => abort.abort(),
@@ -130,7 +155,7 @@ async function analyse(game: Game, side: Color, nodes: number) {
       (done, total) => {
         bar.max = total;
         bar.value = done;
-        status.textContent = `Позиция ${done} из ${total}`;
+        status.textContent = t.loading.position(done, total);
       },
       abort.signal,
     );
@@ -139,16 +164,19 @@ async function analyse(game: Game, side: Color, nodes: number) {
     if (abort.signal.aborted) return;
     console.error(e);
     bar.remove();
-    status.textContent = e instanceof Error ? e.message : 'Разбор не удался.';
+    status.textContent = e instanceof Error ? e.message : t.errors.review;
     actions.replaceChildren(
-      h('button', { class: 'btn primary', onclick: () => analyse(game, side, nodes) }, 'Повторить'),
-      h('button', { class: 'btn', onclick: () => showHome() }, 'К партиям'),
+      h('button', { class: 'btn primary', onclick: () => analyse(game, side, nodes) }, t.loading.retry),
+      h('button', { class: 'btn', onclick: () => showHome() }, t.loading.toGames),
     );
   } finally {
     batch.resume();
   }
 }
 
-for (const r of await loadReviews()) reviews.set(r.game.id, r);
+for (const r of await loadReviews()) {
+  if (regrade(r)) void saveReview(r);
+  reviews.set(r.game.id, r);
+}
 await restore(getItem('nick'));
 showHome();

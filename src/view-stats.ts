@@ -1,10 +1,11 @@
 import { archive, newestGames } from './archive';
 import type { Batch } from './batch';
 import { modeFilter, savedMode } from './filter';
+import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { numbered } from './review';
-import { MODES, modeOf } from './sources';
-import { collect, mine, MOTIFS, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
+import { modeOf } from './sources';
+import { collect, mine, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
 import { getItem } from './store';
 import type { Game, Review } from './types';
 import { badge, h, svg } from './ui';
@@ -20,7 +21,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
   const control = h('div', { class: 'batch' });
   const body = h('div');
   const filter = h('div');
-  const amount = h('select', { 'aria-label': 'Сколько партий' }, ...[10, 20, 50, 100].map((n) => h('option', { value: n }, `${n} партий`)));
+  const amount = h('select', { 'aria-label': t.stats.howMany }, ...[10, 20, 50, 100].map((n) => h('option', { value: n }, t.stats.games(n))));
   amount.value = '20';
   let looking = false;
   let error = '';
@@ -35,7 +36,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     let games: Game[] = [];
     try {
       games = await newestGames((g) => !reviews.has(g.id) && (!mode || modeOf(g.timeControl) === mode), Number(amount.value));
-      if (!games.length) error = 'Неразобранных партий в этом режиме не осталось.';
+      if (!games.length) error = t.stats.noneLeft;
     } catch (e) {
       error = (e as Error).message;
     }
@@ -47,28 +48,28 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
   function drawControl() {
     if (!archive) {
       control.replaceChildren(
-        h('p', {}, 'Сначала загрузи свои партии по нику.'),
-        h('button', { class: 'btn primary', onclick: actions.home }, 'К партиям'),
+        h('p', {}, t.stats.needGames),
+        h('button', { class: 'btn primary', onclick: actions.home }, t.stats.toGames),
       );
       return;
     }
     if (batch.running) {
       const eta = batch.eta;
-      const left = eta === undefined ? '' : eta < 60 ? ', меньше минуты' : `, ещё около ${Math.round(eta / 60)} мин`;
+      const left = eta === undefined ? '' : eta < 60 ? t.stats.etaSoon : t.stats.eta(Math.round(eta / 60));
       const n = batch.done + batch.failed;
       control.replaceChildren(
-        h('progress', { max: batch.total, value: n, 'aria-label': 'Разбор партий' }),
-        h('p', { role: 'status' }, `Разобрано ${n} из ${batch.total}${left}. Вкладку можно свернуть, но не закрывать.`),
-        h('button', { class: 'btn', onclick: () => batch.stop() }, 'Остановить'),
+        h('progress', { max: batch.total, value: n, 'aria-label': t.stats.progress(n, batch.total) }),
+        h('p', { role: 'status' }, `${t.stats.progress(n, batch.total)}${left}. ${t.stats.keepOpen}`),
+        h('button', { class: 'btn', onclick: () => batch.stop() }, t.stats.stop),
       );
       return;
     }
     const mode = savedMode();
     control.replaceChildren(
-      h('label', {}, `Разобрать ещё${mode ? ` (${MODES[mode].toLowerCase()})` : ''}`),
+      h('label', {}, t.stats.more(mode && t.modes[mode])),
       amount,
-      h('button', { class: 'btn primary', disabled: looking, onclick: () => void start() }, looking ? 'Ищу партии…' : 'Начать'),
-      h('p', { class: 'error', role: 'alert' }, error || (batch.failed ? `Не удалось разобрать партий: ${batch.failed}.` : '')),
+      h('button', { class: 'btn primary', disabled: looking, onclick: () => void start() }, looking ? t.stats.looking : t.stats.start),
+      h('p', { class: 'error', role: 'alert' }, error || (batch.failed ? t.stats.failed(batch.failed) : '')),
     );
   }
 
@@ -78,14 +79,14 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     filter.replaceChildren(modeFilter(everyone.map((g) => modeOf(g.review.game.timeControl)), draw));
     const games = mine(reviews.values(), nick(), savedMode());
     if (!games.length) {
-      body.replaceChildren(h('p', { class: 'muted' }, 'Здесь пока нет разобранных партий. Запусти разбор, и цифры появятся по ходу дела.'));
+      body.replaceChildren(h('p', { class: 'muted' }, t.stats.empty));
       return;
     }
     const s = collect(games);
     const buckets = [...s.phases, ...s.clock, ...s.thinking];
     const max = Math.max(...buckets.filter((b) => b.moves >= MIN_MOVES).map(rate), 1);
     body.replaceChildren(
-      h('p', { class: 'insight' }, s.insight),
+      h('p', { class: 'insight' }, insight(s)),
       tiles(s),
       trend(games, actions.open),
       h(
@@ -94,11 +95,11 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
         h(
           'section',
           {},
-          h('h2', {}, 'Ошибок на 100 ходов'),
-          h('p', { class: 'muted' }, 'Ошибки, упущенные шансы и зевки. Теория и вынужденные ходы не считаются.'),
-          bars('По стадии партии', s.phases, max),
-          s.clock.some((b) => b.moves) ? bars('Сколько времени оставалось', s.clock, max) : null,
-          s.thinking.some((b) => b.moves) ? bars('Сколько думал над ходом', s.thinking, max) : null,
+          h('h2', {}, t.stats.rates),
+          h('p', { class: 'muted' }, t.stats.ratesNote),
+          bars(t.stats.groups.phases, s.phases, max),
+          s.clock.some((b) => b.moves) ? bars(t.stats.groups.clock, s.clock, max) : null,
+          s.thinking.some((b) => b.moves) ? bars(t.stats.groups.thinking, s.thinking, max) : null,
         ),
         h('section', {}, motifs(s, actions.train), brilliants(s, actions.open)),
       ),
@@ -106,7 +107,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     );
   }
 
-  el.append(h('h1', {}, 'Статистика'), filter, control, body);
+  el.append(h('h1', {}, t.stats.title), filter, control, body);
   draw();
   return { el, refresh: draw };
 }
@@ -114,15 +115,22 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 /** Below this many moves a rate is mostly luck. */
 const MIN_MOVES = 20;
 
+function insight(s: Stats): string {
+  const i = s.insight;
+  if (i.kind === 'few') return t.stats.fewGames(s.games.length);
+  if (i.kind === 'even') return t.stats.even;
+  return t.stats.worst(t.stats.where[i.bucket.spot], rate(i.bucket).toFixed(0), s.average.toFixed(0));
+}
+
 function tiles(s: Stats) {
   const tile = (label: string, value: string, note = '') => h('div', {}, h('small', {}, label), h('b', {}, value), h('small', {}, note));
   return h(
     'div',
     { class: 'tiles' },
-    tile('Партий', String(s.games.length), `победы ${s.won}, ничьи ${s.drawn}, поражения ${s.lost}`),
-    tile('Средняя точность', `${s.accuracy.toFixed(1)}%`),
-    tile('Ошибок за партию', s.errorsPerGame.toFixed(1)),
-    tile('Довёл до победы', s.winning.had ? `${s.winning.won} из ${s.winning.had}` : '–', 'партий с выигранной позицией'),
+    tile(t.stats.count, String(s.games.length), t.stats.score(s.won, s.drawn, s.lost)),
+    tile(t.stats.accuracy, `${s.accuracy.toFixed(1)}%`),
+    tile(t.stats.perGame, s.errorsPerGame.toFixed(1)),
+    tile(t.stats.converted, s.winning.had ? t.stats.ofGames(s.winning.won, s.winning.had) : '–', t.stats.convertedNote),
   );
 }
 
@@ -135,9 +143,9 @@ function bars(title: string, buckets: Bucket[], max: number) {
       const enough = b.moves >= MIN_MOVES;
       return h(
         'div',
-        { class: 'bar', title: `${b.label}: ошибок ${b.errors}, ходов ${b.moves}` },
-        h('span', {}, b.label),
-        h('span', { class: 'track' }, enough ? h('i', { style: `width:${(rate(b) / max) * 100}%` }) : null, enough ? h('b', {}, rate(b).toFixed(1)) : h('small', {}, 'мало данных')),
+        { class: 'bar', title: t.stats.barTitle(t.stats.buckets[b.spot], b.errors, b.moves) },
+        h('span', {}, t.stats.buckets[b.spot]),
+        h('span', { class: 'track' }, enough ? h('i', { style: `width:${(rate(b) / max) * 100}%` }) : null, enough ? h('b', {}, rate(b).toFixed(1)) : h('small', {}, t.stats.littleData)),
       );
     }),
   );
@@ -148,13 +156,13 @@ function motifs(s: Stats, train: (m: Motif) => void) {
   return h(
     'div',
     { class: 'bars' },
-    h('h2', {}, 'Что именно случается'),
-    h('p', { class: 'muted' }, s.motifs.length ? 'Нажми на строку, чтобы перерешать такие позиции.' : 'Ошибок пока нет.'),
+    h('h2', {}, t.stats.motifsTitle),
+    h('p', { class: 'muted' }, s.motifs.length ? t.stats.motifsNote : t.stats.noMistakes),
     ...s.motifs.map(({ motif, count }) =>
       h(
         'button',
         { class: 'bar', onclick: () => train(motif) },
-        h('span', {}, MOTIFS[motif]),
+        h('span', {}, t.stats.motifs[motif]),
         h('span', { class: 'track' }, h('i', { style: `width:${(count / max) * 100}%` }), h('b', {}, count)),
       ),
     ),
@@ -165,10 +173,10 @@ function brilliants(s: Stats, open: Actions['open']) {
   return h(
     'div',
     { class: 'brilliants' },
-    h('h2', {}, 'Блестящие ходы'),
+    h('h2', {}, t.stats.brilliant),
     s.brilliant.length
       ? null
-      : h('p', { class: 'muted' }, 'Пока ни одного. Нужна жертва хотя бы на две пешки, после которой позиция не хуже, в ещё не выигранной партии.'),
+      : h('p', { class: 'muted' }, t.stats.noBrilliant),
     ...s.brilliant.slice(0, 10).map(({ review, move }) =>
       h(
         'button',
@@ -186,14 +194,14 @@ function openings(s: Stats) {
   return h(
     'section',
     {},
-    h('h2', {}, 'Дебюты'),
+    h('h2', {}, t.stats.openings),
     h(
       'div',
       { class: 'tablebox' },
       h(
         'table',
         {},
-        h('thead', {}, h('tr', {}, ...['Дебют', 'Партий', 'Очков', 'Точность'].map((t) => h('th', {}, t)))),
+        h('thead', {}, h('tr', {}, ...t.stats.openingCols.map((name) => h('th', {}, name)))),
         h(
           'tbody',
           {},
@@ -201,7 +209,7 @@ function openings(s: Stats) {
             h(
               'tr',
               {},
-              h('td', {}, h('i', { class: `disc ${o.side}`, title: o.side === 'w' ? 'Белыми' : 'Чёрными' }), ' ', o.name),
+              h('td', {}, h('i', { class: `disc ${o.side}`, title: o.side === 'w' ? t.players.white : t.players.black }), ' ', o.name),
               h('td', {}, o.games),
               h('td', {}, `${((o.points / o.games) * 100).toFixed(0)}%`),
               h('td', {}, `${o.accuracy.toFixed(0)}%`),
@@ -226,7 +234,7 @@ function trend(games: Mine[], open: Actions['open']) {
   const y = (v: number) => 100 - ((v - low) / (100 - low)) * 100;
   const step = 100 - low > 50 ? 20 : 10;
   const ticks: number[] = [];
-  for (let t = 100; t >= low; t -= step) ticks.push(t);
+  for (let v = 100; v >= low; v -= step) ticks.push(v);
 
   const line = svg('polyline', { points: average.map((v, i) => `${x(i)},${y(v)}`).join(' ') });
   const plot = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, line);
@@ -234,8 +242,8 @@ function trend(games: Mine[], open: Actions['open']) {
   const tip = h('div', { class: 'tip', hidden: true });
   const area = h(
     'div',
-    { class: 'plot', tabindex: 0, role: 'group', 'aria-label': 'Точность по партиям. Стрелки выбирают партию, Enter открывает.' },
-    ...ticks.map((t) => h('span', { class: 'tick', style: `top:${y(t)}%` }, h('small', {}, `${t}%`))),
+    { class: 'plot', tabindex: 0, role: 'group', 'aria-label': t.stats.trendAria },
+    ...ticks.map((v) => h('span', { class: 'tick', style: `top:${y(v)}%` }, h('small', {}, `${v}%`))),
     plot,
     ...values.map((v, i) => h('i', { class: 'dot', style: `left:${x(i)}%;top:${y(v)}%` })),
     cross,
@@ -245,15 +253,15 @@ function trend(games: Mine[], open: Actions['open']) {
   const pick = (i: number) => {
     at = Math.max(0, Math.min(games.length - 1, i));
     const { review, side } = games[at];
-    const date = review.game.date ? new Date(review.game.date) : undefined;
+    const date = formatDate(review.game.date);
     cross.hidden = tip.hidden = false;
     cross.style.left = `${x(at)}%`;
     tip.style.left = `${x(at)}%`;
     tip.classList.toggle('left', x(at) > 50);
     tip.replaceChildren(
       h('b', {}, `${values[at].toFixed(1)}%`),
-      h('span', {}, `против ${side === 'w' ? review.game.black : review.game.white}`),
-      h('small', {}, `среднее за пять: ${average[at].toFixed(1)}%${date && !isNaN(+date) ? `, ${date.toLocaleDateString('ru')}` : ''}`),
+      h('span', {}, t.stats.against(side === 'w' ? review.game.black : review.game.white)),
+      h('small', {}, `${t.stats.average(average[at].toFixed(1))}${date && `, ${date}`}`),
     );
   };
   const hide = () => (cross.hidden = tip.hidden = true);
@@ -279,8 +287,8 @@ function trend(games: Mine[], open: Actions['open']) {
   return h(
     'section',
     { class: 'trend' },
-    h('h2', {}, 'Точность по партиям'),
-    h('p', { class: 'muted' }, 'Точки - партии от старых к новым, линия - среднее за последние пять.'),
+    h('h2', {}, t.stats.trend),
+    h('p', { class: 'muted' }, t.stats.trendNote),
     area,
   );
 }

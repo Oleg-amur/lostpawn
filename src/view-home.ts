@@ -1,5 +1,6 @@
 import { archive, loadOlder, refresh } from './archive';
 import { modeFilter, savedMode } from './filter';
+import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { formatTimeControl, modeOf, openInput } from './sources';
 import { sideOf } from './stats';
@@ -13,29 +14,29 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
   const nick = h('input', {
     id: 'nick',
     value: getItem('nick'),
-    placeholder: 'Ник на chess.com',
+    placeholder: t.home.nick,
     autocomplete: 'off',
     autocapitalize: 'none',
     spellcheck: 'false',
   });
-  const load = h('button', { class: 'btn primary' }, archive ? 'Обновить' : 'Показать партии');
+  const load = h('button', { class: 'btn primary' }, archive ? t.home.refresh : t.home.show);
   nick.addEventListener('input', () => {
-    load.textContent = nick.value.trim().toLowerCase() === archive?.nick ? 'Обновить' : 'Показать партии';
+    load.textContent = nick.value.trim().toLowerCase() === archive?.nick ? t.home.refresh : t.home.show;
   });
   const filter = h('div');
   const list = h('div', { class: 'games' });
   const status = h('p', { class: 'muted', role: 'status' });
-  const more = h('button', { class: 'btn', hidden: true, onclick: () => void showMore() }, 'Показать ещё');
+  const more = h('button', { class: 'btn', hidden: true, onclick: () => void showMore() }, t.home.more);
   let shown = PAGE;
 
-  const input = h('textarea', { id: 'pgn', rows: 4, placeholder: '1. e4 e5 2. Nf3 …  или  https://www.chess.com/game/live/…', spellcheck: 'false' });
+  const input = h('textarea', { id: 'pgn', rows: 4, placeholder: t.home.pasteHint, spellcheck: 'false' });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void openPasted();
   });
   const inputStatus = h('p', { class: 'error', role: 'alert' });
-  const openBtn = h('button', { class: 'btn', onclick: () => void openPasted() }, 'Разобрать');
+  const openBtn = h('button', { class: 'btn', onclick: () => void openPasted() }, t.home.review);
 
-  const message = (e: unknown) => (e instanceof Error ? e.message : 'Что-то пошло не так.');
+  const message = (e: unknown) => (e instanceof Error ? e.message : t.errors.generic);
 
   /** Loaded games plus reviewed ones that came from elsewhere, such as a pasted PGN. */
   function allGames(): Game[] {
@@ -61,7 +62,7 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
     );
     list.replaceChildren(...games.slice(0, shown).map(row));
     more.hidden = games.length <= shown && !archive?.older.length;
-    status.textContent = all.length && !games.length ? 'В этом режиме партий пока не видно. Попробуй показать ещё.' : '';
+    status.textContent = all.length && !games.length ? t.home.emptyMode : '';
   }
 
   function row(g: Game) {
@@ -70,11 +71,10 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
     const isMine = black || g.white.toLowerCase() === mine;
     const won = g.result === (black ? '0-1' : '1-0');
     const outcome = g.result === '½-½' ? 'draw' : !isMine ? 'none' : won ? 'win' : 'loss';
-    const label = { draw: 'Ничья', none: g.result, win: 'Победа', loss: 'Поражение' }[outcome];
+    const label = { draw: t.home.draw, none: g.result, win: t.home.win, loss: t.home.loss }[outcome];
     const r = reviews.get(g.id);
     const mySide = r && (sideOf(r, mine) ?? r.side);
     const brilliant = r?.moves.some((m) => m.color === mySide && m.cls === 'brilliant');
-    const date = g.date ? new Date(g.date) : undefined;
     const side = (name: string, elo: number | undefined, color: string) =>
       h('span', { class: 'player' }, h('i', { class: `disc ${color}` }), h('b', {}, name), elo ? h('small', {}, elo) : null);
     return h(
@@ -85,11 +85,9 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
       h(
         'span',
         { class: 'meta' },
-        [formatTimeControl(g.timeControl), date && !isNaN(+date) ? date.toLocaleDateString('ru', { day: 'numeric', month: 'short' }) : '']
-          .filter(Boolean)
-          .join(' · '),
+        [formatTimeControl(g.timeControl), formatDate(g.date, { day: 'numeric', month: 'short' })].filter(Boolean).join(' · '),
       ),
-      h('span', { class: 'acc' }, brilliant ? badge('brilliant') : null, r ? `${r.accuracy[mySide!].toFixed(0)}%` : 'Разобрать'),
+      h('span', { class: 'acc' }, brilliant ? badge('brilliant') : null, r ? `${r.accuracy[mySide!].toFixed(0)}%` : t.home.review),
     );
   }
 
@@ -99,7 +97,7 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
     // Everything on hand is visible: fetch the month before.
     if (list.childElementCount < shown && archive?.older.length) {
       more.disabled = true;
-      more.textContent = 'Загружаю…';
+      more.textContent = t.home.moreLoading;
       try {
         await loadOlder();
         draw();
@@ -107,7 +105,7 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
         status.textContent = message(e);
       }
       more.disabled = false;
-      more.textContent = 'Показать ещё';
+      more.textContent = t.home.more;
     }
   }
 
@@ -115,12 +113,12 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
     const name = nick.value.trim();
     if (!name) return nick.focus();
     load.disabled = true;
-    status.textContent = 'Загружаю партии…';
+    status.textContent = t.home.loading;
     let error = '';
     try {
       await refresh(name);
       setItem('nick', name);
-      load.textContent = 'Обновить';
+      load.textContent = t.home.refresh;
     } catch (e) {
       error = message(e);
     }
@@ -147,7 +145,7 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
     el: h(
       'section',
       { class: 'home' },
-      h('h1', {}, 'Найди, где ты зевнул'),
+      h('h1', {}, t.home.title),
       h(
         'form',
         {
@@ -157,15 +155,15 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
             void search();
           },
         },
-        h('label', { for: 'nick', class: 'sr' }, 'Ник на chess.com'),
+        h('label', { for: 'nick', class: 'sr' }, t.home.nick),
         nick,
         load,
       ),
       h(
         'details',
         { class: 'paste' },
-        h('summary', {}, 'Вставить ссылку или PGN'),
-        h('label', { for: 'pgn', class: 'sr' }, 'Ссылка или PGN'),
+        h('summary', {}, t.home.paste),
+        h('label', { for: 'pgn', class: 'sr' }, t.home.pasteLabel),
         input,
         inputStatus,
         openBtn,

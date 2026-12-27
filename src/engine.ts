@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { Line, Score } from './types';
 
 export type Position = { startFen: string; moves: string[]; blackToMove: boolean };
@@ -30,7 +31,7 @@ export class Engine {
     };
     this.worker.onerror = (e) => {
       e.preventDefault();
-      this.onFail(new Error('Stockfish не запустился. Обнови страницу.'));
+      this.onFail(new Error(t.errors.engine));
     };
     this.chain = this.wait('uci', 'uciok')
       .then(() => {
@@ -115,7 +116,7 @@ export async function analyseAll(
   };
 
   const aborted = new Promise<never>((_, reject) => {
-    signal.addEventListener('abort', () => reject(new DOMException('Отменено', 'AbortError')), { once: true });
+    signal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')), { once: true });
   });
   try {
     await Promise.race([Promise.all(Array.from({ length: size }, work)), aborted]);

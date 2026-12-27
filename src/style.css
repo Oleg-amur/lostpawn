@@ -112,7 +112,10 @@ input, textarea {
 .filter button:hover { color: var(--text); }
 .filter button[aria-pressed='true'] { background: var(--raised); color: var(--text); }
 .filter small { margin-left: .375rem; }
-.running { margin-left: auto; color: var(--muted); font-size: .875rem; }
+.end { margin-left: auto; display: flex; align-items: center; gap: 1rem; }
+.lang { min-height: 2rem; padding: .25rem .5rem; background: none; color: var(--muted); font-size: .875rem; }
+.lang option { background: var(--panel); color: var(--text); }
+.running { color: var(--muted); font-size: .875rem; }
 .running:hover { color: var(--text); }
 .game .acc .badge { margin-right: .375rem; }
 
@@ -303,6 +306,7 @@ dialog textarea { margin: .5rem 0; }
   .game .outcome, .game .acc { text-align: right; }
   .moves { height: auto; max-height: 16rem; }
   .top { flex-wrap: wrap; }
+  .top nav { order: 1; width: 100%; }
   .top nav button { padding: .375rem .5rem; }
   .stats { padding: 1.5rem 1rem 3rem; }
   .tiles { grid-template-columns: 1fr 1fr; }

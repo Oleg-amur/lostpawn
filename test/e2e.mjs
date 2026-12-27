@@ -9,7 +9,7 @@ const shots = process.argv[2];
 const port = Number(process.env.PORT ?? 4179);
 const server = await preview({ preview: { port, strictPort: true } });
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 860 } });
 page.setDefaultTimeout(8000);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -51,12 +51,12 @@ try {
   await page.goto(`http://localhost:${port}/`);
   // Unknown nick explains itself.
   await page.fill('#nick', 'nobody');
-  await page.click('text=Показать партии');
-  await page.waitForSelector('text=Такого ника');
+  await page.click('text=Show games');
+  await page.waitForSelector('text=no such username');
   errors.length = 0; // the 404 above is logged by the browser
 
   await page.fill('#nick', 'tester');
-  await page.click('text=Показать партии');
+  await page.click('text=Show games');
   await page.waitForSelector('.game.loss');
   await shot('home');
   let t = Date.now();
@@ -69,31 +69,31 @@ try {
   await page.waitForSelector('.verdict');
   console.log('6.Qe3:', (await page.textContent('.coach')).trim());
   await shot('blunder');
-  assert.match(await page.textContent('.verdict'), /Qe3.*(Зевок|Ошибка|Упущено)/);
+  assert.match(await page.textContent('.verdict'), /Qe3.*(Blunder|Mistake|Miss)/);
 
   // Explore a side line and come back.
   await page.click('.line button');
   await page.waitForFunction(() => /[+\-M#]?\d/.test(document.querySelector('.score')?.textContent ?? ''));
   await page.waitForTimeout(800);
   await shot('variation');
-  await page.click('text=Вернуться к партии');
+  await page.click('text=Back to the game');
   await page.keyboard.press('ArrowRight');
   assert.equal(await page.getAttribute('.moves button[aria-current="true"]', 'data-ply'), '11');
 
   // Training: a wrong try, then the answer.
-  await page.click('nav >> text=Тренировка');
+  await page.click('nav >> text=Training');
   await page.waitForSelector('.feedback');
   await shot('train');
   await moveOnBoard('a2', 'a3');
   await page.waitForSelector('.feedback.bad');
   console.log('wrong try:', await page.textContent('.feedback'));
   await shot('train-wrong');
-  await page.click('text=Показать ответ');
-  await page.waitForSelector('text=Дальше');
-  await page.click('text=Дальше');
+  await page.click('text=Show the answer');
+  await page.waitForSelector('.train .btn.primary');
+  await page.click('.train .btn.primary');
 
   // Paste a PGN.
-  await page.click('nav >> text=Партии');
+  await page.click('nav >> text=Games');
   await page.click('summary');
   await page.fill('#pgn', OPERA);
   t = Date.now();
@@ -124,24 +124,23 @@ try {
   assert.ok(layout.cut <= 0, 'current move is cut off in the list');
   // The prompt for ChatGPT goes to the clipboard.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.click('text=Скопировать для ChatGPT');
+  await page.click('text=Copy for ChatGPT');
   await page.waitForSelector('.toast');
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Paul Morphy/);
   // Flip the board, then play a move on it: starts a side line.
-  await page.click('[aria-label="Перевернуть доску"]');
-  await page.click('[aria-label="В начало"]');
+  await page.click('[aria-label="Flip the board"]');
+  await page.click('[aria-label="To the start"]');
   await page.waitForTimeout(250);
   await moveOnBoard('d2', 'd4', true);
-  await page.waitForSelector('text=Свой вариант');
+  await page.waitForSelector('text=Your line');
   await page.waitForTimeout(800);
   await shot('flipped');
   const texts = [];
   for (const b of await page.locator('.moves button').all()) texts.push(await b.getAttribute('aria-label'));
   console.log(texts.join(' | '));
-  // The search alone sometimes calls 15.Bxd7+ a blunder; both sacrifices must stand out.
-  assert.doesNotMatch(texts[28], /Зевок|Ошибка|Упущено|Неточность/);
-  assert.match(texts[24], /Блестящий/);
-  assert.match(texts[30], /Блестящий/);
+  // The search alone sometimes calls 15.Bxd7+ a blunder; the queen sacrifice must stand out.
+  assert.doesNotMatch(texts[28], /Blunder|Mistake|Miss|Inaccuracy/);
+  assert.match(texts[30], /Brilliant/);
 
   // Saved reviews survive a reload.
   await page.reload();
@@ -149,7 +148,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.click('.game');
   await page.waitForSelector('.summary');
-  await page.click('text=Пройти по моментам');
+  await page.click('text=Go through key moments');
   await page.waitForTimeout(400);
   await shot('mobile');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

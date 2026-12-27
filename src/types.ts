@@ -46,12 +46,13 @@ export type ReviewedMove = {
   before: Score;
   after: Score;
   best?: { uci: string; san: string };
+  /** Score of the engine's second choice. Missing in reviews saved by early versions. */
+  alt?: Score;
   /** What the engine wanted instead, in SAN, starting with the best move. */
   bestLine: string[];
   /** What the engine expects after the played move, in SAN. */
   replyLine: string[];
   opening?: string;
-  text: string;
 };
 
 export type Review = {
@@ -64,4 +65,6 @@ export type Review = {
   /** Which side the user played. */
   side: Color;
   savedAt: number;
+  /** Version of the grading rules, so saved reviews can follow when the rules change. */
+  rules?: number;
 };
