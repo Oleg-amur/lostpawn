@@ -149,7 +149,7 @@ try {
     if (await page.locator('text=Show the answer').count()) await page.click('text=Show the answer');
     await page.click('.train .btn.primary');
   }
-  await page.waitForSelector('text=/^0 of \\d at the first try$/');
+  await page.waitForSelector('text=/^Solved: 0 of \\d$/');
   await page.click('nav >> text=Training');
   await page.waitForSelector('text=Done for today');
 

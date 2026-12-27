@@ -235,7 +235,7 @@ async function repetition() {
   const saved = () => page.evaluate(() => localStorage.getItem('zevok:progress'));
   const before = await saved();
   await page.waitForSelector('.outcomes >> text=returns tomorrow');
-  await page.click('.train .btn.primary');
+  await page.click('text=Practice again');
   for (let i = 0; i < count; i++) {
     await page.click('text=Show the answer');
     await page.click('.train .btn.primary');
@@ -328,7 +328,7 @@ async function hint() {
   await page.click('text=Retry mistakes');
   await page.click('text=Hint');
   await page.waitForSelector('text=The highlighted piece');
-  await page.evaluate(() => (Storage.prototype.setItem = () => { throw new Error('full'); }));
+  await page.evaluate(() => { window.setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }; });
   await page.click('text=Show the answer');
   await page.waitForSelector('text=did not save your training progress');
 }
@@ -340,3 +340,16 @@ try {
   await browser.close();
   await server.close();
 }
+  // The summary promises no return day for what was not saved, and saves it when there is room again.
+  for (let n = await page.locator('.dots li').count(); n > 1; n--) {
+    await page.click('.train .btn.primary');
+    await page.click('text=Show the answer');
+  }
+  await page.click('.train .btn.primary');
+  await page.waitForSelector('.outcomes >> text=not saved');
+  assert.equal(await page.locator('text=returns tomorrow').count(), 0);
+  await page.click('text=Save the results again');
+  await page.waitForSelector('.outcomes >> text=not saved');
+  await page.evaluate(() => (Storage.prototype.setItem = window.setItem));
+  await page.click('text=Save the results again');
+  await page.waitForSelector('.outcomes >> text=returns tomorrow');
