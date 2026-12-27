@@ -45,6 +45,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   const bottomName = h('div', { class: 'name' });
   const coach = h('div', { class: 'coach' });
   const moves = h('div', { class: 'moves' });
+  /** On a phone the way on stands at the bottom of the screen. */
+  const way = h('div', { class: 'way' });
   let moments = keyMoments(r);
   const { el: graph, setCursor } = drawGraph(r, go);
 
@@ -131,6 +133,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     request++;
     engine?.stop();
     coach.scrollTop = coach.parentElement!.scrollTop = 0;
+    way.replaceChildren();
     if (variation) renderVariation(variation);
     else renderMove();
     const atSummary = !variation && !ply;
@@ -216,10 +219,12 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const at = moments.findIndex((m) => m.ply === ply);
     const next = moments.find((m) => m.ply > ply);
     const [label, act]: [string, () => void] = next ? [t.game.nextMoment, () => nextMoment(1)] : mistakes() ? [t.game.retry, actions.train] : [t.game.toSummary, () => go(0)];
+    const on = () => h('button', { class: `btn advance${at < 0 ? '' : ' primary'}`, onclick: act }, label);
+    if (next || at >= 0) way.replaceChildren(on());
     return h(
       'div',
       { class: 'row' },
-      next || at >= 0 ? h('button', { class: `btn${at < 0 ? '' : ' primary'}`, onclick: act }, label) : null,
+      next || at >= 0 ? on() : null,
       !next && at >= 0 && mistakes() ? h('button', { class: 'btn', onclick: () => go(0) }, t.game.toSummary) : null,
     );
   }
@@ -562,6 +567,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         r.game.url ? h('a', { href: r.game.url, target: '_blank', rel: 'noreferrer' }, t.game.original) : null,
       ),
     ),
+    way,
   );
 
   const closeMenu = (e: Event) => {
