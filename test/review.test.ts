@@ -4,7 +4,7 @@ import { parseInfo } from '../src/engine';
 import { chatPrompt, drift, explain, leadsTo, proof } from '../src/explain';
 import { movesText, reviewPgn } from '../src/export';
 import { setLang } from '../src/i18n';
-import { bestCapture, buildReview, classify, epd, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
+import { bestCapture, buildReview, classify, epd, findMotifs, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
 import { formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
 import type { Line, ReviewedMove, Score } from '../src/types';
 import { CLUB, OPERA } from './games';
@@ -249,6 +249,14 @@ describe('games', () => {
     const back = move('4k1n1/8/5p2/6P1/8/2q5/3P4/4K3 w - - 0 10', 'gxf6', ['dxc3', 'fxg5'], ['Nxf6', 'dxc3'], 900, 0);
     expect(explain(back)).not.toContain('takes back');
     expect(explain({ ...back, replyLine: ['Nxf6'] })).toContain('gxf6 wins nothing: Nxf6 takes back.');
+  });
+  it('does not call a piece won when the line gives it back', () => {
+    // White takes the knight on d5, Black then takes the one on f7: an even trade.
+    const fenBefore = 'rnb1k2r/ppppbNpp/5q2/3np3/2B5/8/PPPP1PPP/RNBQK2R w KQkq - 0 7';
+    const m = { color: 'w', san: 'Nxh8', uci: 'f7h8', cls: 'miss', fenBefore, fenAfter: 'rnb1k2N/ppppb1pp/5q2/3np3/2B5/8/PPPP1PPP/RNBQK2R b KQq - 0 7', before: cp(530), after: cp(330), best: { uci: 'c4d5', san: 'Bxd5' }, bestSan: 'Bxd5' };
+    const missed = (...bestLine: string[]) => findMotifs({ ...m, bestLine } as unknown as Parameters<typeof findMotifs>[0]).missedCapture;
+    expect(missed('Bxd5', 'c6', 'Bb3', 'Qxf7')).toBeUndefined();
+    expect(missed('Bxd5', 'h6', 'Nxh8')).toBe('n');
   });
   it('says where a tried move leads without naming a better one', () => {
     setLang('en');

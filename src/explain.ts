@@ -195,7 +195,7 @@ export function leadsTo(m: { color: Color; uci: string; fenBefore: string; fenAf
   const by = line.length > 1 ? line.at(-1)! : '';
   // Taking back what was just taken wins nothing.
   const won = Math.max(0, gain - m.owed);
-  const f = findMotifs({ ...m, reply });
+  const f = findMotifs({ ...m, reply, replyLine: m.line.slice(1) });
   const mate = mateFor(m.after, m.color);
   const mated = mateFor(m.after, m.color === 'w' ? 'b' : 'w');
 
