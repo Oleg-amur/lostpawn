@@ -32,7 +32,7 @@ export const en = {
     daily: (n: number) => (n === 1 ? '1 day/move' : `${n} days/move`),
   },
   home: {
-    welcome: 'See the move that decided your game',
+    welcome: 'Find the key moments of your game',
     lead: 'A free review of your chess games, right in the browser. No account and no daily limit; everything stays on this device.',
     example: 'Try an example',
     showcase: '22.Qf6+: the queen for a mate. The Immortal Game, 1851.',
@@ -59,6 +59,8 @@ export const en = {
     win: 'Won',
     loss: 'Lost',
     draw: 'Draw',
+    who: 'Which side did you play?',
+    nobody: 'Neither, just show it',
   },
   players: { white: 'White', black: 'Black' },
   errors: {
@@ -77,6 +79,8 @@ export const en = {
     needNick: 'Chess.com does not serve a game by its link alone. Enter either player’s username above and the game will be looked up in their archive.',
     notFound: (nick: string) => `This game is not in the last 6 active months of ${nick}. Paste its PGN.`,
     review: 'The review failed.',
+    stalled: 'Stockfish stopped answering. Try again.',
+    progress: 'The browser did not save your training progress. It may be out of space or in private mode.',
   },
   loading: {
     engine: 'Starting Stockfish…',
@@ -132,6 +136,7 @@ export const en = {
     after: (san: string) => `After ${san}`,
     undo: (move: string) => `Back to ${move}`,
     wholeLine: 'Show the whole line',
+    playedNone: 'I did not play',
   },
   /** How a game was decided, from the user's side. Where a move is named, it follows the sentence. */
   story: {
@@ -152,6 +157,7 @@ export const en = {
     rivalFlaggedWorse: 'Your opponent ran out of time in a worse position.',
     turnMe: 'The turning point, your move:',
     turnRival: 'The turning point, your opponent’s move:',
+    turn: 'The turning point:',
   },
   phases: { title: 'Accuracy by phase', opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' },
   explain: {
@@ -174,8 +180,8 @@ export const en = {
     missedFork: (san: string, ps: PieceSymbol[]) => `Missed a double attack, ${san}, on the ${both(ps)}.`,
     stronger: (san: string) => `${san} was stronger.`,
     scores: (a: string, b: string) => `Evaluation: ${a} → ${b}.`,
-    lineWins: (line: string, n: number) => `${line} wins ${pawns(n)}.`,
-    lineLoses: (line: string, n: number) => `After ${line} it costs ${pawns(n)}.`,
+    lineWins: (line: string[], n: number) => (line.length > 3 ? `${line[0]} wins ${pawns(n)} in a few moves.` : `${line.join(' ')} wins ${pawns(n)}.`),
+    lineLoses: (line: string[], n: number) => (line.length > 3 ? `A few moves after ${line[0]} it costs ${pawns(n)}.` : `After ${line.join(' ')} it costs ${pawns(n)}.`),
     threatens: (san: string, p: PieceSymbol, next: string) => `${san} threatens to take the ${piece[p]}: ${next}.`,
     answerThreatens: (answer: string, p: PieceSymbol, next: string) => `The answer ${answer} threatens to take the ${piece[p]}: ${next}.`,
     quiet: 'No material is lost at once: the position simply becomes worse.',
@@ -190,6 +196,7 @@ export const en = {
     outcome: (standing: string) => `Then: ${standing}.`,
     standing: (side: Color, level: number) =>
       level ? `${side === 'w' ? 'White' : 'Black'} is ${['', 'slightly better', 'clearly better', 'winning'][level]}` : 'about equal',
+    unseen: 'The line shown here wins nothing yet: only the engine’s evaluation tells the difference.',
   },
   backup: {
     title: 'Backup',
@@ -241,6 +248,8 @@ export const en = {
     toReview: 'Back to the review',
     ownGame: 'Review your own game',
     exampleDone: 'In your own games, missed positions return the next day and solved ones later.',
+    hint: 'Hint',
+    hinted: 'The highlighted piece has a stronger move.',
   },
   results: {
     more: 'Endings, colors and rating',
@@ -343,7 +352,7 @@ export const en = {
       missedCapture: 'Missed free material',
       missedFork: 'Missed a double attack',
       lostPawn: 'Lost a pawn',
-      lostLater: 'Lost material soon after',
+      lostLater: 'Material lost a few moves later',
       missedLater: 'Missed winning material',
       other: 'Weaker position, nothing lost',
     },
@@ -360,6 +369,8 @@ export const en = {
     smallSample: 'Too few games yet to call it a trend.',
     tooLate: (n: number) => `${plural(n, 'time', 'times')} the position was already lost, so there is nothing to train.`,
     elsewhere: (n: number) => `Reviewed games outside this period or without a date: ${n}.`,
+    undated: (n: number) => `Without a date, so not counted: ${n}.`,
+    openGame: 'Open the game',
   },
   prompt: {
     intro: (side: 'w' | 'b') => `Review my chess game. I played ${side === 'w' ? 'White' : 'Black'}. Use simple language that suits my rating.`,

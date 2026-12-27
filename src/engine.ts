@@ -35,6 +35,9 @@ const download = () =>
 
 /** With the file already here, starting takes well under a second. */
 const START_LIMIT = 30_000;
+/** A search reports many times a second. Counted in ticks: after a laptop wakes up, one late tick must not look like a long silence. */
+const TICK = 5_000;
+const SILENT_TICKS = 6;
 
 export class Engine {
   private worker?: Worker;
@@ -42,6 +45,7 @@ export class Engine {
   private onLine: (line: string) => void = () => {};
   private onFail: (e: Error) => void = () => {};
   private timer?: ReturnType<typeof setTimeout>;
+  private watch?: ReturnType<typeof setInterval>;
   private chain: Promise<unknown>;
   private width = 2;
 
@@ -86,8 +90,11 @@ export class Engine {
       () =>
         new Promise<Line[]>((resolve, reject) => {
           const lines: Line[] = [];
+          let quiet = 0;
+          this.watch = setInterval(() => ++quiet >= SILENT_TICKS && reject(new Error(t.errors.stalled)), TICK);
           this.onFail = reject;
           this.onLine = (text) => {
+            quiet = 0;
             if (text.startsWith('bestmove')) return resolve(lines.filter(Boolean));
             const info = parseInfo(text, pos.blackToMove);
             if (!info) return;
@@ -100,7 +107,7 @@ export class Engine {
           this.width = width;
           this.send(`position fen ${pos.startFen}${moves}`);
           this.send(`go nodes ${nodes}`);
-        }),
+        }).finally(() => clearInterval(this.watch)),
     );
     this.chain = run;
     run.catch(() => {});
@@ -115,6 +122,7 @@ export class Engine {
   dispose() {
     this.disposed = true;
     clearTimeout(this.timer);
+    clearInterval(this.watch);
     this.worker?.terminate();
   }
 }
