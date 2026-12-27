@@ -5,7 +5,7 @@ import { leadsTo } from './explain';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winFor } from './review';
-import { loadProgress, record, sortOut, streak, today } from './progress';
+import { loadProgress, record, saveProgress, sortOut, streak, today, unsaved } from './progress';
 import { motifOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { badge, h, toast } from './ui';
@@ -62,18 +62,18 @@ function worthFirst(puzzles: Puzzle[]): Puzzle[] {
   return [...first, ...rest, ...puzzles.slice(80)];
 }
 
-/** What is waiting in training: to repeat today, and new. */
-export const waiting = (sources: Source[]) => waitingIn(puzzlesFrom(sources));
+/** How many of the next session return today and how many are new. */
+export type Waiting = { due: number; fresh: number };
+export function waiting(sources: Source[]): Waiting {
+  const { due, fresh } = sortOut(puzzlesFrom(sources));
+  const back = Math.min(due.length, SESSION);
+  return { due: back, fresh: Math.min(fresh.length, SESSION - back) };
+}
 
 /** The day the first of the solved puzzles returns. */
 export function nextDay(sources: Source[]): number | undefined {
   const [first] = sortOut(puzzlesFrom(sources)).later;
   return first && loadProgress()[first.id].due;
-}
-
-function waitingIn(puzzles: Puzzle[]): number {
-  const { due, fresh } = sortOut(puzzles);
-  return due.length + fresh.length;
 }
 
 type Outcome = 'clean' | 'helped' | 'missed';
@@ -128,6 +128,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
 
   function begin(puzzles: Puzzle[]) {
     session = puzzles;
+    returned = new Set(example ? [] : sortOut(puzzles).due);
     el.classList.remove('over');
     outcomes = [];
     next();
@@ -153,26 +154,27 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
   function summary() {
     boardBox.replaceChildren();
     const missed = session.filter((_, i) => outcomes[i] !== 'clean');
-    const more = choose();
     const row: [string, () => void][] = [];
-    const fresh = example ? 0 : waitingIn(all.filter((p) => !unsaved.has(p.id)));
-    if (unsaved.size) row.push([t.train.saveAgain, saveAgain]);
+    const { due, fresh } = sortOut(example ? [] : choose(false));
+    const more = [...due, ...fresh];
+    if (unsaved.size && !example) row.push([t.train.saveAgain, () => (saveProgress() ? summary() : toast(t.errors.progress, 10_000))]);
     if (example) row.push([t.train.ownGame, home]);
-    if (fresh) row.push([t.train.moreFive(fresh), () => begin(more)]);
+    if (more.length) row.push([t.train.more5(due.length, fresh.length), () => begin(more)]);
     if (!session.length) row.push([t.train.anyway, () => begin(choose(true))]);
     if (toReview) row.push([t.train.toReview, toReview]);
     else if (!example) row.push([t.train.toGames, home]);
     if (missed.length) row.push([t.train.again, () => begin(missed)]);
     const days = example ? 0 : streak();
     const solved = outcomes.filter((o) => o !== 'missed').length;
+    const kept = session.filter((p, i) => returned.has(p) && outcomes[i] === 'clean').length;
     const text = session.length
-      ? example ? t.train.exampleDone : ''
+      ? example ? t.train.exampleDone : returned.size ? t.train.kept(kept, returned.size) : ''
       : t.train.comeBack(formatDate(new Date(nextDay(sources)! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
     panel.replaceChildren(
       session.length ? dots() : '',
       h('h1', {}, session.length ? t.train.result(solved, session.length) : t.train.doneTitle),
-      text && h('p', {}, text),
+      text && h('p', { class: returned.size ? 'insight' : '' }, text),
       session.length ? results() : '',
       days > 1 ? h('p', { class: 'streak' }, t.train.streak(days)) : '',
       h('div', { class: 'row' }, ...row.map(([label, onclick], i) => h('button', { class: `btn${i ? '' : ' primary'}`, onclick }, label))),
@@ -327,26 +329,14 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     next();
   }
 
-  function save(id: string, clean: boolean) {
-    if (record(id, clean)) return unsaved.delete(id);
-    if (!unsaved.size) toast(t.errors.progress, 10_000);
-    unsaved.set(id, clean);
-  }
-
-  function saveAgain() {
-    const again = [...unsaved];
-    unsaved.clear();
-    for (const [id, clean] of again) save(id, clean);
-    summary();
-  }
-
   /** The puzzle is over: its best move and the one from the game join the list. */
   function finish(c: Current, state: 'solved' | 'shown') {
     // On a phone the header gives its place to the explanation.
     if (matchMedia('(max-width: 860px)').matches) scrollTo(0, el.offsetTop);
     c.state = state;
     c.turn++;
-    if (!example) save(c.p.id, state === 'solved' && !c.wrong && !c.hinted);
+    const known = unsaved.size;
+    if (!example && !record(c.p.id, state === 'solved' && !c.wrong && !c.hinted) && !known) toast(t.errors.progress, 10_000);
     add(c, bestTry(c.p));
     add(c, gameTry(c.p));
   }

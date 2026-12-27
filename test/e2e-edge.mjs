@@ -256,6 +256,11 @@ async function repetition() {
   await page.reload();
   await page.click('.today .btn');
   assert.equal(await page.locator('.dots li').count(), count);
+  for (let i = 0; i < count; i++) {
+    await page.click('text=Show the answer');
+    await page.click('.train .btn.primary');
+  }
+  await page.waitForSelector(`text=You remembered 0 of ${count}`);
 }
 
 /** A check that is still running must not overwrite the answer the user asked for. */

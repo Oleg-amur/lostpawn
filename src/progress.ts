@@ -56,7 +56,7 @@ export function record(id: string, clean: boolean, day = today()): boolean {
   if (progress[id]?.due > day) return true;
   const level = clean ? (progress[id]?.level ?? 0) + 1 : 0;
   progress[id] = { level, due: day + (clean ? INTERVALS[Math.min(level, INTERVALS.length) - 1] : 1) };
-  return setItem('progress', JSON.stringify(progress));
+  return save(progress, [id]);
 }
 
 export const loadDays = () => read<number[]>('days', []);
@@ -69,12 +69,12 @@ export function streak(day = today(), days = loadDays()): number {
   return n;
 }
 
-/** Joins progress from a backup, keeping what is further along. */
-export function mergeProgress(more: Progress, days: number[]) {
+/** Joins progress from a backup, keeping what is further along. Returns whether it was saved. */
+export function mergeProgress(more: Progress, days: number[]): boolean {
   const progress = loadProgress();
   for (const [id, e] of Object.entries(more)) if (e.level >= (progress[id]?.level ?? -1)) progress[id] = { level: e.level, due: e.due };
-  setItem('progress', JSON.stringify(progress));
-  setItem('days', JSON.stringify([...new Set([...loadDays(), ...days])].sort((a, b) => a - b)));
+  const counted = setItem('days', JSON.stringify([...new Set([...loadDays(), ...days])].sort((a, b) => a - b)));
+  return save(progress, Object.keys(more)) && counted;
 }
 
 export type Pick<T> = { due: T[]; fresh: T[]; later: T[] };

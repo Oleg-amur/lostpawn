@@ -130,7 +130,10 @@ async function storeReviews(list: Review[]): Promise<Review[]> {
 
 const allSources = (): Source[] => {
   const nick = archive?.nick ?? getItem('nick').toLowerCase();
-  return [...reviews.values()].filter((r) => r.own !== false).map((review) => ({ review, side: sideOf(review, nick) ?? review.side }));
+  return [...reviews.values()].flatMap((review) => {
+    const side = sideOf(review, nick);
+    return side ? [{ review, side }] : [];
+  });
 };
 
 /** A club game reviewed in advance, so that the app can be tried at once. It never joins the user's own games. */

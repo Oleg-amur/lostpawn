@@ -236,7 +236,9 @@ export const en = {
     play: 'Play the line',
     comeBack: (date: string) => `Nothing to repeat today. The next position returns on ${date}.`,
     streak: (n: number) => `${plural(n, 'day', 'days')} of training in a row`,
-    moreFive: (n: number) => `New ones: ${n}`,
+    more5: (due: number, fresh: number) =>
+      due && fresh ? `${due + fresh} more: ${due} to remember, ${fresh} new` : due ? `Repeat ${plural(due, 'position', 'positions')} due today` : `Practice ${plural(fresh, 'new position', 'new positions')}`,
+    kept: (n: number, total: number) => `You remembered ${n} of ${total} from last time.`,
     anyway: 'Train anyway',
     toGames: 'To games',
     task: (move: string) => `The game went ${move}. Find a stronger move.`,

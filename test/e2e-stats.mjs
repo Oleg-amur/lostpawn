@@ -119,6 +119,12 @@ try {
   await page.waitForSelector('.tiles');
   assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'too wide on a phone');
   await shot('stats-mobile');
+  // After switching to another player nothing of the first one is left, in training as in statistics.
+  await page.evaluate(() => localStorage.setItem('zevok:nick', 'someone'));
+  await page.reload();
+  await page.waitForSelector('.home');
+  await page.click('nav button >> nth=1');
+  await page.waitForSelector('.empty');
   assert.deepEqual(errors, []);
   console.log('ok');
 } catch (e) {
