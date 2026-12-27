@@ -1,5 +1,5 @@
 import { DEFAULT_POSITION } from 'chess.js';
-import { epd, findMotifs, gameAccuracy, isError, winFor, winWhite } from './review';
+import { epd, findMotifs, gameAccuracy, isError, lineGap, winFor, winWhite } from './review';
 import { endingOf, inPeriod } from './results';
 import { modeOf, parseClock, type Mode } from './sources';
 import type { Color, Review, ReviewedMove, Score } from './types';
@@ -7,7 +7,7 @@ import type { Color, Review, ReviewedMove, Score } from './types';
 export type Spot = 'opening' | 'middlegame' | 'endgame' | 'plenty' | 'half' | 'low' | 'fast' | 'normal' | 'slow';
 export type Bucket = { spot: Spot; moves: number; errors: number };
 
-export type Motif = 'allowedMate' | 'lostPiece' | 'forked' | 'missedMate' | 'missedCapture' | 'missedFork' | 'lostPawn' | 'other';
+export type Motif = 'allowedMate' | 'lostPiece' | 'forked' | 'missedMate' | 'missedCapture' | 'missedFork' | 'lostPawn' | 'lostLater' | 'missedLater' | 'other';
 
 export type Mine = { review: Review; side: Color; score: 0 | 0.5 | 1 | null };
 
@@ -33,6 +33,8 @@ export type Stats = {
    */
   openings: { name: string; side: Color; games: number; scored: number; points: number; accuracy: number; after: number }[];
   brilliant: { review: Review; move: ReviewedMove }[];
+  /** Later half of the games against the earlier half; missing until both have enough games. */
+  change?: { games: number; accuracy: number; errors: number };
   /** Mistakes per 100 moves over everything. */
   average: number;
   insight: Insight;
@@ -149,7 +151,9 @@ function findMotif(m: ReviewedMove): Motif {
   if (f.missedMate) return 'missedMate';
   if (f.missedCapture) return 'missedCapture';
   if (f.missedFork) return 'missedFork';
-  return f.lost ? 'lostPawn' : 'other';
+  if (f.lost) return 'lostPawn';
+  const { wins, loses } = lineGap(m);
+  return loses ? 'lostLater' : wins ? 'missedLater' : 'other';
 }
 
 export const rate = (b: { moves: number; errors: number }) => (b.moves ? (b.errors / b.moves) * 100 : 0);
@@ -243,9 +247,22 @@ export function collect(games: Mine[]): Stats {
     flagged,
     openings: [...openings.values()].sort((a, b) => b.games - a.games).slice(0, 6),
     brilliant: brilliant.reverse(),
+    change: change(games),
     average: rate(all),
     insight: insight(games.length, rate(all), [...phases, ...clock, ...thinking]),
   };
+}
+
+/** Fewer games than this in each half say more about luck than about progress. */
+const HALF = 5;
+
+function change(games: Mine[]): Stats['change'] {
+  const half = Math.min(20, Math.floor(games.length / 2));
+  if (half < HALF) return undefined;
+  const mean = (list: Mine[], of: (g: Mine) => number) => list.reduce((sum, g) => sum + of(g), 0) / list.length;
+  const errors = ({ review, side }: Mine) => review.moves.filter((m) => m.color === side && isError(m.cls)).length;
+  const diff = (of: (g: Mine) => number) => mean(games.slice(-half), of) - mean(games.slice(-2 * half, -half), of);
+  return { games: half, accuracy: diff((g) => g.review.accuracy[g.side]), errors: diff(errors) };
 }
 
 /** Names the weakest spot, but only when there is enough data to mean something. */

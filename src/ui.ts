@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { getItem, setItem } from './store';
 import type { Cls, Score } from './types';
 import { formatScore, winWhite } from './review';
 
@@ -19,6 +20,13 @@ export function h<K extends keyof HTMLElementTagNameMap>(
     else el.setAttribute(k, v === true ? '' : String(v));
   }
   for (const c of children) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+
+/** A section that folds away; the choice is remembered. */
+export function fold(key: string, title: string, ...children: Child[]) {
+  const el = h('details', { class: 'fold', open: getItem(`open:${key}`) === 'yes' }, h('summary', {}, title), ...children);
+  el.addEventListener('toggle', () => setItem(`open:${key}`, el.open ? 'yes' : ''));
   return el;
 }
 

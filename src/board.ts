@@ -2,10 +2,13 @@ import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
-import { Chess, type Square } from 'chess.js';
+import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { t } from './i18n';
+import { knock } from './sound';
 import { boardBadge, h } from './ui';
 import type { Cls, Color } from './types';
+
+const ROLE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' } as const;
 
 const full = (c: Color) => (c === 'w' ? 'white' : 'black');
 
@@ -13,7 +16,11 @@ export type View = {
   fen: string;
   last?: string;
   cls?: Cls;
+  /** A move that was better. When its piece has already left the square, a pale copy shows where it stood. */
   arrow?: string;
+  ghost?: PieceSymbol;
+  /** The rival's answer that makes the point. */
+  threat?: string;
   hint?: string;
   locked?: boolean;
 };
@@ -56,6 +63,8 @@ export class Board {
   show(v: View) {
     // The first position should appear in place, not slide in from the starting one.
     const first = !this.fen;
+    const men = (fen: string) => fen.split(' ')[0].replace(/[^a-z]/gi, '').length;
+    if (!first && v.last && v.fen !== this.fen) knock(men(v.fen) < men(this.fen));
     this.view = v;
     const chess = new Chess(v.fen);
     const dests = new Map<Key, Key[]>();
@@ -65,6 +74,11 @@ export class Board {
     const last = v.last ? [v.last.slice(0, 2) as Key, v.last.slice(2, 4) as Key] : undefined;
     const shapes: DrawShape[] = [];
     if (v.arrow) shapes.push({ orig: v.arrow.slice(0, 2) as Key, dest: v.arrow.slice(2, 4) as Key, brush: 'green' });
+    if (v.arrow && v.ghost) {
+      const color = new Chess(v.fen).turn() === 'w' ? 'black' : 'white';
+      shapes.push({ orig: v.arrow.slice(0, 2) as Key, piece: { role: ROLE[v.ghost], color } });
+    }
+    if (v.threat) shapes.push({ orig: v.threat.slice(0, 2) as Key, dest: v.threat.slice(2, 4) as Key, brush: 'red' });
     if (v.hint) shapes.push({ orig: v.hint as Key, brush: 'green' });
     if (v.cls && last) shapes.push({ orig: last[1], customSvg: { html: boardBadge(v.cls) } });
     const turn = full(chess.turn());

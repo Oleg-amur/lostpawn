@@ -120,9 +120,9 @@ function material(chess: Chess, c: Color): number {
 /**
  * Material `c` wins (or loses, below zero) by the end of a line, in pawns, and the moves it takes.
  * Only what is off the board counts, and only as far as the next capture does not undo it: a line
- * can stop in the middle of an exchange. `even` means no exchange is open and nothing was won or lost.
+ * can stop in the middle of an exchange.
  */
-export function lineGain(fen: string, sans: string[], c: Color): { gain: number; line: string[]; even: boolean } {
+export function lineGain(fen: string, sans: string[], c: Color): { gain: number; line: string[] } {
   const chess = new Chess(fen);
   const start = material(chess, c);
   const raw: number[] = [];
@@ -130,7 +130,7 @@ export function lineGain(fen: string, sans: string[], c: Color): { gain: number;
     chess.move(san);
     raw.push(material(chess, c) - start);
   }
-  if (!raw.length) return { gain: 0, line: [], even: false };
+  if (!raw.length) return { gain: 0, line: [] };
   const open = bestCapture(chess.fen()).gain;
   const last = raw.at(-1)!;
   const next = last + (chess.turn() === c ? open : -open);
@@ -138,7 +138,15 @@ export function lineGain(fen: string, sans: string[], c: Color): { gain: number;
   // The point from which the material on the board stays won or lost.
   let end = raw.length;
   while (end > 1 && (gain > 0 ? raw[end - 2] >= gain : raw[end - 2] <= gain)) end--;
-  return { gain, line: sans.slice(0, end), even: !last && !open };
+  return { gain, line: sans.slice(0, end) };
+}
+
+/** Material that parts the better line from the one played, when no single tactic explains the mistake. */
+export function lineGap(m: ReviewedMove): { wins?: ReturnType<typeof lineGain>; loses?: ReturnType<typeof lineGain> } {
+  const better = lineGain(m.fenBefore, m.bestLine, m.color);
+  const played = lineGain(m.fenBefore, [m.san, ...m.replyLine], m.color);
+  if (better.gain <= played.gain) return {};
+  return { wins: better.gain > 0 ? better : undefined, loses: played.gain < 0 ? played : undefined };
 }
 
 /** What a move threatens to win next, unless that could be taken already. */

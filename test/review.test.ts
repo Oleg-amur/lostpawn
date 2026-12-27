@@ -211,7 +211,6 @@ describe('games', () => {
     expect(say(club, 'c6d5', ['cxd5', 'Qxd5', 'exf4', 'Bxf4', 'Qb6', 'Bxd6', 'Rad8'], -20, 12)).toBe('Gives up a pawn, by Bxd6. Evaluation: about equal (0.0) → about equal (-0.2).');
     // White can still take on e5, so nothing is said about material.
     expect(say(club, 'g8h7', ['Kh7', 'fxe5'], 100, 25)).toBe('Evaluation: about equal (0.0) → White is slightly better (+1.0).');
-    expect(say('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', 'e2e3', ['e3', 'Ke7'], 100, 25)).toMatch(/^Material stays as it is\. Evaluation/);
     // Taking a knight wins it, unless the opponent has just taken one.
     const knight = '4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1';
     expect(say(knight, 'd1d5', ['Rxd5'], 500, 0)).toMatch(/^Wins material worth 3 pawns\./);

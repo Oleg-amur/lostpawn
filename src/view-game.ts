@@ -1,18 +1,20 @@
-import { Chess } from 'chess.js';
+import { Chess, type Square } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
 import { chatPrompt, explain } from './explain';
 import { movesText, reviewPgn } from './export';
 import { t } from './i18n';
 import type { View } from './main';
+import { openingName } from './openings';
 import { endingOf } from './results';
-import { bookMoves, finished, formatScore, isError, numbered, toSan, winWhite } from './review';
-import { openingOf, phasesOf } from './stats';
+import { bookMoves, findMotifs, finished, formatScore, isError, numbered, toSan, winWhite } from './review';
+import { motifOf, openingOf, phasesOf } from './stats';
+import { keyMoments, storyOf } from './story';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { puzzlesFrom } from './view-train';
-import { badge, CLS, copy, h, LOUD, setEvalBar, svg } from './ui';
+import { badge, CLS, copy, fold, h, LOUD, setEvalBar, svg } from './ui';
 
-type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void };
+type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void; example: boolean };
 
 /** A side line: `base` is the ply of the game position it starts from. */
 type Variation = { base: number; sans: string[] };
@@ -32,6 +34,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   const bottomName = h('div', { class: 'name' });
   const coach = h('div', { class: 'coach' });
   const moves = h('div', { class: 'moves' });
+  let moments = keyMoments(r);
   const { el: graph, setCursor } = drawGraph(r, go);
 
   const scoreAt = (p: number): Score => (p ? r.moves[p - 1].after : r.moves[0].before);
@@ -81,6 +84,14 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     coach.scrollTop = 0;
     if (variation) renderVariation(variation);
     else renderMove();
+    const atSummary = !variation && !ply;
+    // On a phone the summary stands above the board, so leaving it moves the page back to the board.
+    if (el.classList.contains('at-summary') !== atSummary) {
+      el.classList.toggle('at-summary', atSummary);
+      scrollTo(0, 0);
+      // The board remembers where it is on the page until something scrolls.
+      document.dispatchEvent(new Event('scroll'));
+    }
     setCursor(variation ? variation.base : ply);
     const top: Color = flipped ? 'w' : 'b';
     drawName(topName, top);
@@ -113,8 +124,22 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       return;
     }
     const better = m.best && m.best.uci !== m.uci && (isError(m.cls) || m.cls === 'inaccuracy' || m.cls === 'good');
-    board.show({ fen: m.fenAfter, last: m.uci, cls: m.cls, arrow: better ? m.best!.uci : undefined });
+    const moved = better && m.best!.uci.slice(0, 2) === m.uci.slice(0, 2);
+    // The answer is drawn only where it proves something: a loss, a double attack or a mate.
+    const f = isError(m.cls) && m.replyLine.length ? findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] }) : {};
+    const reply = f.lost || f.forked || f.allowedMate ? new Chess(m.fenAfter).move(m.replyLine[0]).lan : undefined;
+    board.show({
+      fen: m.fenAfter,
+      last: m.uci,
+      cls: m.cls,
+      arrow: better ? m.best!.uci : undefined,
+      ghost: moved ? new Chess(m.fenBefore).get(m.uci.slice(0, 2) as Square)?.type : undefined,
+      threat: reply,
+    });
+    const at = moments.indexOf(m);
+    const next = moments.find((x) => x.ply > ply);
     coach.replaceChildren(
+      at < 0 ? '' : h('small', {}, t.game.moment(at + 1, moments.length)),
       h(
         'div',
         { class: 'verdict' },
@@ -126,6 +151,9 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h('p', {}, explain(m)),
       better ? line(t.game.better, ply - 1, m.bestLine) : '',
       m.replyLine.length ? line(t.game.next, ply, m.replyLine) : '',
+      next
+        ? h('button', { class: `btn${at < 0 ? '' : ' primary'}`, onclick: () => nextMoment(1) }, t.game.nextMoment)
+        : at < 0 ? '' : h('button', { class: 'btn primary', onclick: () => go(0) }, t.game.toSummary),
     );
   }
 
@@ -198,6 +226,32 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     );
   }
 
+  /** What decided the game, in a sentence. */
+  function story() {
+    const s = storyOf(r);
+    return s && h('p', { class: 'story' }, t.story[s.kind], s.move ? ' ' : '', s.move ? jumpTo(s.move) : '');
+  }
+
+  function momentRows() {
+    if (!moments.length) return null;
+    return h(
+      'div',
+      { class: 'moments' },
+      h('h3', {}, t.game.keyMoments),
+      ...moments.map((m) => {
+        const motif = isError(m.cls) ? motifOf(m) : 'other';
+        return h(
+          'button',
+          { onclick: () => go(m.ply) },
+          badge(m.cls, false),
+          h('b', {}, numbered(m)),
+          h('span', {}, motif === 'other' ? t.cls[m.cls] : t.stats.motifs[motif]),
+          h('small', {}, `${formatScore(m.before)} → ${formatScore(m.after)}`),
+        );
+      }),
+    );
+  }
+
   function phaseRows() {
     const percent = (n?: number) => h('b', {}, n?.toFixed(0) ?? '–');
     return h(
@@ -217,7 +271,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   /** How the opening went, and what the user could have done better in it. */
   function openingPart() {
     const o = openingOf(r);
-    const name = r.opening ?? t.game.noOpening;
+    const name = r.opening ? openingName(r.opening) : t.game.noOpening;
     if (!o) return h('p', { class: 'muted' }, name);
     const slip = o.slip[r.side];
     const left = h('div', { class: 'theory' });
@@ -272,7 +326,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     return h(
       'div',
       { class: 'summary' },
-      outcome(),
+      h('div', {}, actions.example ? h('p', { class: 'muted' }, t.game.example) : null, outcome(), story()),
       h(
         'div',
         { class: 'accuracy' },
@@ -286,20 +340,21 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         h('button', { class: 'btn primary', onclick: () => nextMoment(1) }, t.game.moments),
         mine ? h('button', { class: 'btn', onclick: actions.train }, t.game.retry) : null,
       ),
-      h(
+      momentRows(),
+      fold('review', t.game.details, h(
         'div',
         { class: 'counts' },
         ...rows.flatMap((cls) => [jump('w', cls), h('span', {}, badge(cls, false), t.cls[cls]), jump('b', cls)]),
       ),
       phaseRows(),
       openingPart(),
+      ),
     );
   }
 
   function nextMoment(dir: 1 | -1) {
     const from = variation ? variation.base : ply;
-    const loud = r.moves.filter((m) => LOUD.includes(m.cls));
-    const target = dir > 0 ? loud.find((m) => m.ply > from) : loud.findLast((m) => m.ply < from);
+    const target = dir > 0 ? moments.find((m) => m.ply > from) : moments.findLast((m) => m.ply < from);
     go(target ? target.ply : dir > 0 ? r.moves.length : 0);
   }
 
@@ -342,8 +397,9 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       'aria-label': t.game.side,
       onchange: () => {
         r.side = side.value as Color;
+        moments = keyMoments(r);
         actions.changed();
-        if (!ply && !variation) render();
+        if (!variation) render();
       },
     },
     h('option', { value: 'w' }, t.game.playedWhite),
@@ -394,7 +450,6 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         btn(t.game.start, '⏮', () => go(0)),
         btn(t.game.prev, '◀', () => step(-1)),
         btn(t.game.forward, '▶', () => step(1)),
-        btn(t.game.nextMoment, '??▶', () => nextMoment(1)),
         btn(t.game.flip, '⇅', () => {
           flipped = !flipped;
           board.orient(flipped ? 'b' : 'w');

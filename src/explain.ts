@@ -1,6 +1,7 @@
 import type { Square } from 'chess.js';
 import { t } from './i18n';
-import { findMotifs, forkTargets, formatScore, isError, lineGain, mateFor, numbered, sacrifice, threat } from './review';
+import { openingName } from './openings';
+import { findMotifs, forkTargets, formatScore, isError, lineGain, lineGap, mateFor, numbered, sacrifice, threat } from './review';
 import type { Color, Review, ReviewedMove, Score } from './types';
 
 /** One or two sentences about a move, built from engine facts in the current language. */
@@ -11,7 +12,7 @@ export function explain(m: ReviewedMove): string {
   if (m.after.type === 'over' && !wrong) return m.after.v === 0 ? e.draw : e.mate;
   switch (m.cls) {
     case 'book':
-      return m.opening ? `${m.opening}.` : e.book;
+      return m.opening ? `${openingName(m.opening)}.` : e.book;
     case 'forced':
       return e.forced;
     case 'brilliant': {
@@ -52,17 +53,14 @@ export function explain(m: ReviewedMove): string {
 /** Why the best move is better when no single tactic says it: compares where the two lines lead. */
 function reasons(m: ReviewedMove): string[] {
   const e = t.explain;
-  const better = lineGain(m.fenBefore, m.bestLine, m.color);
-  const played = lineGain(m.fenBefore, [m.san, ...m.replyLine], m.color);
+  const { wins, loses } = lineGap(m);
   const out: string[] = [];
-  if (better.gain > played.gain) {
-    if (better.gain > 0) out.push(e.lineWins(better.line.join(' '), better.gain));
-    if (played.gain < 0) out.push(e.lineLoses(played.line.join(' '), -played.gain));
-  }
+  if (wins) out.push(e.lineWins(wins.line.join(' '), wins.gain));
+  if (loses) out.push(e.lineLoses(loses.line.join(' '), -loses.gain));
   if (out.length) return out;
   const next = threat(m.fenBefore, m.best!.uci);
   if (next) return [e.threatens(m.best!.san, next.piece, next.san)];
-  return better.even && played.even ? [e.positional] : [];
+  return [];
 }
 
 /**
@@ -75,7 +73,7 @@ export function leadsTo(m: { color: Color; uci: string; fenBefore: string; fenAf
   if (m.after.type === 'over') return m.after.v === 0 ? e.draw : e.mate;
   const [san, reply] = m.line;
   const parts: string[] = [];
-  const { gain, line, even } = lineGain(m.fenBefore, m.line, m.color);
+  const { gain, line } = lineGain(m.fenBefore, m.line, m.color);
   const by = line.length > 1 ? line.at(-1)! : '';
   // Taking back what was just taken wins nothing.
   const won = Math.max(0, gain - m.owed);
@@ -89,7 +87,6 @@ export function leadsTo(m: { color: Color; uci: string; fenBefore: string; fenAf
     if (f.forked) parts.push(e.forked(reply, f.forked.slice(0, 2)));
     else if (f.lost) parts.push(e.loses(f.lost, reply));
     else if (gain < 0) parts.push(e.losesBy(-gain, by));
-    else if (even && !m.owed) parts.push(e.holds);
   } else {
     if (won) parts.push(e.winsBy(won, by));
     else if (gain > 0) parts.push(e.takesBack);
@@ -98,7 +95,6 @@ export function leadsTo(m: { color: Color; uci: string; fenBefore: string; fenAf
     const next = threat(m.fenBefore, m.uci);
     if (fork.length) parts.push(e.forks(fork.slice(0, 2)));
     else if (next) parts.push(e.threatens(san, next.piece, next.san));
-    if (!parts.length && even) parts.push(e.holds);
   }
   parts.push(m.loss >= 5 ? e.scores(standing(m.before), standing(m.after)) : e.outcome(standing(m.after)));
   return parts.join(' ');
