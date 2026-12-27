@@ -1,4 +1,4 @@
-import type { Square } from 'chess.js';
+import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { t } from './i18n';
 import { openingName } from './openings';
 import { findMotifs, forkTargets, formatScore, isError, lineGain, lineGap, mateFor, numbered, sacrifice, threat } from './review';
@@ -46,8 +46,16 @@ export function explain(m: ReviewedMove): string {
     else if (f.missedFork) parts.push(e.missedFork(best, f.missedFork.slice(0, 2)));
     else parts.push(e.stronger(best), ...(parts.length ? [] : reasons(m)));
   }
-  parts.push(e.scores(standing(m.before), standing(m.after)));
+  parts.push(shift(m.before, m.after));
   return parts.join(' ');
+}
+
+/** What the opponent's best answer attacks, when the mistake loses nothing at once. */
+export function answerThreat(m: ReviewedMove): { uci: string; answer: string; piece: PieceSymbol; san: string } | null {
+  if (!m.replyLine.length) return null;
+  const uci = new Chess(m.fenAfter).move(m.replyLine[0]).lan;
+  const found = threat(m.fenAfter, uci);
+  return found && { uci, answer: m.replyLine[0], ...found };
 }
 
 /** Why the best move is better when no single tactic says it: compares where the two lines lead. */
@@ -58,9 +66,12 @@ function reasons(m: ReviewedMove): string[] {
   if (wins) out.push(e.lineWins(wins.line.join(' '), wins.gain));
   if (loses) out.push(e.lineLoses(loses.line.join(' '), -loses.gain));
   if (out.length) return out;
+  const attack = answerThreat(m);
+  if (attack) return [e.answerThreatens(attack.answer, attack.piece, attack.san)];
   const next = threat(m.fenBefore, m.best!.uci);
   if (next) return [e.threatens(m.best!.san, next.piece, next.san)];
-  return [];
+  // Saves the reader from looking for a tactic that is not there. After a blunder there is one, only further away.
+  return m.replyLine.length > 1 && m.cls !== 'blunder' ? [e.quiet] : [];
 }
 
 /**
@@ -96,16 +107,28 @@ export function leadsTo(m: { color: Color; uci: string; fenBefore: string; fenAf
     if (fork.length) parts.push(e.forks(fork.slice(0, 2)));
     else if (next) parts.push(e.threatens(san, next.piece, next.san));
   }
-  parts.push(m.loss >= 5 ? e.scores(standing(m.before), standing(m.after)) : e.outcome(standing(m.after)));
+  parts.push(m.loss >= 5 ? shift(m.before, m.after) : e.outcome(standing(m.after)));
   return parts.join(' ');
+}
+
+/** Who stands better and how much: 0 for equal up to 3 for winning. */
+function level(s: Score): { side: Color; size: number } {
+  const v = Math.abs(s.v);
+  return { side: s.v > 0 ? 'w' : 'b', size: s.type !== 'cp' ? (s.v ? 3 : 0) : v < 50 ? 0 : v < 150 ? 1 : v < 300 ? 2 : 3 };
 }
 
 /** A score in words, with the number after it. */
 function standing(s: Score): string {
-  const side = s.v > 0 ? 'w' : 'b';
-  const size = Math.abs(s.v);
-  const level = s.type !== 'cp' ? (s.v ? 3 : 0) : size < 50 ? 0 : size < 150 ? 1 : size < 300 ? 2 : 3;
-  return `${t.explain.standing(side, level)} (${formatScore(s)})`;
+  const { side, size } = level(s);
+  return `${t.explain.standing(side, size)} (${formatScore(s)})`;
+}
+
+/** How a move changed the evaluation; the same words are not said twice. */
+function shift(before: Score, after: Score): string {
+  const [a, b] = [level(before), level(after)];
+  return a.size && a.size === b.size && a.side === b.side
+    ? t.explain.still(t.explain.standing(a.side, a.size), formatScore(before), formatScore(after))
+    : t.explain.scores(standing(before), standing(after));
 }
 
 /** Text for an AI chat: the game plus engine facts, so the model explains instead of guessing. */

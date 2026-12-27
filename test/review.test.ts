@@ -197,6 +197,26 @@ describe('games', () => {
       'exf4 was stronger. exf4 Bxf4 Qb6 Kh2 Qxb2 wins a pawn. Evaluation: Black is clearly better (-1.6) → about equal (-0.2).',
     );
   });
+  it('says what the answer to a mistake attacks, or that nothing is lost at once', () => {
+    const said = (moves: string[], best: string[], reply: string[], before: number, after: number, cls: 'mistake' | 'blunder') => {
+      const chess = new Chess();
+      for (const m of moves.slice(0, -1)) chess.move(m);
+      const fenBefore = chess.fen();
+      const uci = new Chess(fenBefore).move(best[0]).lan;
+      const move = chess.move(moves.at(-1)!);
+      return explain({
+        ply: moves.length, color: move.color, san: move.san, uci: move.lan, fenBefore, fenAfter: move.after, before: cp(before), after: cp(after),
+        best: { uci, san: best[0] }, bestLine: best, replyLine: reply, loss: 15, cls, accuracy: 50,
+      });
+    };
+    expect(said(['e4', 'e5', 'Bc4', 'Nf6', 'g4'], ['d3', 'c6'], ['d5', 'exd5'], 10, -290, 'mistake')).toBe(
+      'd3 was stronger. The answer d5 threatens to take the bishop: dxc4. Evaluation: about equal (+0.1) → Black is clearly better (-2.9).',
+    );
+    const quiet = [['e4', 'e5', 'h4'], ['Nf3', 'Nc6'], ['Nc6', 'd3'], -160, -290] as const;
+    const say = (cls: 'mistake' | 'blunder') => said([...quiet[0]], [...quiet[1]], [...quiet[2]], quiet[3], quiet[4], cls);
+    expect(say('mistake')).toMatch(/No material is lost at once: .* Evaluation: Black is still clearly better, -1\.6 → -2\.9\.$/);
+    expect(say('blunder')).not.toMatch(/No material/);
+  });
   it('says where a tried move leads without naming a better one', () => {
     setLang('en');
     const say = (fenBefore: string, uci: string, line: string[], v: number, loss: number, owed = 0, type: Score['type'] = 'cp') => {

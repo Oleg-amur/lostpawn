@@ -1,7 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { chatPrompt, explain } from './explain';
+import { answerThreat, chatPrompt, explain } from './explain';
 import { movesText, reviewPgn } from './export';
 import { t } from './i18n';
 import type { View } from './main';
@@ -127,7 +127,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const moved = better && m.best!.uci.slice(0, 2) === m.uci.slice(0, 2);
     // The answer is drawn only where it proves something: a loss, a double attack or a mate.
     const f = isError(m.cls) && m.replyLine.length ? findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] }) : {};
-    const reply = f.lost || f.forked || f.allowedMate ? new Chess(m.fenAfter).move(m.replyLine[0]).lan : undefined;
+    const proof = f.lost || f.forked || f.allowedMate ? new Chess(m.fenAfter).move(m.replyLine[0]).lan : undefined;
+    const reply = proof ?? (isError(m.cls) && !f.missedMate && !f.missedCapture && !f.missedFork ? answerThreat(m)?.uci : undefined);
     board.show({
       fen: m.fenAfter,
       last: m.uci,
