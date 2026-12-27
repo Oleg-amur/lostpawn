@@ -1,7 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { answerThreat, chatPrompt, concrete, explain, proof, sameSide, shift, why, type Point } from './explain';
+import { answerThreat, chatPrompt, concrete, explain, idea, proof, sameSide, shift, why, type Point } from './explain';
 import { movesText, reviewPgn } from './export';
 import { t } from './i18n';
 import type { View } from './main';
@@ -333,8 +333,9 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
           'button',
           { onclick: () => go(m.ply) },
           badge(m.cls, false),
+        const about = isError(m.cls) && idea(m);
           h('b', {}, numbered(m)),
-          h('span', {}, motif === 'other' ? t.cls[m.cls] : t.stats.motifs[motif]),
+          h('span', {}, motif !== 'other' ? t.stats.motifs[motif] : about ? t.game.ideas[about] : t.cls[m.cls]),
           h('small', {}, `${formatScore(m.before)} → ${formatScore(m.after)}`),
         );
       }),

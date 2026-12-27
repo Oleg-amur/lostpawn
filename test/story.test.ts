@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadDays, loadProgress, mergeProgress, record, sortOut, streak } from '../src/progress';
 import { setItem } from '../src/store';
@@ -13,10 +14,26 @@ function game(scores: number[], result: string, side: 'w' | 'b' = 'w', terminati
     const color = i % 2 ? 'b' : 'w';
     const lost = (color === 'w' ? before - v : v - before) / 10;
     const cls: Cls = lost >= 20 ? 'blunder' : 'best';
-    return { ply: i + 1, color, before: cp(before), after: cp(v), cls, loss: Math.max(0, lost) };
+    return { ply: i + 1, color, before: cp(before), after: cp(v), cls, loss: Math.max(0, lost), replyLine: [], bestLine: [] };
   });
   return { game: { result, pgn: `[Termination "${termination}"]` }, side, moves } as unknown as Review;
 }
+
+it('shows one tactic once', () => {
+  // Black's bishop on b2 falls after both moves: 16...Bxb2 17.Qb3+ and 17...Kh8 18.Qxb2.
+  const fen = 'r1b3k1/ppp3bp/2np2p1/8/4P1Pq/4BP1n/PP4K1/RN1Q1R2 b - - 1 16';
+  const chess = new Chess(fen);
+  const moves = ['Bxb2', 'Qb3+', 'Kh8'].map((san, i) => {
+    const m = chess.move(san);
+    const reply = [['Qb3+', 'Be6', 'Qxb2'], [], ['Qxb2+']][i];
+    return { ply: 32 + i, color: m.color, san, fenBefore: m.before, before: cp(0), after: cp(0), cls: i === 1 ? 'best' : 'blunder', loss: [30, 0, 40][i], replyLine: reply, bestLine: [] };
+  });
+  const r = { game: { result: '*', pgn: '' }, side: 'b', moves } as unknown as Review;
+  expect(keyMoments(r).map((m) => m.san)).toEqual(['Bxb2']);
+  // Another piece is another moment.
+  moves[2].replyLine = [];
+  expect(keyMoments(r).map((m) => m.san)).toEqual(['Bxb2', 'Kh8']);
+});
 
 describe('story of a game', () => {
   it('names the mistake that threw a winning position away', () => {

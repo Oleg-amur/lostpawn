@@ -1,5 +1,6 @@
 import { endingOf } from './results';
-import { isError, winFor } from './review';
+import { Chess } from 'chess.js';
+import { isError, lineGain, winFor } from './review';
 import type { Color, Review, ReviewedMove } from './types';
 
 export type StoryKind =
@@ -58,6 +59,26 @@ function turningPoint(r: Review, wins: number[], who: Color, from: number, to: n
 
 const MOMENTS = 5;
 
+type Capture = { piece: string; square: string; ply: number };
+
+const lineOf = (m: ReviewedMove, lost: boolean) => (!lost ? m.bestLine : m.replyLine.length ? [m.san, ...m.replyLine] : []);
+
+function captures(m: ReviewedMove, line: string[]): Capture[] {
+  const chess = new Chess(m.fenBefore);
+  return line.map((san) => chess.move(san)).flatMap((x, i) => (x.captured ? [{ piece: x.captured, square: x.to, ply: m.ply + i }] : []));
+}
+
+/** The later mistake is the one before it once more: the piece it loses, or fails to take, falls the same way in the earlier line. */
+function repeats(a: ReviewedMove, b: ReviewedMove): boolean {
+  if (a.color !== b.color || b.ply - a.ply > 6 || !isError(a.cls) || !isError(b.cls)) return false;
+  return [true, false].some((lost) => {
+    const [gainA, gainB] = [a, b].map((m) => lineGain(m.fenBefore, lineOf(m, lost), m.color));
+    if (lost ? gainA.gain >= 0 || gainB.gain >= 0 : gainA.gain <= 0 || gainB.gain <= 0) return false;
+    const end = captures(b, gainB.line).at(-1);
+    return !!end && captures(a, lineOf(a, lost)).some((x) => x.ply === end.ply && x.square === end.square && x.piece === end.piece);
+  });
+}
+
 /** The few moves worth looking at: what decided the game, then the user's own errors and finds, then the rival's errors. */
 export function keyMoments(r: Review): ReviewedMove[] {
   const decisive = storyOf(r)?.move;
@@ -68,8 +89,15 @@ export function keyMoments(r: Review): ReviewedMove[] {
     if (isError(m.cls)) return mine ? 100 + m.loss : m.loss;
     return m.cls === 'great' && mine ? 5 : 0;
   };
-  return r.moves
-    .filter((m) => worth(m))
+  // Of one tactic only the first move is shown, unless a later one decided the game.
+  const picked: ReviewedMove[] = [];
+  for (const m of r.moves) {
+    if (!worth(m)) continue;
+    const same = picked.findIndex((p) => repeats(p, m));
+    if (same < 0) picked.push(m);
+    else if (m === decisive) picked[same] = m;
+  }
+  return picked
     .sort((a, b) => worth(b) - worth(a))
     .slice(0, MOMENTS)
     .sort((a, b) => a.ply - b.ply);

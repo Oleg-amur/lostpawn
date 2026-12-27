@@ -151,6 +151,14 @@ export function pointOf(fen: string, line: string[], after: Score, color: Color,
   return { until: gain ? to.length : Math.min(2, line.length), real: weak ? gain < 0 : gain > 0 };
 }
 
+/** What a mistake is about when no motif names it; the same order as in the explanation. */
+export function idea(m: ReviewedMove): 'theirThreat' | 'theirPawn' | 'ownThreat' | 'ownPawn' | null {
+  if (!m.best) return null;
+  if (answerThreat(m)) return 'theirThreat';
+  const { theirs, mine } = runners(m);
+  return theirs ? 'theirPawn' : threat(m.fenBefore, m.best.uci) ? 'ownThreat' : mine ? 'ownPawn' : null;
+}
+
 /** Why the best move is better when no single tactic says it: compares where the two lines lead. */
 function reasons(m: ReviewedMove): string[] {
   const e = t.explain;
