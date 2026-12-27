@@ -16,7 +16,6 @@ export type Insight = { kind: 'few' } | { kind: 'even' } | { kind: 'worst'; buck
 export type Stats = {
   games: Mine[];
   accuracy: number;
-  errorsPerGame: number;
   phases: Bucket[];
   /** Average accuracy by phase over the games that reached it. */
   phaseAccuracy: { phase: Phase; games: number; accuracy: number }[];
@@ -237,7 +236,6 @@ export function collect(games: Mine[]): Stats {
   return {
     games,
     accuracy: games.length ? games.reduce((sum, g) => sum + g.review.accuracy[g.side], 0) / games.length : 0,
-    errorsPerGame: games.length ? all.errors / games.length : 0,
     phases,
     phaseAccuracy,
     clock,
@@ -253,6 +251,12 @@ export function collect(games: Mine[]): Stats {
   };
 }
 
+/** Mistakes per 100 moves, all or of one kind. Games differ in length several times over, so counts per game mislead. */
+export function mistakeRate(games: Mine[], motif?: Motif): number {
+  const moves = games.flatMap(({ review, side }) => review.moves.filter((m) => m.color === side && m.cls !== 'book' && m.cls !== 'forced'));
+  return rate({ moves: moves.length, errors: moves.filter((m) => isError(m.cls) && (!motif || motifOf(m) === motif)).length });
+}
+
 /** Fewer games than this in each half say more about luck than about progress. */
 const HALF = 5;
 
@@ -260,9 +264,8 @@ function change(games: Mine[]): Stats['change'] {
   const half = Math.min(20, Math.floor(games.length / 2));
   if (half < HALF) return undefined;
   const mean = (list: Mine[], of: (g: Mine) => number) => list.reduce((sum, g) => sum + of(g), 0) / list.length;
-  const errors = ({ review, side }: Mine) => review.moves.filter((m) => m.color === side && isError(m.cls)).length;
-  const diff = (of: (g: Mine) => number) => mean(games.slice(-half), of) - mean(games.slice(-2 * half, -half), of);
-  return { games: half, accuracy: diff((g) => g.review.accuracy[g.side]), errors: diff(errors) };
+  const diff = (of: (list: Mine[]) => number) => of(games.slice(-half)) - of(games.slice(-2 * half, -half));
+  return { games: half, accuracy: diff((list) => mean(list, (g) => g.review.accuracy[g.side])), errors: diff((list) => mistakeRate(list)) };
 }
 
 /** Names the weakest spot, but only when there is enough data to mean something. */

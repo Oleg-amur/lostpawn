@@ -274,7 +274,7 @@ export const en = {
     } as Record<Ending, string>,
   },
   stats: {
-    lately: (n: number, before: number, now: number) => `In the last ${n} games: ${now}, in the ${n} before: ${before}.`,
+    lately: (n: number, before: string, now: string) => `Per 100 moves: ${now} in the last ${n} games, ${before} in the ${n} before.`,
     intro: 'Load your games and you will see how they end, how accurately you play and which mistake keeps coming back.',
     focus: 'What to work on',
     often: (what: string, n: number, games: number) => `To train first: ${what.toLowerCase()}, ${plural(n, 'time', 'times')} in ${plural(games, 'game', 'games')}.`,
@@ -299,7 +299,6 @@ export const en = {
     keepOpen: 'You can switch tabs, but keep this one open.',
     empty: 'No reviewed games here yet. Start a review and the numbers will fill in as it goes.',
     accuracy: 'Average accuracy',
-    perGame: 'Mistakes per game',
     converted: 'Winning positions won',
     ofGames: (won: number, had: number) => `${won} of ${had}`,
     convertedNote: 'games with a winning position',

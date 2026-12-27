@@ -4,10 +4,10 @@ import { modeFilter, periodFilter, savedMode, savedPeriod } from './filter';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { openingName } from './openings';
-import { formatScore, isError, numbered, scoreAt } from './review';
+import { formatScore, numbered, scoreAt } from './review';
 import { inPeriod, playerSide, since } from './results';
 import { modeOf } from './sources';
-import { collect, mine, motifOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
+import { collect, mine, mistakeRate, motifOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
 import { getItem, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { badge, fold, h, svg } from './ui';
@@ -208,7 +208,7 @@ function focusOn(s: Stats, train: (m: Motif) => void): HTMLElement[] {
   for (const { move } of puzzlesFrom(s.games)) ready.set(motifOf(move), (ready.get(motifOf(move)) ?? 0) + 1);
   const top = s.motifs.find((m) => m.motif !== 'other' && ready.has(m.motif));
   if (!top || s.insight.kind === 'few') return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
-  const seen = (games: Mine[]) => games.reduce((n, { review, side }) => n + review.moves.filter((m) => m.color === side && isError(m.cls) && motifOf(m) === top.motif).length, 0);
+  const seen = (games: Mine[]) => mistakeRate(games, top.motif).toFixed(1);
   const half = s.change?.games;
   return [
     h('h2', {}, t.stats.focus),
@@ -262,7 +262,7 @@ function tiles(s: Stats) {
     'div',
     { class: 'tiles' },
     tile(t.stats.accuracy, `${s.accuracy.toFixed(1)}%`, s.change && change(s.change.accuracy, s.change.games, 1)),
-    tile(t.stats.perGame, s.errorsPerGame.toFixed(1), s.change && change(s.change.errors, s.change.games, -1)),
+    tile(t.stats.rates, s.average.toFixed(1), s.change && change(s.change.errors, s.change.games, -1)),
     tile(t.stats.converted, s.winning.had ? t.stats.ofGames(s.winning.won, s.winning.had) : '–', t.stats.convertedNote),
   );
 }

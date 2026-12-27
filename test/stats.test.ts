@@ -3,7 +3,7 @@ import { Batch } from '../src/batch';
 import { bookMoves, buildReview, epd, prepare, scoreAt, winWhite } from '../src/review';
 import { fromPgn, modeOf } from '../src/sources';
 import { endingOf, inPeriod, playerSide, share, since, tally } from '../src/results';
-import { collect, mine, openingOf, phaseOf, phasesOf } from '../src/stats';
+import { collect, mine, mistakeRate, openingOf, phaseOf, phasesOf } from '../src/stats';
 import type { Game, Line } from '../src/types';
 import { CLUB, OPERA } from './games';
 
@@ -33,14 +33,24 @@ it('collects errors of the right player only', () => {
   expect(mine(reviews, 'stranger', '')).toHaveLength(0);
   expect(mine(reviews, 'Tester', 'blitz')).toHaveLength(0);
   const s = collect(mine(reviews, 'Tester', 'rapid'));
-  expect(s).toMatchObject({ errorsPerGame: 1, flagged: { games: 0, notWorse: 0 } });
+  expect(s).toMatchObject({ flagged: { games: 0, notWorse: 0 } });
   expect(s.motifs).toEqual([{ motif: 'forked', count: 1 }]);
   expect(s.phases[0]).toMatchObject({ moves: 7, errors: 1 });
   // 9:20 → 9:01 is 19 seconds of thought, with most of the clock left.
   expect(s.thinking[2].errors).toBe(1);
   expect(s.clock[0].errors).toBe(1);
   const rival = collect(mine(reviews, 'rival', ''));
-  expect(rival).toMatchObject({ errorsPerGame: 0, winning: { had: 1, won: 1 } });
+  expect(rival).toMatchObject({ average: 0, winning: { had: 1, won: 1 } });
+});
+
+it('compares halves by mistakes per 100 moves, so that long games do not look worse', () => {
+  const games = (n: number, side: 'w' | 'b') => Array.from({ length: n }, () => ({ review: club(side), side, score: 0 as const }));
+  const one = games(1, 'w');
+  expect(mistakeRate(one)).toBeCloseTo(100 / 7);
+  expect(mistakeRate(one, 'forked')).toBeCloseTo(100 / 7);
+  expect(mistakeRate(one, 'lostPiece')).toBe(0);
+  expect(collect(games(4, 'w')).change).toBeUndefined();
+  expect(collect([...games(5, 'b'), ...games(5, 'w')]).change).toMatchObject({ games: 5, errors: expect.closeTo(100 / 7) });
 });
 
 it('judges the opening apart from the rest of the game', () => {
