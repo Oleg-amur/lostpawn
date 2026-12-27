@@ -35,16 +35,16 @@ export function loadProgress(): Progress {
 
 /**
  * Notes the outcome: solved at once waits longer every time, anything else returns tomorrow.
- * Solving it again before its day is practice and moves nothing.
+ * Solving it again before its day is practice and moves nothing. Returns whether it was saved.
  */
-export function record(id: string, clean: boolean, day = today()) {
+export function record(id: string, clean: boolean, day = today()): boolean {
   const days = loadDays();
   if (!days.includes(day)) setItem('days', JSON.stringify([...days, day]));
   const progress = loadProgress();
-  if (progress[id]?.due > day) return;
+  if (progress[id]?.due > day) return true;
   const level = clean ? (progress[id]?.level ?? 0) + 1 : 0;
   progress[id] = { level, due: day + (clean ? INTERVALS[Math.min(level, INTERVALS.length) - 1] : 1) };
-  setItem('progress', JSON.stringify(progress));
+  return setItem('progress', JSON.stringify(progress));
 }
 
 export const loadDays = () => read<number[]>('days', []);

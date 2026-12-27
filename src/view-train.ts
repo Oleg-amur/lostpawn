@@ -8,7 +8,8 @@ import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winF
 import { loadProgress, record, sortOut, streak, today } from './progress';
 import { motifOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
-import { badge, h } from './ui';
+import { badge, h, toast } from './ui';
+import { keyMoments } from './story';
 
 export type Puzzle = { review: Review; move: ReviewedMove; id: string };
 
@@ -17,11 +18,14 @@ const TOLERANCE = 5;
 
 const NODES = 300_000;
 
+/** Moves of a line on a card. */
+const SHOWN = 8;
+
 /** A move that was tried or shown, and where it leads. `line` starts with the move itself. */
 type Try = { uci: string; san: string; cls: Cls; loss: number; after: Score; line: string[] };
 
 /** The puzzle on the board. Once solved or shown it stays open for trying other moves. */
-type Current = { p: Puzzle; tries: Try[]; wrong: number; state: 'open' | 'solved' | 'shown'; searched: boolean; /** Goes up when a move still being checked no longer matters. */ turn: number };
+type Current = { p: Puzzle; tries: Try[]; wrong: number; state: 'open' | 'solved' | 'shown'; searched: boolean; hinted: boolean; /** Goes up when a move still being checked no longer matters. */ turn: number };
 
 /** A review and the side whose mistakes to train. */
 export type Source = { review: Review; side: Color };
@@ -61,6 +65,12 @@ function worthFirst(puzzles: Puzzle[]): Puzzle[] {
 /** What is waiting in training: to repeat today, and new. */
 export const waiting = (sources: Source[]) => waitingIn(puzzlesFrom(sources));
 
+/** The day the first of the solved puzzles returns. */
+export function nextDay(sources: Source[]): number | undefined {
+  const [first] = sortOut(puzzlesFrom(sources)).later;
+  return first && loadProgress()[first.id].due;
+}
+
 function waitingIn(puzzles: Puzzle[]): number {
   const { due, fresh } = sortOut(puzzles);
   return due.length + fresh.length;
@@ -94,6 +104,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     };
   }
 
+  let unsaved = false;
   let session: Puzzle[] = [];
   let outcomes: Outcome[] = [];
   let engine: Engine | undefined;
@@ -126,7 +137,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     board = undefined;
     const p = session[outcomes.length];
     if (!p) return summary();
-    const c: Current = (now = { p, tries: [], wrong: 0, state: 'open', searched: false, turn: 0 });
+    const c: Current = (now = { p, tries: [], wrong: 0, state: 'open', searched: false, hinted: false, turn: 0 });
     board = new Board(p.move.color, (uci) => void check(c, uci));
     boardBox.replaceChildren(board.el);
     draw(c, t.train.task(numbered(p.move)));
@@ -151,10 +162,9 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     else if (!example) row.push([t.train.toGames, home]);
     const days = example ? 0 : streak();
     const clean = session.length - missed.length;
-    const back = Object.entries(loadProgress()).filter(([id]) => all.some((p) => p.id === id)).map(([, e]) => e.due);
     const text = session.length
       ? example ? t.train.exampleDone : ''
-      : t.train.comeBack(formatDate(new Date(Math.min(...back) * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
+      : t.train.comeBack(formatDate(new Date(nextDay(sources)! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
     panel.replaceChildren(
       session.length ? dots() : '',
@@ -204,7 +214,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     board!.show({
       fen: move.fenBefore,
       last: review.moves[move.ply - 2]?.uci,
-      hint: c.state === 'open' && c.wrong > 1 ? move.best!.uci.slice(0, 2) : undefined,
+      hint: c.state === 'open' && (c.hinted || c.wrong > 1) ? move.best!.uci.slice(0, 2) : undefined,
     });
     if (shown) shown.at = 0;
     mark();
@@ -242,34 +252,41 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     const btn = (label: string, onclick: () => void, primary = false) => h('button', { class: `btn${primary ? ' primary' : ''}`, onclick }, label);
     panel.replaceChildren(
       h('div', { class: 'row session' }, dots(), only ? h('span', { class: 'muted' }, only.label) : null),
-      h('h1', {}, p.move.color === 'w' ? t.train.white : t.train.black),
+      open ? h('h1', {}, p.move.color === 'w' ? t.train.white : t.train.black) : '',
       h('p', { class: `feedback ${kind}`, role: 'status' }, text),
       h(
         'div',
         { class: 'row' },
         ...(open
-          ? [btn(t.train.show, () => reveal(c)), back]
-          : [btn(t.train.next, () => leave(c), true), btn(t.train.another, again), c.searched ? null : btn(t.train.more, () => void more(c))]),
+          ? [c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c)), btn(t.train.show, () => reveal(c)), back]
+          : [btn(t.train.next, () => leave(c), true), btn(t.train.another, again)]),
       ),
-      c.tries.length ? h('div', { class: 'tries' }, h('p', { class: 'muted' }, t.train.linesNote), ...c.tries.map((x) => card(c, x))) : '',
+      c.tries.length ? h('div', { class: 'tries' }, h('p', { class: 'muted' }, t.train.linesNote), ...c.tries.map((x) => card(c, x, text))) : '',
+      open || c.searched ? '' : h('div', { class: 'row' }, btn(t.train.more, () => void more(c))),
       h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply) }, t.train.open(game.white, game.black)),
     );
     mark();
   }
 
-  function card(c: Current, x: Try) {
+  /** Where a tried move leads, in words. */
+  function meaning(c: Current, x: Try): string {
     const { move, review } = c.p;
     const chess = new Chess(move.fenBefore);
     chess.move(x.uci);
     const [mine, theirs] = [review.moves[move.ply - 3], review.moves[move.ply - 2]].map((m) => (m ? captured(m) : 0));
-    const text = leadsTo({ ...x, color: move.color, fenBefore: move.fenBefore, fenAfter: chess.fen(), before: move.before, owed: Math.max(0, theirs - mine) });
+    return leadsTo({ ...x, color: move.color, fenBefore: move.fenBefore, fenAfter: chess.fen(), before: move.before, owed: Math.max(0, theirs - mine) });
+  }
+
+  /** `said` stands above the cards already and is not repeated. */
+  function card(c: Current, x: Try, said: string) {
+    const { move } = c.p;
     // Before the answer nothing says which move the engine prefers.
     const tags = [x.uci === move.uci && t.train.fromGame, x.uci === move.best!.uci && t.train.top].filter(Boolean);
     return h(
       'article',
       { class: 'try', 'data-uci': x.uci },
       h('div', { class: 'verdict' }, badge(x.cls), h('b', {}, x.san), h('small', {}, tags.join(', ')), h('span', { class: 'score' }, formatScore(x.after))),
-      h('p', {}, text),
+      said.includes(meaning(c, x)) ? null : h('p', {}, meaning(c, x)),
       h('div', { class: 'line' }, ...x.line.map((san, i) => h('button', { 'data-at': `${x.uci} ${i + 1}`, onclick: () => go(c, x, i + 1) }, san))),
     );
   }
@@ -282,8 +299,8 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     c.tries.sort((a, b) => Number(b.uci === best!.uci) - Number(a.uci === best!.uci) || a.loss - b.loss);
   }
 
-  const bestTry = ({ move: m }: Puzzle): Try => ({ ...m.best!, cls: 'best', loss: 0, after: m.before, line: m.bestLine });
-  const gameTry = ({ move: m }: Puzzle): Try => ({ uci: m.uci, san: m.san, cls: m.cls, loss: m.loss, after: m.after, line: [m.san, ...m.replyLine] });
+  const bestTry = ({ move: m }: Puzzle): Try => ({ ...m.best!, cls: 'best', loss: 0, after: m.before, line: m.bestLine.slice(0, SHOWN) });
+  const gameTry = ({ move: m }: Puzzle): Try => ({ uci: m.uci, san: m.san, cls: m.cls, loss: m.loss, after: m.after, line: [m.san, ...m.replyLine].slice(0, SHOWN) });
 
   function makeTry(p: Puzzle, uci: string, san: string, after: Score, rest: string[]): Try {
     const loss = Math.max(0, winFor(p.move.before, p.move.color) - winFor(after, p.move.color));
@@ -291,22 +308,34 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
   }
 
   function leave(c: Current) {
-    outcomes.push(c.state === 'shown' ? 'missed' : c.wrong ? 'helped' : 'clean');
+    outcomes.push(c.state === 'shown' ? 'missed' : c.wrong || c.hinted ? 'helped' : 'clean');
     next();
   }
 
   /** The puzzle is over: its best move and the one from the game join the list. */
   function finish(c: Current, state: 'solved' | 'shown') {
+    // On a phone the header gives its place to the explanation.
+    if (matchMedia('(max-width: 860px)').matches) scrollTo(0, el.offsetTop);
     c.state = state;
     c.turn++;
-    if (!example) record(c.p.id, state === 'solved' && !c.wrong);
+    if (!example && !record(c.p.id, state === 'solved' && !c.wrong && !c.hinted) && !unsaved) {
+      unsaved = true;
+      toast(t.errors.progress, 10_000);
+    }
     add(c, bestTry(c.p));
     add(c, gameTry(c.p));
   }
 
+  /** Shows which piece to move. The puzzle then counts as solved with help. */
+  function hint(c: Current) {
+    c.hinted = true;
+    draw(c, t.train.hinted);
+    toStart(c);
+  }
+
   function reveal(c: Current) {
     finish(c, 'shown');
-    draw(c, t.train.answer(c.p.move.best!.san));
+    draw(c, `${t.train.answer(c.p.move.best!.san)} ${meaning(c, c.tries[0])}`);
     go(c, c.tries[0], 1);
   }
 
@@ -387,7 +416,15 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
   };
   document.addEventListener('keydown', onKey);
 
-  begin(choose());
+  /** After a walk through one game its key moments come first, in the same order. */
+  function first(): Puzzle[] {
+    if (!toReview) return choose();
+    const moments = new Set(keyMoments(sources[0].review));
+    const seen = all.filter((p) => moments.has(p.move));
+    return [...seen, ...choose(true).filter((p) => !seen.includes(p))].slice(0, SESSION);
+  }
+
+  begin(first());
   return {
     el,
     destroy: () => {

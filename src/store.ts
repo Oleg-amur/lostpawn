@@ -50,10 +50,13 @@ export function getItem(key: string): string {
   }
 }
 
-export function setItem(key: string, value: string) {
+/** Returns whether it was saved. */
+export function setItem(key: string, value: string): boolean {
   try {
     localStorage.setItem(`zevok:${key}`, value);
+    return true;
   } catch {
-    // Private mode: the value just won't survive a reload.
+    // Private mode or no space: the value just won't survive a reload.
+    return false;
   }
 }
