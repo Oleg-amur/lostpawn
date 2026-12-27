@@ -419,6 +419,7 @@ dialog textarea { margin: .5rem 0; }
   .train .board { width: round(down, min(100%, 100svh - 15rem), 8px); }
   .stage { justify-content: center; }
   .controls .next { display: block; }
+  .line button { min-height: 2.25rem; min-width: 2.25rem; }
   .coach .advance { display: none; }
   .game { grid-template-columns: minmax(0, 1fr) auto; row-gap: .125rem; }
   .game .outcome, .game .acc { text-align: right; }
@@ -455,3 +456,13 @@ dialog textarea { margin: .5rem 0; }
 
 .batch:empty { display: none; }
 .stats .intro { display: grid; gap: 1.25rem; justify-items: start; max-width: 40rem; }
+
+.who { display: grid; gap: .5rem; margin-top: 1rem; }
+.who .btn { margin: 0; overflow-wrap: anywhere; }
+.line .score { font-size: .875rem; }
+p.today { display: block; }
+.tip .btn { display: none; }
+@media (hover: none) {
+  .tip { pointer-events: auto; }
+  .tip .btn { display: block; margin-top: .25rem; }
+}

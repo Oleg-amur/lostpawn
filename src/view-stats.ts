@@ -7,7 +7,7 @@ import { openingName } from './openings';
 import { formatScore, numbered, scoreAt } from './review';
 import { inPeriod, playerSide, since } from './results';
 import { modeOf } from './sources';
-import { collect, mine, mistakeRate, motifOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
+import { collect, mine, mistakeRate, motifOf, sideOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
 import { getItem, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { badge, fold, h, svg } from './ui';
@@ -45,7 +45,10 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
   const nick = () => archive?.nick ?? getItem('nick').toLowerCase();
 
   /** Without a username the side chosen in the review counts. */
-  const sideIn = (g: Game): Color | null => (nick() ? playerSide(g, nick()) : (reviews.get(g.id)?.side ?? null));
+  const sideIn = (g: Game): Color | null => {
+    const r = reviews.get(g.id);
+    return r ? sideOf(r, nick()) : playerSide(g, nick());
+  };
 
   /** Checks for new games, then loads months until the chosen period is covered. */
   async function fill() {
@@ -160,7 +163,9 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     const games = mine(reviews.values(), nick(), mode, from);
     const s = collect(games);
     results.replaceChildren(resultsSection(shown, sideIn, s.flagged));
-    note.textContent = t.results.qualityNote(games.length, Math.max(shown.length, games.length));
+    const undated = from ? mine(reviews.values(), nick(), mode).filter((g) => !g.review.game.date).length : 0;
+    note.replaceChildren(t.results.qualityNote(games.length, Math.max(shown.length, games.length)));
+    if (undated && games.length) note.append(' ', t.stats.undated(undated), ' ', h('button', { class: 'link', onclick: allTime }, t.stats.period.all));
     if (!games.length) {
       focus.hidden = true;
       const elsewhere = from && mine(reviews.values(), nick(), mode).length;
@@ -207,7 +212,7 @@ function focusOn(s: Stats, train: (m: Motif) => void): HTMLElement[] {
   const ready = new Map<Motif, number>();
   for (const { move } of puzzlesFrom(s.games)) ready.set(motifOf(move), (ready.get(motifOf(move)) ?? 0) + 1);
   const top = s.motifs.find((m) => m.motif !== 'other' && ready.has(m.motif));
-  if (!top || s.insight.kind === 'few') return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
+  if (!top) return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
   const seen = (games: Mine[]) => mistakeRate(games, top.motif).toFixed(1);
   const half = s.change?.games;
   return [
@@ -218,9 +223,9 @@ function focusOn(s: Stats, train: (m: Motif) => void): HTMLElement[] {
       { class: 'muted' },
       [
         half && t.stats.lately(half, seen(s.games.slice(-2 * half, -half)), seen(s.games.slice(-half))),
-        half && half < 10 && t.stats.smallSample,
+        half && half < 10 && s.insight.kind !== 'few' && t.stats.smallSample,
         top.count > ready.get(top.motif)! && t.stats.tooLate(top.count - ready.get(top.motif)!),
-        s.insight.kind === 'worst' && insight(s),
+        s.insight.kind !== 'even' && insight(s),
       ].filter(Boolean).join(' '),
     ),
     h('button', { class: 'btn primary', onclick: () => train(top.motif) }, `${t.stats.trainThis}: ${ready.get(top.motif)}`),
@@ -294,7 +299,8 @@ function motifs(s: Stats, train: (m: Motif) => void) {
     ...s.motifs.map(({ motif, count }) =>
       h(
         'button',
-        { class: 'bar', onclick: () => train(motif) },
+        // Nothing in common to learn there.
+        { class: 'bar', disabled: motif === 'other', onclick: () => train(motif) },
         h('span', {}, t.stats.motifs[motif]),
         h('span', { class: 'track' }, h('i', { style: `width:${(count / max) * 100}%` }), h('b', {}, count)),
       ),
@@ -397,6 +403,7 @@ function trend(games: Mine[], open: Actions['open']) {
       h('b', {}, `${values[at].toFixed(1)}%`),
       h('span', {}, t.stats.against(side === 'w' ? review.game.black : review.game.white)),
       h('small', {}, `${t.stats.average(average[at].toFixed(1))}${date && `, ${date}`}`),
+      h('button', { class: 'btn', onclick: () => open(review) }, t.stats.openGame),
     );
   };
   const hide = () => (cross.hidden = tip.hidden = true);
@@ -405,12 +412,14 @@ function trend(games: Mine[], open: Actions['open']) {
     return Math.round(((e.clientX - r.left) / r.width) * (games.length - 1));
   };
   area.addEventListener('pointermove', (e) => pick(nearest(e)));
-  area.addEventListener('pointerleave', hide);
+  // A finger leaves the screen after every tap; the tip then stays for its button.
+  area.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && hide());
   area.addEventListener('blur', hide);
   area.addEventListener('focus', () => at < 0 && pick(games.length - 1));
   area.addEventListener('click', (e) => {
+    if (tip.contains(e.target as Node)) return;
     pick(nearest(e));
-    open(games[at].review);
+    if ((e as PointerEvent).pointerType !== 'touch') open(games[at].review);
   });
   area.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') pick(at - 1);

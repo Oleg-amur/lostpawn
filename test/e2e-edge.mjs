@@ -19,11 +19,13 @@ async function open(viewport = { width: 1280, height: 860 }) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.clock.setFixedTime(new Date('2026-12-27T12:00:00Z'));
-  const paste = async (pgn) => {
+  /** `side`: 0 White, 1 Black, 2 neither. */
+  const paste = async (pgn, side = 0) => {
     await page.click('nav >> text=Games');
     await page.click('text=Paste a link or PGN');
     await page.fill('#pgn', pgn);
     await page.click('.paste .btn >> nth=0');
+    await page.click(`.who .btn >> nth=${side}`);
   };
   return { page, errors, paste, shot: (name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }) };
 }
@@ -150,6 +152,7 @@ async function importDuringSearch() {
   // Leave the file picker at hand: the loading screen replaces the page.
   const picker = await page.$('input[type=file]');
   await page.click('.paste .btn >> nth=0');
+  await page.click('.who .btn >> nth=0');
   await page.waitForSelector('.loading');
   assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'loading screen too wide');
   await picker.setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(deep) });
@@ -174,6 +177,8 @@ async function cancelWhileTheBookLoads() {
   release();
   await answered;
   await page.waitForTimeout(500);
+  // What was pasted is still there to try again.
+  assert.equal(await page.inputValue('#pgn'), MATE);
   await page.reload();
   await page.waitForSelector('.home');
   assert.equal(await page.locator('.game').count(), 0, 'a cancelled review was saved');
@@ -272,8 +277,54 @@ async function undated() {
   await page.waitForSelector('text=Based on reviewed games: 1 of 1');
 }
 
+/** An engine that starts and then falls silent ends in a message, not in endless waiting. */
+async function silentEngine() {
+  const { page, paste } = await open();
+  await page.clock.install();
+  await page.route('**/stockfish.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "onmessage = (e) => { if (e.data === 'uci') postMessage('uciok'); if (e.data === 'isready') postMessage('readyok'); };" }));
+  await page.goto(`http://localhost:${port}/`);
+  await paste(MATE);
+  await page.waitForSelector('.loading');
+  await page.waitForTimeout(1500);
+  await page.clock.runFor(40_000);
+  await page.waitForSelector('text=Stockfish stopped answering');
+  await page.click('text=To games');
+  assert.equal(await page.inputValue('#pgn'), MATE);
+}
+
+/** A pasted game counts for the side the user names, whatever the username is; other people's games count for nobody. */
+async function whoseGame() {
+  const { page, paste } = await open();
+  await page.goto(`http://localhost:${port}/`);
+  await page.evaluate(() => localStorage.setItem('zevok:nick', 'tester'));
+  await page.reload();
+  await paste(MATE, 1);
+  await page.waitForSelector('.summary');
+  assert.match(await page.textContent('.story'), /your opponent’s move: 2\.g4/);
+  await paste(STALEMATE, 2);
+  await page.waitForSelector('.summary');
+  assert.equal(await page.locator('text=Retry mistakes').count(), 0);
+  await page.click('nav >> text=Statistics');
+  await page.waitForSelector('text=Based on reviewed games: 1 of 1');
+  await page.waitForFunction(() => document.querySelector('.key b')?.textContent === '1');
+}
+
+/** A hint counts as help, and a full storage is reported. */
+async function hint() {
+  const { page, paste } = await open();
+  await page.goto(`http://localhost:${port}/`);
+  await paste(STALEMATE);
+  await page.waitForSelector('.summary');
+  await page.click('text=Retry mistakes');
+  await page.click('text=Hint');
+  await page.waitForSelector('text=The highlighted piece');
+  await page.evaluate(() => (Storage.prototype.setItem = () => { throw new Error('full'); }));
+  await page.click('text=Show the answer');
+  await page.waitForSelector('text=did not save your training progress');
+}
+
 try {
-  await Promise.all([answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
+  await Promise.all([silentEngine(), whoseGame(), hint(), answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
   console.log('ok');
 } finally {
   await browser.close();

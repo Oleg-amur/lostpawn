@@ -159,6 +159,7 @@ try {
   await page.fill('#pgn', OPERA);
   t = Date.now();
   await page.click('.paste .btn');
+  await page.click('.who >> text=Paul Morphy (White)');
   await page.waitForSelector('.summary', { timeout: 120_000 });
   console.log('opera, 33 plies:', Date.now() - t, 'ms');
   await shot('opera');
