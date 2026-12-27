@@ -111,6 +111,48 @@ function forkTargets(fen: string, from: Square, by: Color): PieceSymbol[] {
   return targets.length > 1 ? targets.sort((a, b) => VALUE[b] - VALUE[a]) : [];
 }
 
+function material(chess: Chess, c: Color): number {
+  let sum = 0;
+  for (const p of chess.board().flat()) if (p && p.type !== 'k') sum += p.color === c ? VALUE[p.type] : -VALUE[p.type];
+  return sum;
+}
+
+/**
+ * Material `c` wins (or loses, below zero) by the end of a line, in pawns, and the moves it takes.
+ * Only what is off the board counts, and only as far as the next capture does not undo it: a line
+ * can stop in the middle of an exchange.
+ */
+export function lineGain(fen: string, sans: string[], c: Color): { gain: number; line: string[] } {
+  const chess = new Chess(fen);
+  const start = material(chess, c);
+  const raw: number[] = [];
+  for (const san of sans) {
+    chess.move(san);
+    raw.push(material(chess, c) - start);
+  }
+  if (!raw.length) return { gain: 0, line: [] };
+  const open = bestCapture(chess.fen()).gain;
+  const last = raw.at(-1)!;
+  const next = last + (chess.turn() === c ? open : -open);
+  const gain = last > 0 ? Math.max(0, Math.min(last, next)) : Math.min(0, Math.max(last, next));
+  // The point from which the material on the board stays won or lost.
+  let end = raw.length;
+  while (end > 1 && (gain > 0 ? raw[end - 2] >= gain : raw[end - 2] <= gain)) end--;
+  return { gain, line: sans.slice(0, end) };
+}
+
+/** What a move threatens to win next, unless that could be taken already. */
+export function threat(fenBefore: string, uci: string): { piece: PieceSymbol; san: string } | null {
+  const chess = new Chess(fenBefore);
+  chess.move(uci);
+  if (chess.inCheck()) return null;
+  const parts = chess.fen().split(' ');
+  parts[1] = parts[1] === 'w' ? 'b' : 'w';
+  parts[3] = '-';
+  const { gain, move } = bestCapture(parts.join(' '));
+  return move && gain > Math.max(1, bestCapture(fenBefore).gain) ? { piece: move.captured!, san: move.san } : null;
+}
+
 export function toSan(fen: string, pv: string[], max = 6): string[] {
   const chess = new Chess(fen);
   const out: string[] = [];

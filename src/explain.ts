@@ -1,6 +1,6 @@
 import { t } from './i18n';
-import { findMotifs, formatScore, isError, mateFor, numbered, sacrifice } from './review';
-import type { Review, ReviewedMove } from './types';
+import { findMotifs, formatScore, isError, lineGain, mateFor, numbered, sacrifice, threat } from './review';
+import type { Review, ReviewedMove, Score } from './types';
 
 /** One or two sentences about a move, built from engine facts in the current language. */
 export function explain(m: ReviewedMove): string {
@@ -42,10 +42,34 @@ export function explain(m: ReviewedMove): string {
     if (f.missedMate) parts.push(e.missedMate(f.missedMate, best));
     else if (f.missedCapture) parts.push(e.missedCapture(f.missedCapture, best));
     else if (f.missedFork) parts.push(e.missedFork(best, f.missedFork.slice(0, 2)));
-    else parts.push(e.stronger(best));
+    else parts.push(e.stronger(best), ...(parts.length ? [] : reasons(m)));
   }
-  parts.push(e.scores(formatScore(m.before), formatScore(m.after)));
+  parts.push(e.scores(standing(m.before), standing(m.after)));
   return parts.join(' ');
+}
+
+/** Why the best move is better when no single tactic says it: compares where the two lines lead. */
+function reasons(m: ReviewedMove): string[] {
+  const e = t.explain;
+  const better = lineGain(m.fenBefore, m.bestLine, m.color);
+  const played = lineGain(m.fenBefore, [m.san, ...m.replyLine], m.color);
+  const out: string[] = [];
+  if (better.gain > played.gain) {
+    if (better.gain > 0) out.push(e.lineWins(better.line.join(' '), better.gain));
+    if (played.gain < 0) out.push(e.lineLoses(played.line.join(' '), -played.gain));
+  }
+  if (out.length) return out;
+  const next = threat(m.fenBefore, m.best!.uci);
+  if (next) return [e.threatens(m.best!.san, next.piece, next.san)];
+  return better.gain === played.gain ? [e.positional] : [];
+}
+
+/** A score in words, with the number after it. */
+function standing(s: Score): string {
+  const side = s.v > 0 ? 'w' : 'b';
+  const size = Math.abs(s.v);
+  const level = s.type !== 'cp' ? (s.v ? 3 : 0) : size < 50 ? 0 : size < 150 ? 1 : size < 300 ? 2 : 3;
+  return `${t.explain.standing(side, level)} (${formatScore(s)})`;
 }
 
 /** Text for ChatGPT: the game plus engine facts, so the model explains instead of guessing. */

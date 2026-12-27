@@ -7,6 +7,9 @@ const both = (ps: PieceSymbol[]) => ps.map((p) => piece[p]).join(' и ');
 const rules = new Intl.PluralRules('ru');
 const forms: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'партия', few: 'партии' };
 
+/** An amount of material, named by what it is worth. */
+const pawns = (n: number) => (n === 1 ? 'пешку' : `материал ценой в ${n} ${n < 5 ? 'пешки' : 'пешек'}`);
+
 export const ru: Messages = {
   nav: { home: 'Партии', train: 'Тренировка', stats: 'Статистика', logo: 'на главную', language: 'Язык' },
   cls: {
@@ -119,6 +122,12 @@ export const ru: Messages = {
     missedFork: (san, ps) => `Был двойной удар ${san}: на ${both(ps)}.`,
     stronger: (san) => `Сильнее было ${san}.`,
     scores: (a, b) => `Оценка: ${a} → ${b}.`,
+    lineWins: (line, n) => `Вариант ${line} выигрывает ${pawns(n)}.`,
+    lineLoses: (line, n) => `Вариант ${line} теряет ${pawns(n)}.`,
+    threatens: (san, p, next) => `${san} грозит забрать ${piece[p]}: ${next}.`,
+    positional: 'По материалу разницы нет, дело в позиции.',
+    standing: (side, level) =>
+      level ? `${side === 'w' ? 'белым' : 'чёрным'} ${['', 'чуть лучше', 'заметно лучше', 'почти выиграно'][level]}` : 'примерно равно',
   },
   backup: {
     title: 'Резервная копия',
@@ -148,6 +157,10 @@ export const ru: Messages = {
     open: (white, black) => `${white} – ${black}: открыть в разборе`,
     next: 'Дальше',
     inGame: (move) => `В партии: ${move}.`,
+    answer: (san) => `Ответ: ${san}.`,
+    yourLine: 'Твой ход',
+    gameLine: 'В партии',
+    linesNote: 'Нажми на ход или листай ← →, чтобы увидеть его на доске.',
     right: (san) => `Да, ${san}!`,
     alsoGood: (san, best) => `${san} тоже хорош. Движок выбрал бы ${best}.`,
     checking: (san) => `Проверяю ${san}…`,

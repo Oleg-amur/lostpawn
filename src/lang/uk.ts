@@ -7,6 +7,9 @@ const both = (ps: PieceSymbol[]) => ps.map((p) => piece[p]).join(' і ');
 const rules = new Intl.PluralRules('uk');
 const forms: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'партія', few: 'партії' };
 
+/** An amount of material, named by what it is worth. */
+const pawns = (n: number) => (n === 1 ? 'пішака' : `матеріал вартістю ${n} ${n < 5 ? 'пішаки' : 'пішаків'}`);
+
 export const uk: Messages = {
   nav: { home: 'Партії', train: 'Тренування', stats: 'Статистика', logo: 'на головну', language: 'Мова' },
   cls: {
@@ -119,6 +122,12 @@ export const uk: Messages = {
     missedFork: (san, ps) => `Був подвійний удар ${san}: на ${both(ps)}.`,
     stronger: (san) => `Сильніше було ${san}.`,
     scores: (a, b) => `Оцінка: ${a} → ${b}.`,
+    lineWins: (line, n) => `Варіант ${line} виграє ${pawns(n)}.`,
+    lineLoses: (line, n) => `Варіант ${line} втрачає ${pawns(n)}.`,
+    threatens: (san, p, next) => `${san} загрожує забрати ${piece[p]}: ${next}.`,
+    positional: 'За матеріалом різниці немає, справа в позиції.',
+    standing: (side, level) =>
+      level ? `${side === 'w' ? 'білим' : 'чорним'} ${['', 'трохи краще', 'помітно краще', 'майже виграно'][level]}` : 'приблизно рівно',
   },
   backup: {
     title: 'Резервна копія',
@@ -148,6 +157,10 @@ export const uk: Messages = {
     open: (white, black) => `${white} – ${black}: відкрити в розборі`,
     next: 'Далі',
     inGame: (move) => `У партії: ${move}.`,
+    answer: (san) => `Відповідь: ${san}.`,
+    yourLine: 'Твій хід',
+    gameLine: 'У партії',
+    linesNote: 'Натисни на хід або гортай ← →, щоб побачити його на дошці.',
     right: (san) => `Так, ${san}!`,
     alsoGood: (san, best) => `${san} теж добрий. Рушій обрав би ${best}.`,
     checking: (san) => `Перевіряю ${san}…`,

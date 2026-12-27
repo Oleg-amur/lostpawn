@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { parseInfo } from '../src/engine';
 import { chatPrompt, explain } from '../src/explain';
 import { setLang } from '../src/i18n';
-import { bestCapture, buildReview, classify, epd, prepare, reconcile, regrade, sacrifice, winFor, winWhite } from '../src/review';
+import { bestCapture, buildReview, classify, epd, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
 import { formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
-import type { Line, Score } from '../src/types';
+import type { Line, ReviewedMove, Score } from '../src/types';
 import { CLUB, OPERA } from './games';
 
 const cp = (v: number): Score => ({ type: 'cp', v });
@@ -165,6 +165,27 @@ describe('games', () => {
     expect(say('ru')).toContain('двойной удар Nxc2+: сразу на короля и ферзя');
     expect(say('uk')).toContain('подвійний удар Nxc2+: одразу на короля і ферзя');
     expect(say('en')).toContain('double attack, Nxc2+, on the king and queen');
+  });
+  it('explains a better move by where the lines lead', () => {
+    setLang('en');
+    const fenBefore = 'r2q1rk1/pp3pb1/2pp2pp/2nPp3/2P2P2/4B2P/PP2B1P1/R2Q1RK1 b - - 0 16';
+    expect(lineGain(fenBefore, ['exf4', 'Bxf4', 'Bxb2', 'Rb1', 'a6'], 'b').gain).toBe(0); // Rxb2 is next.
+    expect(lineGain(fenBefore, ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2', 'Rb1'], 'b')).toEqual({ gain: 1, line: ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2'] });
+    // The bishop could take more, but that is not on the board, and the engine calls it even.
+    expect(lineGain(fenBefore, ['cxd5', 'Qxd5', 'exf4', 'Bxf4', 'Qb6', 'Bxd6', 'Rad8'], 'b').gain).toBe(-1);
+    // Bxb2 leaves h6 hanging, so the pawn is not won yet.
+    expect(lineGain(fenBefore, ['exf4', 'Bxf4', 'Bxb2'], 'b').gain).toBe(0);
+    // Cut in the middle of an exchange: the recapture still counts.
+    expect(lineGain(fenBefore, ['exf4'], 'b').gain).toBe(0);
+    expect(threat(fenBefore, 'e5f4')).toEqual({ piece: 'b', san: 'fxe3' });
+    expect(threat(fenBefore, 'a7a6')).toBeNull();
+    const m = {
+      color: 'b', san: 'cxd5', uci: 'c6d5', cls: 'mistake', fenBefore, fenAfter: 'r2q1rk1/pp3pb1/3p2pp/2npp3/2P2P2/4B2P/PP2B1P1/R2Q1RK1 w - - 0 17',
+      best: { uci: 'e5f4', san: 'exf4' }, before: { type: 'cp', v: -160 }, after: { type: 'cp', v: -20 }, replyLine: [],
+    } as unknown as ReviewedMove;
+    expect(explain({ ...m, bestLine: ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2', 'Rb1'] })).toBe(
+      'exf4 was stronger. exf4 Bxf4 Qb6 Kh2 Qxb2 wins a pawn. Evaluation: Black is clearly better (-1.6) → about equal (-0.2).',
+    );
   });
   it('withdraws undeserved praise from saved reviews', () => {
     const p = prepare(CLUB);

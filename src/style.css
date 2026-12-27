@@ -282,7 +282,10 @@ td .disc { display: inline-block; margin-right: .25rem; }
 .train .board { width: round(down, 100%, 8px); }
 .train .right { padding-top: 1rem; }
 .train h1 { margin: 0; }
-.feedback { padding: .75rem 1rem; border-radius: 8px; background: var(--panel); }
+.feedback { white-space: pre-line; padding: .75rem 1rem; border-radius: 8px; background: var(--panel); }
+.train .lines { display: grid; gap: .375rem; }
+.train .line small { width: 4.5rem; }
+.line [aria-current] { background: var(--line); }
 .feedback.ok { background: #24402a; }
 .feedback.bad { background: #47271f; }
 

@@ -1,10 +1,13 @@
 import type { PieceSymbol } from 'chess.js';
 import type { Ending } from '../results';
-import type { Cls } from '../types';
+import type { Cls, Color } from '../types';
 
 const piece: Record<PieceSymbol, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const both = (ps: PieceSymbol[]) => ps.map((p) => piece[p]).join(' and ');
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** An amount of material, named by what it is worth. */
+const pawns = (n: number) => (n === 1 ? 'a pawn' : `material worth ${n} pawns`);
 
 export const en = {
   nav: { home: 'Games', train: 'Training', stats: 'Statistics', logo: 'home', language: 'Language' },
@@ -122,6 +125,12 @@ export const en = {
     missedFork: (san: string, ps: PieceSymbol[]) => `Missed a double attack, ${san}, on the ${both(ps)}.`,
     stronger: (san: string) => `${san} was stronger.`,
     scores: (a: string, b: string) => `Evaluation: ${a} → ${b}.`,
+    lineWins: (line: string, n: number) => `${line} wins ${pawns(n)}.`,
+    lineLoses: (line: string, n: number) => `After ${line} it costs ${pawns(n)}.`,
+    threatens: (san: string, p: PieceSymbol, next: string) => `${san} threatens to take the ${piece[p]}: ${next}.`,
+    positional: 'Neither line wins material: the difference is in the position.',
+    standing: (side: Color, level: number) =>
+      level ? `${side === 'w' ? 'White' : 'Black'} is ${['', 'slightly better', 'clearly better', 'winning'][level]}` : 'about equal',
   },
   backup: {
     title: 'Backup',
@@ -151,6 +160,10 @@ export const en = {
     open: (white: string, black: string) => `${white} – ${black}: open the review`,
     next: 'Next',
     inGame: (move: string) => `In the game: ${move}.`,
+    answer: (san: string) => `The answer is ${san}.`,
+    yourLine: 'Your move',
+    gameLine: 'Game',
+    linesNote: 'Click a move or use ← → to see it on the board.',
     right: (san: string) => `Yes, ${san}!`,
     alsoGood: (san: string, best: string) => `${san} works too. The engine prefers ${best}.`,
     checking: (san: string) => `Checking ${san}…`,

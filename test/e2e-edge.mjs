@@ -62,6 +62,8 @@ async function rareCases() {
     await shot('edge-promotion');
     if (piece) await page.click(`.promotion [aria-label="${piece}"]`);
     else await page.keyboard.press('Escape');
+    // Until the dialog is gone it swallows the next click on the board.
+    await page.waitForSelector('.promotion', { state: 'detached' });
   };
   await promote('');
   await page.waitForSelector('text=Find a stronger move');
@@ -69,7 +71,7 @@ async function rareCases() {
   await page.waitForSelector('text=That is the move from the game');
   await promote('Rook');
   await page.waitForSelector('.feedback.ok');
-  assert.match(await page.textContent('.feedback'), /Yes, c8=R.*In the game: 1\.c8=Q/);
+  assert.match(await page.textContent('.feedback'), /Yes, c8=R[^]*In the game: 1\.c8=Q/);
 
   // Statistics agree with each other when no username is known.
   await page.click('nav >> text=Statistics');
