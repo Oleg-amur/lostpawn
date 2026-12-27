@@ -1,0 +1,28 @@
+{
+  "name": "zevok",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "engine": "node scripts/copy-engine.mjs",
+    "predev": "npm run engine",
+    "dev": "vite",
+    "prebuild": "npm run engine",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/golos-text": "^6.0.0",
+    "chess.js": "^1.4.0",
+    "chessground": "^9.2.1",
+    "stockfish": "^19.0.2"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
