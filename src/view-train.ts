@@ -5,7 +5,7 @@ import { leadsTo } from './explain';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winFor } from './review';
-import { loadProgress, record, saveProgress, sortOut, streak, today, unsaved } from './progress';
+import { loadProgress, progressSaved, record, saveProgress, sortOut, streak, today, unsaved } from './progress';
 import { motifOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { badge, h, toast } from './ui';
@@ -157,7 +157,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     const row: [string, () => void][] = [];
     const { due, fresh } = sortOut(example ? [] : choose(false));
     const more = [...due, ...fresh];
-    if (unsaved.size && !example) row.push([t.train.saveAgain, () => (saveProgress() ? summary() : toast(t.errors.progress, 10_000))]);
+    if (!progressSaved() && !example) row.push([t.train.saveAgain, () => (saveProgress() ? summary() : toast(t.errors.progress, 10_000))]);
     if (example) row.push([t.train.ownGame, home]);
     if (more.length) row.push([t.train.more5(due.length, fresh.length), () => begin(more)]);
     if (!session.length) row.push([t.train.anyway, () => begin(choose(true))]);
@@ -335,8 +335,8 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     if (matchMedia('(max-width: 860px)').matches) scrollTo(0, el.offsetTop);
     c.state = state;
     c.turn++;
-    const known = unsaved.size;
-    if (!example && !record(c.p.id, state === 'solved' && !c.wrong && !c.hinted) && !known) toast(t.errors.progress, 10_000);
+    const known = progressSaved();
+    if (!example && !record(c.p.id, state === 'solved' && !c.wrong && !c.hinted) && known) toast(t.errors.progress, 10_000);
     add(c, bestTry(c.p));
     add(c, gameTry(c.p));
   }

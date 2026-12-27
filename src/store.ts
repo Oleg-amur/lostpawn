@@ -33,9 +33,15 @@ async function run<T>(name: Store, mode: IDBTransactionMode, op: (s: IDBObjectSt
   });
 }
 
+/** Reviews the browser refused to store. They are lost when the tab is closed, unless saving works later. */
+export const refused = new Map<string, Review>();
+
 /** Resolves to false when the review could not be stored. */
 export const saveReview = (r: Review): Promise<boolean> =>
-  run('reviews', 'readwrite', (s) => s.put(r)).then(() => true, () => false);
+  run('reviews', 'readwrite', (s) => s.put(r)).then(
+    () => (refused.delete(r.game.id), true),
+    () => (refused.set(r.game.id, r), false),
+  );
 export const loadReviews = (): Promise<Review[]> => run('reviews', 'readonly', (s) => s.getAll()).catch(() => []);
 
 export const saveArchive = (a: Archive) => run('archives', 'readwrite', (s) => s.put(a)).catch(() => undefined);
@@ -53,6 +59,9 @@ export function getItem(key: string): string {
     return '';
   }
 }
+
+/** Whether the browser has the newest value of a key. */
+export const isStored = (key: string) => !memory.has(key);
 
 /** Returns whether it was saved. */
 export function setItem(key: string, value: string): boolean {

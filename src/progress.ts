@@ -1,4 +1,4 @@
-import { getItem, setItem } from './store';
+import { getItem, isStored, setItem } from './store';
 
 // What was trained: every puzzle remembers how often it was solved at once and when to show it again.
 type Entry = { level: number; due: number };
@@ -39,11 +39,17 @@ export const unsaved = new Set<string>();
 function save(progress: Progress, changed: string[]): boolean {
   if (setItem('progress', JSON.stringify(progress))) unsaved.clear();
   else for (const id of changed) unsaved.add(id);
-  return !unsaved.size;
+  return progressSaved();
 }
 
+/** Whether both the schedule and the days of training are in the browser's storage. */
+export const progressSaved = () => isStored('progress') && isStored('days');
+
 /** Tries again to store what the browser refused. */
-export const saveProgress = () => setItem('days', getItem('days')) && save(loadProgress(), []);
+export function saveProgress(): boolean {
+  setItem('days', getItem('days'));
+  return save(loadProgress(), []);
+}
 
 /**
  * Notes the outcome: solved at once waits longer every time, anything else returns tomorrow.
@@ -53,7 +59,7 @@ export function record(id: string, clean: boolean, day = today()): boolean {
   const days = loadDays();
   if (!days.includes(day)) setItem('days', JSON.stringify([...days, day]));
   const progress = loadProgress();
-  if (progress[id]?.due > day) return true;
+  if (progress[id]?.due > day) return progressSaved();
   const level = clean ? (progress[id]?.level ?? 0) + 1 : 0;
   progress[id] = { level, due: day + (clean ? INTERVALS[Math.min(level, INTERVALS.length) - 1] : 1) };
   return save(progress, [id]);
@@ -69,12 +75,12 @@ export function streak(day = today(), days = loadDays()): number {
   return n;
 }
 
-/** Joins progress from a backup, keeping what is further along. Returns whether it was saved. */
-export function mergeProgress(more: Progress, days: number[]): boolean {
+/** Joins progress from a backup, keeping what is further along. */
+export function mergeProgress(more: Progress, days: number[]) {
   const progress = loadProgress();
   for (const [id, e] of Object.entries(more)) if (e.level >= (progress[id]?.level ?? -1)) progress[id] = { level: e.level, due: e.due };
-  const counted = setItem('days', JSON.stringify([...new Set([...loadDays(), ...days])].sort((a, b) => a - b)));
-  return save(progress, Object.keys(more)) && counted;
+  setItem('days', JSON.stringify([...new Set([...loadDays(), ...days])].sort((a, b) => a - b)));
+  save(progress, Object.keys(more));
 }
 
 export type Pick<T> = { due: T[]; fresh: T[]; later: T[] };

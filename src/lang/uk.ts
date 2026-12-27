@@ -213,6 +213,7 @@ export const uk: Messages = {
     refused: (n, progress) =>
       `Не збереглося: ${[n && plural(n, 'розбір', 'розбори', 'розборів'), !progress && 'успіхи в тренуванні'].filter(Boolean).join(' і ')}. Це зникне, коли вкладка закриється.`,
     again: 'Зберегти ще раз',
+    saved: 'Усе збережено.',
   },
   promotion: { title: 'Перетворити на', q: 'Ферзь', r: 'Тура', b: 'Слон', n: 'Кінь' },
   train: {

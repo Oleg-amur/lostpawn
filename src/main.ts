@@ -106,26 +106,20 @@ function show(view: View, tab?: Tab, again?: () => void) {
 }
 
 function showHome() {
-  const sources = allSources();
-  const actions = { open: openGame, add: restoreReviews, store: storeReviews, example: showExample, train: () => showTrain(), waiting: waiting(sources), next: nextDay(sources) };
+  const actions = { open: openGame, add: restoreReviews, example: showExample, train: () => showTrain(), plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()) }) };
   show(homeView(reviews, actions), 'home', showHome);
 }
 
-/** Adds reviews from a backup file, keeping the deeper one where both exist. Returns those added. */
-function restoreReviews(found: Review[]): Review[] {
+/** Adds reviews from a backup file, keeping the deeper one where both exist. Returns how many were added. */
+async function restoreReviews(found: Review[]): Promise<number> {
   const added = new Map<string, Review>();
   for (const r of found) {
     if (r.nodes <= (reviews.get(r.game.id)?.nodes ?? 0)) continue;
     reviews.set(r.game.id, r);
     added.set(r.game.id, r);
   }
-  return [...added.values()];
-}
-
-/** Stores reviews and returns those the browser refused. */
-async function storeReviews(list: Review[]): Promise<Review[]> {
-  const saved = await Promise.all(list.map(saveReview));
-  return list.filter((_, i) => !saved[i]);
+  await Promise.all([...added.values()].map(saveReview));
+  return added.size;
 }
 
 const allSources = (): Source[] => {

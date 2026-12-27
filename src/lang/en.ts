@@ -218,6 +218,7 @@ export const en = {
     refused: (n: number, progress: boolean) =>
       `${[n && plural(n, 'review', 'reviews'), !progress && 'training progress'].filter(Boolean).join(' and ')} could not be saved and will be gone when this tab is closed.`,
     again: 'Save again',
+    saved: 'Everything is saved.',
   },
   promotion: { title: 'Promote to', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' },
   train: {

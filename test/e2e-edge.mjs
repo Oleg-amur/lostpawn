@@ -118,7 +118,8 @@ async function rareCases() {
   await other.page.waitForSelector('text=2 reviews could not be saved');
   await other.page.evaluate(() => (IDBObjectStore.prototype.put = window.put));
   await other.page.click('text=Save again');
-  await other.page.waitForSelector('.toast >> text=Loaded: 2 reviews');
+  await other.page.waitForSelector('.toast >> text=Everything is saved');
+  assert.equal(await other.page.locator('.unsaved').count(), 0);
   await load(json);
   await other.page.waitForSelector('text=Loaded: 0 reviews');
   await other.page.reload();
