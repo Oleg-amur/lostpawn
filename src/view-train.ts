@@ -8,7 +8,7 @@ import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winF
 import { loadProgress, progressSaved, record, saveProgress, sortOut, streak, today, unsaved } from './progress';
 import { motifOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
-import { badge, h, toast, lineRow } from './ui';
+import { badge, h, toast, lineRow, uncover } from './ui';
 import { keyMoments } from './story';
 
 export type Puzzle = { review: Review; move: ReviewedMove; id: string };
@@ -300,6 +300,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     panel.replaceChildren(
       h('div', { class: 'row session' }, dots(), only ? h('span', { class: 'muted' }, only.label) : null),
       open ? h('h1', {}, p.move.color === 'w' ? t.train.white : t.train.black) : '',
+    requestAnimationFrame(() => uncover(panel));
       h('p', { class: `feedback ${kind}`, role: 'status' }, text),
       // While looking for the move the buttons come first; with the answer the comparison does.
       open ? h('div', { class: 'row' }, c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c)), btn(t.train.show, () => reveal(c)), back) : '',

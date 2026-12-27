@@ -35,6 +35,14 @@ export function lineRow(sans: string[], { until, real }: { until: number; real: 
   return row;
 }
 
+/** On a phone the board stays at the top while the text scrolls under it. New text starts where it can be seen. */
+export function uncover(text: HTMLElement) {
+  const board = text.previousElementSibling;
+  if (!board || getComputedStyle(board).position !== 'sticky') return;
+  const hidden = board.getBoundingClientRect().bottom - text.getBoundingClientRect().top;
+  if (hidden > 0) scrollBy(0, -hidden);
+}
+
 /** A section that folds away; the choice is remembered. */
 export function fold(key: string, title: string, ...children: Child[]) {
   const el = h('details', { class: 'fold', open: getItem(`open:${key}`) === 'yes' }, h('summary', {}, title), ...children);

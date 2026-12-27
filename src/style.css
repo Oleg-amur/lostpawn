@@ -475,6 +475,8 @@ dialog textarea { margin: .5rem 0; }
   .review.at-summary { --side: calc(100svh - 7.5rem); }
   .review.at-summary .right { height: calc(100svh - 3.25rem); }
   .game-review .right > *, .game-review .right > .coach { flex: none; order: 0; overflow: visible; }
+  /* The way on stays in reach while the explanation scrolls. */
+  .coach > .row { position: sticky; bottom: 0; padding: .375rem 0; background: var(--panel); }
   .game-review .right > .moves { height: 12rem; max-height: none; overflow-y: auto; }
   .train.over { grid-template-columns: minmax(0, 34rem); }
 }

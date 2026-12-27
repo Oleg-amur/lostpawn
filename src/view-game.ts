@@ -12,7 +12,7 @@ import { motifOf, openingOf, phasesOf } from './stats';
 import { keyMoments, storyOf } from './story';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { puzzlesFrom } from './view-train';
-import { badge, CLS, copy, fold, h, lineRow, LOUD, setEvalBar, svg } from './ui';
+import { badge, CLS, copy, fold, h, lineRow, LOUD, uncover, setEvalBar, svg } from './ui';
 
 type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void; example: boolean   /** Where the review was opened from in the middle of something. */
   back?: { label: () => string; go: () => void };
@@ -141,7 +141,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       scrollTo(0, atSummary || !matchMedia('(max-width: 860px), (max-height: 500px)').matches ? 0 : el.offsetTop);
       // The board remembers where it is on the page until something scrolls.
       document.dispatchEvent(new Event('scroll'));
-    }
+    } else uncover(coach.parentElement!);
     setCursor(variation ? variation.base : ply);
     const top: Color = flipped ? 'w' : 'b';
     drawName(topName, top);
