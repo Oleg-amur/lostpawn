@@ -14,7 +14,9 @@ import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { puzzlesFrom } from './view-train';
 import { badge, CLS, copy, fold, h, lineRow, LOUD, setEvalBar, svg } from './ui';
 
-type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void; example: boolean };
+type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void; example: boolean   /** Where the review was opened from in the middle of something. */
+  back?: { label: () => string; go: () => void };
+};
 
 /** A side line: `base` is the ply of the game position it starts from. */
 type Variation = { base: number; sans: string[] };
@@ -35,6 +37,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   let flipped = r.side === 'b';
   let engine: Engine | undefined;
   let request = 0;
+  let drawn = false;
 
   const board = new Board(r.side, onBoardMove);
   const bar = h('div', { class: 'evalbar', role: 'img' }, h('span'));
@@ -132,9 +135,10 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     else renderMove();
     const atSummary = !variation && !ply;
     // On a phone the summary stands above the board, so leaving it moves the page to the board.
-    if (el.classList.contains('at-summary') !== atSummary) {
+    if (!drawn || el.classList.contains('at-summary') !== atSummary) {
+      drawn = true;
       el.classList.toggle('at-summary', atSummary);
-      scrollTo(0, atSummary || !matchMedia('(max-width: 860px)').matches ? 0 : el.offsetTop);
+      scrollTo(0, atSummary || !matchMedia('(max-width: 860px), (max-height: 500px)').matches ? 0 : el.offsetTop);
       // The board remembers where it is on the page until something scrolls.
       document.dispatchEvent(new Event('scroll'));
     }
@@ -199,12 +203,12 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h('p', {}, m.replyLine.length ? why(m) : explain(m)),
       m.replyLine.length ? replay('played', t.game.played, points.played) : '',
       better ? replay('better', t.game.better, points.better) : '',
+      // The numbers stand next to the lines.
+      m.replyLine.length && (isError(m.cls) || m.cls === 'inaccuracy') ? h('p', { class: 'muted' }, shift(m.before, m.after, false)) : '',
       h('button', { class: 'link undo', hidden: true, onclick: () => go(ply) }, t.game.undo(numbered(m))),
       onward(),
       actions.example ? exampleNote() : '',
     );
-      // The numbers stand next to the lines.
-      m.replyLine.length && (isError(m.cls) || m.cls === 'inaccuracy') ? h('p', { class: 'muted' }, shift(m.before, m.after, false)) : '',
   }
 
   /** Where to go from here: the next moment, then the mistakes as puzzles, then the summary. */
@@ -545,6 +549,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     h(
       'div',
       { class: 'right' },
+      actions.back ? h('button', { class: 'btn return', onclick: actions.back.go }, actions.back.label()) : null,
       graph,
       coach,
       moves,

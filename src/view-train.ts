@@ -41,7 +41,7 @@ export function puzzlesFrom(sources: Source[]): Puzzle[] {
     );
 }
 
-const SESSION = 5;
+export const SESSION = 5;
 
 /** New puzzles, the most telling first: a mistake with a clear reason beats a vague one, a recent game an old one. */
 function worthFirst(puzzles: Puzzle[]): Puzzle[] {
@@ -77,19 +77,34 @@ export function nextDay(sources: Source[]): number | undefined {
 
 type Outcome = 'clean' | 'helped' | 'missed';
 
+/** A set of puzzles being solved. It outlives the screen, so that a look at the game or another page does not lose it. */
+export type Session = {
+  puzzles: Puzzle[];
+  outcomes: Outcome[];
+  current?: Current;
+  /** Those that came back today: what was remembered since the last time. */
+  returned: Set<Puzzle>;
+  /** How they went the time before, when the same ones are tried again at once. */
+  before?: Map<Puzzle, Outcome>;
+};
+export const newSession = (): Session => ({ puzzles: [], outcomes: [], returned: new Set() });
+export const unfinished = (s: Session) => s.outcomes.length < s.puzzles.length;
+
 type Options = {
-  openReview: (r: Review, ply: number) => void;
+  /** `label` names the way back. */
+  openReview: (r: Review, ply: number, label: () => string) => void;
   home: () => void;
   /** The user asked for exactly these mistakes, so they are shown even when their day has not come. */
   chosen?: boolean;
   only?: { label: string; test: (m: ReviewedMove) => boolean };
-  /** Back to the review this training was started from. */
+  /** Back to where this training was started from. */
   back?: () => void;
+  from?: 'review' | 'stats';
   /** The example game: nothing is written down. */
   example?: boolean;
 };
 
-export function trainView(sources: Source[], { openReview, home, chosen = false, only, back: toReview, example }: Options): View {
+export function trainView(sources: Source[], session: Session, { openReview, home, chosen = false, only, back, from, example }: Options): View {
   const all = puzzlesFrom(sources).filter((p) => !only || only.test(p.move));
   if (!all.length) {
     return {
@@ -103,10 +118,6 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     };
   }
 
-  /** Those of the session that came back today: what was remembered since the last time. */
-  let returned = new Set<Puzzle>();
-  let session: Puzzle[] = [];
-  let outcomes: Outcome[] = [];
   let engine: Engine | undefined;
   let now: Current | undefined;
   let alive = true;
@@ -125,11 +136,9 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     return [...due, ...(sources.length > 1 ? worthFirst(fresh) : fresh), ...(anyway ? later : [])].slice(0, SESSION);
   }
 
-  function begin(puzzles: Puzzle[]) {
-    session = puzzles;
-    returned = new Set(example ? [] : sortOut(puzzles).due);
-    el.classList.remove('over');
-    outcomes = [];
+  function begin(puzzles: Puzzle[], again = false) {
+    const before = again ? new Map(session.puzzles.map((p, i) => [p, session.outcomes[i]])) : undefined;
+    Object.assign(session, { puzzles, outcomes: [], current: undefined, returned: new Set(example ? [] : sortOut(puzzles).due), before });
     next();
   }
 
@@ -137,12 +146,19 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     shown = now = undefined;
     board?.destroy();
     board = undefined;
-    const p = session[outcomes.length];
+    const p = session.puzzles[session.outcomes.length];
     if (!p) return summary();
-    const c: Current = (now = { p, tries: [], wrong: 0, state: 'open', searched: false, hinted: false, turn: 0 });
+    el.classList.remove('over');
+    const saved = session.current;
+    const c: Current = (now = session.current = saved ?? { p, tries: [], wrong: 0, state: 'open', searched: false, hinted: false, turn: 0 });
     board = new Board(p.move.color, (uci) => void check(c, uci));
     boardBox.replaceChildren(board.el);
+    if (saved && c.state !== 'open') {
+      draw(c, `${t.train.answer(p.move.best!.san)} ${meaning(c, c.tries[0])}`);
+      return go(c, c.tries[0], 1);
+    }
     draw(c, t.train.task(numbered(p.move)));
+    if (saved) return toStart(c);
     // The rival's move is played out first: it is part of the question.
     const before = p.review.moves[p.move.ply - 2];
     if (!before) return toStart(c);
@@ -152,7 +168,8 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
 
   function summary() {
     boardBox.replaceChildren();
-    const missed = session.filter((_, i) => outcomes[i] !== 'clean');
+    const { puzzles, outcomes, returned, before } = session;
+    const missed = puzzles.filter((_, i) => outcomes[i] !== 'clean');
     const solved = outcomes.filter((o) => o !== 'missed').length;
     const row: [string, () => void][] = [];
     const { due, fresh } = sortOut(example ? [] : choose(false));
@@ -160,26 +177,31 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     if (!progressSaved() && !example) row.push([t.train.saveAgain, () => (saveProgress() ? summary() : toast(t.errors.progress, 10_000))]);
     if (example) row.push([t.train.ownGame, home]);
     if (more.length) row.push([t.train.more5(due.length, fresh.length), () => begin(more)]);
-    if (!session.length) row.push([t.train.anyway, () => begin(choose(true))]);
-    if (toReview) row.push([t.train.toReview, toReview]);
+    if (!puzzles.length) row.push([t.train.anyway, () => begin(choose(true))]);
+    if (back) row.push([from === 'stats' ? t.train.toStats : t.train.toReview, back]);
     else if (!example) row.push([t.train.toGames, home]);
     // After a set where every answer had to be shown, the same positions teach more than new ones.
-    if (missed.length) row[solved ? 'push' : 'unshift']([t.train.again(missed.length), () => begin(missed)]);
+    if (missed.length) row[solved ? 'push' : 'unshift']([t.train.again(missed.length), () => begin(missed, true)]);
     const days = example ? 0 : streak();
-    const kept = session.filter((p, i) => returned.has(p) && outcomes[i] === 'clean').length;
-    const text = session.length
-      ? example ? t.train.exampleDone : kept ? t.train.kept(kept, returned.size) : solved ? '' : t.train.noneSolved
+    const kept = puzzles.filter((p, i) => returned.has(p) && outcomes[i] === 'clean').length;
+    const better = puzzles.filter((p, i) => before && before.get(p) !== 'clean' && outcomes[i] === 'clean').length;
+    const text = puzzles.length
+      ? better ? t.train.improved(better, puzzles.length) : example ? t.train.exampleDone : kept ? t.train.kept(kept, returned.size) : solved ? '' : t.train.noneSolved
       : t.train.comeBack(formatDate(new Date(nextDay(sources)! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
     panel.scrollTop = 0;
+    const title = h('h1', { tabindex: -1 }, puzzles.length ? t.train.result(solved, puzzles.length) : t.train.doneTitle);
     panel.replaceChildren(
-      session.length ? dots() : '',
-      h('h1', {}, session.length ? t.train.result(solved, session.length) : t.train.doneTitle),
-      text && h('p', { class: kept ? 'insight' : '' }, text),
-      session.length ? results() : '',
+      puzzles.length ? dots() : '',
+      title,
+      text && h('p', { class: better || kept ? 'insight' : '' }, text),
+      puzzles.length ? results() : '',
       days > 1 ? h('p', { class: 'streak' }, t.train.streak(days)) : '',
       h('div', { class: 'row' }, ...row.map(([label, onclick], i) => h('button', { class: `btn${i ? '' : ' primary'}`, onclick }, label))),
     );
+    // The last answer may have been far down the page.
+    scrollTo(0, 0);
+    if (puzzles.length) title.focus({ preventScroll: true });
   }
 
   /** Every position of the session with the day it returns. */
@@ -188,7 +210,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     return h(
       'ul',
       { class: 'outcomes' },
-      ...session.map((p, i) => {
+      ...session.puzzles.map((p, i) => {
         const { game } = p.review;
         const days = (progress[p.id]?.due ?? today() + 1) - today();
         return h(
@@ -196,22 +218,23 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
           {},
           h(
             'button',
-            { onclick: () => openReview(p.review, p.move.ply) },
-            h('i', { class: outcomes[i] }),
+            { onclick: () => openReview(p.review, p.move.ply, () => t.train.toResults) },
+            h('i', { class: session.outcomes[i] }),
             h('b', {}, numbered(p.move)),
             h('span', {}, p.move.color === 'w' ? game.black : game.white),
-            h('small', {}, [t.train.outcome[outcomes[i]], !example && (unsaved.has(p.id) ? t.train.unsaved : t.train.returns(days))].filter(Boolean).join(', ')),
+            h('small', {}, [t.train.outcome[session.outcomes[i]], !example && (unsaved.has(p.id) ? t.train.unsaved : t.train.returns(days))].filter(Boolean).join(', ')),
           ),
         );
       }),
     );
   }
 
+  const step = () => t.train.step(Math.min(session.outcomes.length + 1, session.puzzles.length), session.puzzles.length);
   const dots = () =>
     h(
       'ol',
-      { class: 'dots', 'aria-label': t.train.step(Math.min(outcomes.length + 1, session.length), session.length) },
-      ...session.map((_, i) => h('li', { class: outcomes[i] ?? (i === outcomes.length ? 'now' : '') })),
+      { class: 'dots', 'aria-label': step() },
+      ...session.puzzles.map((_, i) => h('li', { class: session.outcomes[i] ?? (i === session.outcomes.length ? 'now' : '') })),
     );
 
   /** Puts the puzzle back on the board, ready for another move. */
@@ -241,7 +264,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     mark();
   }
 
-  const point = (c: Current, x: Try) => pointOf(c.p.move.fenBefore, x.line, x.after, c.p.move.color);
+  const point = (c: Current, x: Try) => pointOf(c.p.move.fenBefore, x.line, x.after, c.p.move.color, x.loss >= 5);
 
   /** Plays a line from the position of the puzzle up to the move that makes the point. */
   function play(c: Current, x: Try) {
@@ -282,7 +305,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
       open ? h('div', { class: 'row' }, c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c)), btn(t.train.show, () => reveal(c)), back) : '',
       c.tries.length ? h('div', { class: 'tries' }, ...c.tries.map((x) => card(c, x, text))) : '',
       open ? '' : h('div', { class: 'row' }, btn(t.train.next, () => leave(c), true), btn(t.train.another, again), c.searched ? null : btn(t.train.more, () => void more(c))),
-      h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply) }, t.train.open(game.white, game.black)),
+      h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply, () => t.train.backTo(step())) }, t.train.open(game.white, game.black)),
     );
     mark();
   }
@@ -327,7 +350,8 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
   }
 
   function leave(c: Current) {
-    outcomes.push(c.state === 'shown' ? 'missed' : c.wrong || c.hinted ? 'helped' : 'clean');
+    session.current = undefined;
+    session.outcomes.push(c.state === 'shown' ? 'missed' : c.wrong || c.hinted ? 'helped' : 'clean');
     next();
   }
 
@@ -435,13 +459,14 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
 
   /** After a walk through one game its key moments come first, in the same order. */
   function first(): Puzzle[] {
-    if (!toReview) return choose();
+    if (from !== 'review') return choose();
     const moments = new Set(keyMoments(sources[0].review));
     const seen = all.filter((p) => moments.has(p.move));
     return [...seen, ...choose(true).filter((p) => !seen.includes(p))].slice(0, SESSION);
   }
 
-  begin(first());
+  if (session.puzzles.length) next();
+  else begin(first());
   return {
     el,
     destroy: () => {

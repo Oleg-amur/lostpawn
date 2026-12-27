@@ -399,6 +399,15 @@ async function hint() {
   await page.click('text=Retry mistakes');
   await page.click('text=Hint');
   await page.waitForSelector('text=The highlighted piece');
+  // A look at the game and a visit to another page do not lose the place in the set.
+  const step = await page.getAttribute('.dots', 'aria-label');
+  await page.click('text=/open the review$/');
+  await page.click('.return');
+  assert.equal(await page.getAttribute('.dots', 'aria-label'), step);
+  assert.equal(await page.locator('text=Hint').count(), 0, 'the hint is still given');
+  await page.click('nav >> text=Statistics');
+  await page.click('nav >> text=Training');
+  assert.equal(await page.locator('text=Hint').count(), 0, 'the hint is still given');
   await page.evaluate(() => { window.setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }; });
   await page.click('text=Show the answer');
   await page.waitForSelector('text=did not save your training progress');

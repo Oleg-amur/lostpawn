@@ -11,9 +11,10 @@ import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
 import { setSound, soundOn } from './sound';
-import { nextDay, trainView, waiting, type Source } from './view-train';
+import { newSession, nextDay, trainView, unfinished, waiting, type Session, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, sideOf, type Motif } from './stats';
+import { today } from './progress';
 import { getItem, loadReviews, saveReview } from './store';
 import { h, svg, toast } from './ui';
 import type { Color, Game, Review, ReviewedMove } from './types';
@@ -52,7 +53,7 @@ function drawHeader(tab?: Tab) {
   language.value = lang;
   header.replaceChildren(
     h('button', { class: 'logo', onclick: () => showHome(), 'aria-label': `${APP}, ${t.nav.logo}` }, APP, h('i', { 'aria-hidden': 'true' }, '??')),
-    h('nav', {}, link('home', showHome), link('train', () => showTrain()), link('stats', showStats)),
+    h('nav', {}, link('home', showHome), link('train', openTrain), link('stats', showStats)),
     h('div', { class: 'end' }, running, sound(), language),
   );
 }
@@ -142,15 +143,27 @@ async function showExample() {
   }
 }
 
+/** The set being solved, to go on with from the menu on the same day. */
+let started: { session: Session; day: number; nick: string; resume: () => void } | undefined;
+
+function openTrain() {
+  if (started && unfinished(started.session) && started.day === today() && started.nick === getItem('nick')) started.resume();
+  else showTrain();
+}
+
+type From = { from: 'review' | 'stats'; back: () => void; example?: boolean };
+
 /** All puzzles, those of the given games, or only one kind of mistake in them. */
-function showTrain(games?: Source[], motif?: Motif, from?: { back: () => void; example: boolean }) {
+function showTrain(games?: Source[], motif?: Motif, from?: From, session = newSession()) {
+  const resume = () => showTrain(games, motif, from, session);
+  if (!from?.example) started = { session, day: today(), nick: getItem('nick'), resume };
   const only = motif && { label: t.stats.motifs[motif], test: (m: ReviewedMove) => motifOf(m) === motif };
-  const openReview = (r: Review, ply: number) => showReview(r, ply, from?.example);
-  show(trainView(games ?? allSources(), { openReview, home: showHome, chosen: !!games, only, ...from }), 'train', () => showTrain(games, motif, from));
+  const openReview = (r: Review, ply: number, label: () => string) => showReview(r, ply, from?.example, { label, go: resume });
+  show(trainView(games ?? allSources(), session, { openReview, home: showHome, chosen: !!games, only, ...from }), 'train', resume);
 }
 
 function showStats() {
-  show(statsView(reviews, batch, { open: showReview, train: (motif, games) => showTrain(games, motif), home: showHome }), 'stats', showStats);
+  show(statsView(reviews, batch, { open: showReview, train: (motif, games) => showTrain(games, motif, { from: 'stats', back: showStats }), home: showHome }), 'stats', showStats);
 }
 
 let warned = false;
@@ -162,7 +175,7 @@ async function keep(r: Review) {
   toast(t.errors.storage, 10_000);
 }
 
-function showReview(r: Review, ply = 0, example = false) {
+function showReview(r: Review, ply = 0, example = false, back?: { label: () => string; go: () => void }) {
   show(
     gameView(r, ply, {
       book: loadBook,
@@ -170,10 +183,11 @@ function showReview(r: Review, ply = 0, example = false) {
       changed: () => void (example || keep(r)),
       example,
       moved: (to) => (ply = to),
-      train: () => showTrain([{ review: r, side: r.side }], undefined, { back: () => showReview(r, 0, example), example }),
+      train: () => showTrain([{ review: r, side: r.side }], undefined, { from: 'review', back: () => showReview(r, 0, example), example }),
+      back,
     }),
     undefined,
-    () => showReview(r, ply, example),
+    () => showReview(r, ply, example, back),
   );
 }
 
