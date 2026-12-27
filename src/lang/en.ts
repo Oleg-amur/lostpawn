@@ -396,6 +396,7 @@ export const en = {
     trendNote: 'Dots are games from oldest to newest, the line is the average of the last five.',
     trendAria: 'Accuracy by game. Arrow keys pick a game, Enter opens it.',
     against: (name: string) => `against ${name}`,
+    timeless: (n: number) => `Games without a date are left out: ${n}.`,
     average: (v: string) => `average of five: ${v}%`,
     smallSample: 'Too few games yet to call it a trend.',
     tooLate: (n: number) => `${plural(n, 'time', 'times')} the position was already lost, so there is nothing to train.`,

@@ -246,7 +246,7 @@ export function collect(games: Mine[]): Stats {
     flagged,
     openings: [...openings.values()].sort((a, b) => b.games - a.games).slice(0, 6),
     brilliant: brilliant.reverse(),
-    change: change(games),
+    change: change(games.filter((g) => g.review.game.date)),
     average: rate(all),
     insight: insight(games.length, rate(all), [...phases, ...clock, ...thinking]),
   };

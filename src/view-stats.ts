@@ -376,8 +376,9 @@ function openings(s: Stats) {
   );
 }
 
-/** Accuracy by game: dots are games, the line is the average of the last five. */
-function trend(games: Mine[], open: Actions['open']) {
+/** Accuracy by game: dots are games, the line is the average of the last five. A game without a date has no place in time. */
+function trend(all: Mine[], open: Actions['open']) {
+  const games = all.filter((g) => g.review.game.date);
   if (games.length < 3) return '';
   const values = games.map((g) => g.review.accuracy[g.side]);
   const average = values.map((_, i) => {
@@ -452,7 +453,7 @@ function trend(games: Mine[], open: Actions['open']) {
     'section',
     { class: 'trend' },
     h('h3', {}, t.stats.trend),
-    h('p', { class: 'muted' }, t.stats.trendNote),
+    h('p', { class: 'muted' }, t.stats.trendNote, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
     area,
     chosen,
   );
