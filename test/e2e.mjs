@@ -86,14 +86,27 @@ try {
   await shot('blunder');
   assert.match(await page.textContent('.verdict'), /Qe3.*(Blunder|Mistake|Miss)/);
 
-  // Explore a side line and come back.
-  await page.click('.line button');
-  await page.waitForFunction(() => /[+\-M#]?\d/.test(document.querySelector('.score')?.textContent ?? ''));
-  await page.waitForTimeout(800);
+  // Both lines play on the board while the text stays, and the way back leads to the same move.
+  const at = () => page.locator('.coach [aria-current="true"]').getAttribute('data-at');
+  const here = () => page.getAttribute('.moves button[aria-current="true"]', 'data-ply');
+  await page.click('.play:has-text("Better")');
+  await page.waitForSelector('[data-at="better 1"][aria-current="true"]');
+  assert.match(await page.textContent('.verdict'), /Qe3/);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await here(), '11');
+  assert.equal(await page.locator('.undo').isVisible(), false);
+  await page.locator('.line [data-at="played 1"]').click();
+  assert.equal(await at(), 'played 1');
   await shot('variation');
+  await page.click('.undo');
+  assert.equal(await page.locator('.coach [aria-current="true"]').count(), 0);
+  // An own move from inside a line starts a side line; leaving it returns to the move as well.
+  await page.locator('.line [data-at="better 1"]').click();
+  await moveOnBoard('a7', 'a6');
+  await page.waitForSelector('text=Your line');
+  assert.match(await page.textContent('.played'), / a6$/);
   await page.click('text=Back to the game');
-  await page.keyboard.press('ArrowRight');
-  assert.equal(await page.getAttribute('.moves button[aria-current="true"]', 'data-ply'), '11');
+  assert.equal(await here(), '11');
 
   // Training: every tried move is kept with where it leads.
   await page.click('nav >> text=Training');

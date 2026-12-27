@@ -58,6 +58,17 @@ export function answerThreat(m: ReviewedMove): { uci: string; answer: string; pi
   return found && { uci, answer: m.replyLine[0], ...found };
 }
 
+/** How many moves of each line it takes to see the point: up to the capture, the mate or the answer. */
+export function proof(m: ReviewedMove): { played: number; better: number } {
+  const f = findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] });
+  const { wins, loses } = lineGap(m);
+  const opp: Color = m.color === 'w' ? 'b' : 'w';
+  const all = 12;
+  const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? 3 : loses ? loses.line.length - 1 : 2;
+  const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? 3 : wins ? wins.line.length : 3;
+  return { played: Math.max(1, Math.min(m.replyLine.length, played)), better: Math.max(1, Math.min(m.bestLine.length, better)) };
+}
+
 /** Why the best move is better when no single tactic says it: compares where the two lines lead. */
 function reasons(m: ReviewedMove): string[] {
   const e = t.explain;

@@ -33,7 +33,11 @@ describe('story of a game', () => {
 
   it('tells a loss on time in an equal position from a lost one', () => {
     expect(storyOf(game([20, 10, 20, 15], '0-1', 'w', 'rival won on time'))).toEqual({ kind: 'flagged' });
-    expect(storyOf(game([20, 10, -400, -500], '0-1', 'w', 'rival won on time'))?.kind).toBe('lost');
+    const worse = storyOf(game([20, 10, -400, -500], '0-1', 'w', 'rival won on time'));
+    expect([worse?.kind, worse?.move?.ply]).toEqual(['flaggedWorse', 3]);
+    // Worse, but never lost: no move is blamed.
+    expect(storyOf(game([20, 10, -190, -200], '0-1', 'w', 'rival won on time'))).toEqual({ kind: 'flaggedWorse', move: undefined });
+    expect(storyOf(game([20, 10, -190, -200], '0-1', 'w', 'rival won by resignation'))).toEqual({ kind: 'resignedEarly' });
   });
 
   it('does not invent a decisive move', () => {
@@ -67,8 +71,11 @@ describe('repetition', () => {
     expect(due()).toBe(111);
     record('a', true, 111);
     expect(due()).toBe(114);
-    for (let i = 0; i < 9; i++) record('a', true, 200);
-    expect(due()).toBe(380);
+    // Solving it again before its day is only practice.
+    for (let i = 0; i < 9; i++) record('a', i % 2 === 0, 112);
+    expect(due()).toBe(114);
+    for (let i = 0; i < 9; i++) record('a', true, 200 * (i + 1));
+    expect(due()).toBe(1980);
   });
 
   it('splits puzzles into due, new and later', () => {

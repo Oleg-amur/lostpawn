@@ -1,7 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { answerThreat, chatPrompt, explain } from './explain';
+import { answerThreat, chatPrompt, explain, proof } from './explain';
 import { movesText, reviewPgn } from './export';
 import { t } from './i18n';
 import type { View } from './main';
@@ -19,11 +19,18 @@ type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => voi
 /** A side line: `base` is the ply of the game position it starts from. */
 type Variation = { base: number; sans: string[] };
 
+/** A line of the engine shown in place, next to the text about the move. */
+type Demo = { kind: 'played' | 'better'; at: number };
+
 const LIVE_NODES = 500_000;
+/** Between the moves of a line that plays by itself. */
+const PACE = 800;
 
 export function gameView(r: Review, startPly: number, actions: Actions): View {
   let ply = startPly;
   let variation: Variation | null = null;
+  let demo: Demo | null = null;
+  let playing = 0;
   let flipped = r.side === 'b';
   let engine: Engine | undefined;
   let request = 0;
@@ -34,6 +41,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   const bottomName = h('div', { class: 'name' });
   const coach = h('div', { class: 'coach' });
   const moves = h('div', { class: 'moves' });
+  const nextBtn = h('button', { class: 'btn primary next' });
   let moments = keyMoments(r);
   const { el: graph, setCursor } = drawGraph(r, go);
 
@@ -42,26 +50,57 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   // ---------- navigation ----------
 
   function go(to: number) {
-    variation = null;
+    variation = demo = null;
     ply = Math.max(0, Math.min(r.moves.length, to));
     actions.moved(ply);
     render();
   }
 
   function step(delta: number) {
+    if (demo) {
+      const at = demo.at + delta;
+      if (at > 0 && at <= sansOf(demo.kind).length) return showDemo(demo.kind, at);
+      return go(at > 0 ? ply + 1 : ply);
+    }
     if (!variation) return go(ply + delta);
     if (delta > 0) return;
     variation.sans.pop();
-    if (!variation.sans.length) return go(variation.base);
+    if (!variation.sans.length) return go(ply);
     render();
   }
 
+  const sansOf = (kind: Demo['kind']) => (kind === 'better' ? r.moves[ply - 1].bestLine : r.moves[ply - 1].replyLine);
+
+  /** The board after `at` moves of a line; the text beside it stays. */
+  function showDemo(kind: Demo['kind'], at: number) {
+    clearTimeout(playing);
+    const m = r.moves[ply - 1];
+    demo = { kind, at };
+    const chess = new Chess(kind === 'better' ? m.fenBefore : m.fenAfter);
+    for (const san of sansOf(kind).slice(0, at)) chess.move(san);
+    board.show({ fen: chess.fen(), last: at ? chess.history({ verbose: true }).at(-1)!.lan : undefined });
+    setEvalBar(bar, kind === 'better' ? m.before : m.after, flipped);
+    for (const b of coach.querySelectorAll<HTMLElement>('[data-at]')) b.setAttribute('aria-current', String(b.dataset.at === `${kind} ${at}`));
+    coach.querySelector<HTMLElement>('.undo')!.hidden = false;
+  }
+
+  /** Plays a line on the board up to the move that makes the point. */
+  function playDemo(kind: Demo['kind'], until: number) {
+    const next = (at: number) => {
+      showDemo(kind, at);
+      if (at < until) playing = window.setTimeout(() => next(at + 1), PACE);
+    };
+    next(0);
+  }
+
   function explore(base: number, sans: string[]) {
+    demo = null;
     variation = { base, sans };
     render();
   }
 
   function onBoardMove(uci: string) {
+    if (demo) variation = { base: demo.kind === 'better' ? ply - 1 : ply, sans: sansOf(demo.kind).slice(0, demo.at) };
     if (!variation && r.moves[ply]?.uci === uci) return go(ply + 1);
     const line = variation ?? { base: ply, sans: [] };
     const chess = play(line);
@@ -79,16 +118,18 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   // ---------- drawing ----------
 
   function render() {
+    clearTimeout(playing);
     request++;
     engine?.stop();
     coach.scrollTop = 0;
+    nextBtn.hidden = true;
     if (variation) renderVariation(variation);
     else renderMove();
     const atSummary = !variation && !ply;
-    // On a phone the summary stands above the board, so leaving it moves the page back to the board.
+    // On a phone the summary stands above the board, so leaving it moves the page to the board.
     if (el.classList.contains('at-summary') !== atSummary) {
       el.classList.toggle('at-summary', atSummary);
-      scrollTo(0, 0);
+      scrollTo(0, atSummary || !matchMedia('(max-width: 860px)').matches ? 0 : el.offsetTop);
       // The board remembers where it is on the page until something scrolls.
       document.dispatchEvent(new Event('scroll'));
     }
@@ -127,8 +168,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const moved = better && m.best!.uci.slice(0, 2) === m.uci.slice(0, 2);
     // The answer is drawn only where it proves something: a loss, a double attack or a mate.
     const f = isError(m.cls) && m.replyLine.length ? findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] }) : {};
-    const proof = f.lost || f.forked || f.allowedMate ? new Chess(m.fenAfter).move(m.replyLine[0]).lan : undefined;
-    const reply = proof ?? (isError(m.cls) && !f.missedMate && !f.missedCapture && !f.missedFork ? answerThreat(m)?.uci : undefined);
+    const punish = f.lost || f.forked || f.allowedMate ? new Chess(m.fenAfter).move(m.replyLine[0]).lan : undefined;
+    const reply = punish ?? (isError(m.cls) && !f.missedMate && !f.missedCapture && !f.missedFork ? answerThreat(m)?.uci : undefined);
     board.show({
       fen: m.fenAfter,
       last: m.uci,
@@ -138,8 +179,9 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       threat: reply,
     });
     const at = moments.indexOf(m);
-    const next = moments.find((x) => x.ply > ply);
+    const points = proof(m);
     coach.replaceChildren(
+      actions.example ? exampleNote() : '',
       at < 0 ? '' : h('small', {}, t.game.moment(at + 1, moments.length)),
       h(
         'div',
@@ -150,12 +192,39 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         h('span', { class: 'score' }, formatScore(m.after)),
       ),
       h('p', {}, explain(m)),
-      better ? line(t.game.better, ply - 1, m.bestLine) : '',
-      m.replyLine.length ? line(t.game.next, ply, m.replyLine) : '',
-      next
-        ? h('button', { class: `btn${at < 0 ? '' : ' primary'}`, onclick: () => nextMoment(1) }, t.game.nextMoment)
-        : at < 0 ? '' : h('button', { class: 'btn primary', onclick: () => go(0) }, t.game.toSummary),
+      m.replyLine.length ? replay('played', t.game.after(m.san), points.played) : '',
+      better ? replay('better', t.game.better, points.better) : '',
+      h('button', { class: 'link undo', hidden: true, onclick: () => go(ply) }, t.game.undo(numbered(m))),
+      onward(),
     );
+  }
+
+  /** Where to go from here: the next moment, then the mistakes as puzzles, then the summary. */
+  function onward() {
+    const at = moments.findIndex((m) => m.ply === ply);
+    const next = moments.find((m) => m.ply > ply);
+    const [label, act]: [string, () => void] = next ? [t.game.nextMoment, () => nextMoment(1)] : mistakes() ? [t.game.retry, actions.train] : [t.game.toSummary, () => go(0)];
+    nextBtn.hidden = at < 0;
+    nextBtn.textContent = label;
+    nextBtn.onclick = act;
+    return h(
+      'div',
+      { class: 'row' },
+      next || at >= 0 ? h('button', { class: `btn advance${at < 0 ? '' : ' primary'}`, onclick: act }, label) : null,
+      !next && at >= 0 && mistakes() ? h('button', { class: 'btn', onclick: () => go(0) }, t.game.toSummary) : null,
+    );
+  }
+
+  /** A line that plays on the board: first only as far as the point, the rest on request. */
+  function replay(kind: Demo['kind'], label: string, until: number) {
+    const sans = sansOf(kind);
+    const move = (san: string, i: number) => h('button', { 'data-at': `${kind} ${i + 1}`, onclick: () => showDemo(kind, i + 1) }, san);
+    const rest = h(
+      'button',
+      { 'aria-label': t.game.wholeLine, title: t.game.wholeLine, onclick: () => rest.replaceWith(...sans.slice(until).map((san, i) => move(san, until + i))) },
+      '…',
+    );
+    return h('div', { class: 'line' }, h('button', { class: 'play', onclick: () => playDemo(kind, until) }, label), ...sans.slice(0, until).map(move), until < sans.length ? rest : null);
   }
 
   /** Engine line whose moves can be clicked to see them on the board. */
@@ -179,7 +248,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h('div', { class: 'verdict' }, h('b', {}, t.game.line), score),
       h('p', { class: 'played' }, v.sans.join(' ')),
       next,
-      h('button', { class: 'btn', onclick: () => go(v.base) }, t.game.back),
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => go(ply) }, t.game.back)),
     );
     const over = finished(chess);
     if (over) {
@@ -230,7 +299,9 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   /** What decided the game, in a sentence. */
   function story() {
     const s = storyOf(r);
-    return s && h('p', { class: 'story' }, t.story[s.kind], s.move ? ' ' : '', s.move ? jumpTo(s.move) : '');
+    if (!s) return null;
+    const turn = s.move && [s.move.color === r.side ? t.story.turnMe : t.story.turnRival, ' ', jumpTo(s.move)];
+    return h('p', { class: 'story' }, t.story[s.kind], t.story[s.kind] && turn ? ' ' : '', ...(turn ?? []));
   }
 
   function momentRows() {
@@ -267,6 +338,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     );
   }
 
+  const exampleNote = () => h('p', { class: 'muted' }, t.game.example);
   const jumpTo = (m: ReviewedMove) => h('button', { class: 'link', onclick: () => go(m.ply) }, numbered(m));
 
   /** How the opening went, and what the user could have done better in it. */
@@ -315,6 +387,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     return out;
   }
 
+  const mistakes = () => puzzlesFrom([{ review: r, side: r.side }]).length;
+
   function summary() {
     const count = (c: Color, cls: Cls) => r.moves.filter((m) => m.color === c && m.cls === cls).length;
     const rows = (Object.keys(CLS) as Cls[]).filter((cls) => cls === 'brilliant' || (cls !== 'forced' && (count('w', cls) || count('b', cls))));
@@ -323,11 +397,10 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       const first = r.moves.find((m) => m.color === c && m.cls === cls);
       return h('button', { disabled: !first, onclick: () => first && go(first.ply) }, n);
     };
-    const mine = puzzlesFrom([{ review: r, side: r.side }]).length;
     return h(
       'div',
       { class: 'summary' },
-      h('div', {}, actions.example ? h('p', { class: 'muted' }, t.game.example) : null, outcome(), story()),
+      h('div', {}, actions.example ? exampleNote() : null, outcome(), story()),
       h(
         'div',
         { class: 'accuracy' },
@@ -338,8 +411,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h(
         'div',
         { class: 'row' },
-        h('button', { class: 'btn primary', onclick: () => nextMoment(1) }, t.game.moments),
-        mine ? h('button', { class: 'btn', onclick: actions.train }, t.game.retry) : null,
+        moments.length ? h('button', { class: 'btn primary', onclick: () => nextMoment(1) }, t.game.moments) : null,
+        mistakes() ? h('button', { class: 'btn', onclick: actions.train }, t.game.retry) : null,
       ),
       momentRows(),
       fold('review', t.game.details, h(
@@ -354,8 +427,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   }
 
   function nextMoment(dir: 1 | -1) {
-    const from = variation ? variation.base : ply;
-    const target = dir > 0 ? moments.find((m) => m.ply > from) : moments.findLast((m) => m.ply < from);
+    const target = dir > 0 ? moments.find((m) => m.ply > ply) : moments.findLast((m) => m.ply < ply);
     go(target ? target.ply : dir > 0 ? r.moves.length : 0);
   }
 
@@ -456,6 +528,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
           board.orient(flipped ? 'b' : 'w');
           render();
         }),
+        nextBtn,
       ),
     ),
     h(
@@ -489,7 +562,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       ArrowUp: () => nextMoment(-1),
       Home: () => go(0),
       End: () => go(r.moves.length),
-      Escape: () => (copyMenu.open ? (copyMenu.open = false) : variation && go(variation.base)),
+      Escape: () => (copyMenu.open ? (copyMenu.open = false) : (variation || demo) && go(ply)),
     }[e.key];
     if (!act) return;
     e.preventDefault();
@@ -504,6 +577,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     el,
     destroy: () => {
       request++;
+      clearTimeout(playing);
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', closeMenu);
       engine?.dispose();

@@ -3,8 +3,8 @@ import { isError, winFor } from './review';
 import type { Color, Review, ReviewedMove } from './types';
 
 export type StoryKind =
-  | 'flagged' | 'resignedEarly' | 'threw' | 'lost' | 'lostSlowly'
-  | 'rivalFlagged' | 'rivalResigned' | 'comeback' | 'won' | 'wonSlowly'
+  | 'flagged' | 'flaggedWorse' | 'resignedEarly' | 'threw' | 'lost' | 'lostSlowly'
+  | 'rivalFlagged' | 'rivalFlaggedWorse' | 'rivalResigned' | 'comeback' | 'won' | 'wonSlowly'
   | 'missedWin' | 'saved' | 'evenDraw';
 
 export type Story = { kind: StoryKind; move?: ReviewedMove };
@@ -31,25 +31,28 @@ export function storyOf(r: Review): Story | null {
   const ending = endingOf(r.game);
   if (result === (r.side === 'w' ? '1-0' : '0-1')) {
     if (ending === 'time' && last <= 50) return { kind: 'rivalFlagged' };
-    if (ending === 'resignation' && last <= 60) return { kind: 'rivalResigned' };
     const move = turningPoint(r, wins.map((w) => 100 - w), rival, 45, 25);
+    if (ending === 'time') return { kind: 'rivalFlaggedWorse', move };
+    if (last <= 75) return ending === 'resignation' ? { kind: 'rivalResigned' } : null;
     return { kind: low <= LOSING ? 'comeback' : move ? 'won' : 'wonSlowly', move };
   }
   if (ending === 'time' && last >= 50) return { kind: 'flagged' };
-  if (ending === 'resignation' && last >= 40) return { kind: 'resignedEarly' };
   const move = turningPoint(r, wins, r.side, 45, 25);
+  if (ending === 'time') return { kind: 'flaggedWorse', move };
+  if (last >= 25) return ending === 'resignation' ? { kind: 'resignedEarly' } : null;
   return { kind: move ? (peak >= WINNING ? 'threw' : 'lost') : 'lostSlowly', move };
 }
 
 /**
  * The costliest move of `who` between the last time they stood at `from` and the moment they fell
- * below `to`. Nothing when they slid down without one serious mistake.
+ * below `to`. Nothing when they never fell that low or slid down without one serious mistake.
  */
 function turningPoint(r: Review, wins: number[], who: Color, from: number, to: number): ReviewedMove | undefined {
   const start = wins.findLastIndex((w) => w >= from);
   if (start < 0) return undefined;
   const fell = wins.findIndex((w, i) => i > start && w < to);
-  const span = r.moves.slice(start, fell < 0 ? undefined : fell);
+  if (fell < 0) return undefined;
+  const span = r.moves.slice(start, fell);
   return span.filter((m) => m.color === who && isError(m.cls)).sort((a, b) => b.loss - a.loss)[0];
 }
 
