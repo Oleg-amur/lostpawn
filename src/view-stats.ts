@@ -8,7 +8,7 @@ import { formatScore, isError, numbered, scoreAt } from './review';
 import { inPeriod, playerSide, since } from './results';
 import { modeOf } from './sources';
 import { collect, mine, motifOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
-import { getItem } from './store';
+import { getItem, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { badge, fold, h, svg } from './ui';
 import { resultsSection } from './view-results';
@@ -94,10 +94,8 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 
   function drawControl() {
     if (!archive) {
-      control.replaceChildren(
-        h('p', {}, t.stats.needGames),
-        h('button', { class: 'btn primary', onclick: actions.home }, t.stats.toGames),
-      );
+      // Only pasted games: they are reviewed already and there is no list to take more from.
+      control.replaceChildren();
       return;
     }
     if (batch.running) {
@@ -125,6 +123,12 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       h('button', { class: 'btn primary', disabled: looking, onclick: () => void start() }, looking ? t.stats.looking : t.stats.start),
       h('p', { class: 'error', role: 'alert' }, error || (batch.failed ? t.stats.failed(batch.failed) : '')),
     );
+  }
+
+  function allTime() {
+    setItem('period', 'all');
+    draw();
+    void fill();
   }
 
   function draw() {
@@ -159,7 +163,12 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     note.textContent = t.results.qualityNote(games.length, Math.max(shown.length, games.length));
     if (!games.length) {
       focus.hidden = true;
-      body.replaceChildren(h('p', { class: 'muted' }, t.stats.empty));
+      const elsewhere = from && mine(reviews.values(), nick(), mode).length;
+      body.replaceChildren(
+        elsewhere
+          ? h('p', {}, t.stats.elsewhere(elsewhere), ' ', h('button', { class: 'link', onclick: allTime }, t.stats.period.all))
+          : h('p', { class: 'muted' }, t.stats.empty),
+      );
       return;
     }
     const buckets = [...s.clock, ...s.thinking];
@@ -207,7 +216,12 @@ function focusOn(s: Stats, train: (m: Motif) => void): HTMLElement[] {
     h(
       'p',
       { class: 'muted' },
-      [half && t.stats.lately(half, seen(s.games.slice(-2 * half, -half)), seen(s.games.slice(-half))), s.insight.kind === 'worst' && insight(s)].filter(Boolean).join(' '),
+      [
+        half && t.stats.lately(half, seen(s.games.slice(-2 * half, -half)), seen(s.games.slice(-half))),
+        half && half < 10 && t.stats.smallSample,
+        top.count > ready.get(top.motif)! && t.stats.tooLate(top.count - ready.get(top.motif)!),
+        s.insight.kind === 'worst' && insight(s),
+      ].filter(Boolean).join(' '),
     ),
     h('button', { class: 'btn primary', onclick: () => train(top.motif) }, `${t.stats.trainThis}: ${ready.get(top.motif)}`),
   ];
@@ -311,10 +325,9 @@ function brilliants(s: Stats, open: Actions['open']) {
 function openings(s: Stats) {
   const shown = s.openings.filter((o) => o.games > 1);
   if (!shown.length) return '';
-  return h(
-    'section',
-    {},
-    h('h3', {}, t.stats.openings),
+  return fold(
+    'openings',
+    t.stats.openings,
     h('p', { class: 'muted' }, t.stats.openingsNote),
     h(
       'div',
