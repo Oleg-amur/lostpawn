@@ -64,6 +64,7 @@ export const en = {
     pasteHint: '1. e4 e5 2. Nf3 …  or  https://www.chess.com/game/live/…',
     review: 'Review',
     emptyMode: 'No games in this time control yet. Try showing more.',
+    noGames: (nick: string) => `${nick} has no finished games on chess.com yet. Try the example or paste a PGN.`,
     win: 'Won',
     loss: 'Lost',
     draw: 'Draw',

@@ -45,14 +45,14 @@ function drawHeader(tab?: Tab) {
         setLang(language.value as Lang);
         drawHeader(tab);
         drawRunning();
-        reopen?.();
+        if (reopen) redraw(reopen);
       },
     },
     ...Object.entries(LANGS).map(([code, name]) => h('option', { value: code }, name)),
   );
   language.value = lang;
   header.replaceChildren(
-    h('button', { class: 'logo', onclick: () => showHome(), 'aria-label': `${APP}, ${t.nav.logo}` }, APP, h('i', { 'aria-hidden': 'true' }, '??')),
+    h('button', { class: 'logo', onclick: () => (showHome(), scrollTo(0, 0)), 'aria-label': `${APP}, ${t.nav.logo}` }, APP, h('i', { 'aria-hidden': 'true' }, '??')),
     h('nav', {}, link('home', showHome), link('train', openTrain), link('stats', showStats)),
     h('div', { class: 'end' }, running, sound(), language),
   );
@@ -97,7 +97,33 @@ let current: View | undefined;
 /** Draws the current screen again, for a language switch. Unset while a game is being analysed. */
 let reopen: (() => void) | undefined;
 
+/** Screens behind the browser's Back button: how to draw each again and how far it was scrolled. */
+const trail: { again: () => void; y: number; passing: boolean }[] = [];
+let here = -1;
+/** Set while a screen is drawn again in its own place instead of being opened. */
+let redrawing = false;
+/** Whether the list of games is on the screen, and how far down it was left. */
+let inList = false;
+let listY = 0;
+
+function leave() {
+  if (trail[here]) trail[here].y = scrollY;
+  if (inList) listY = scrollY;
+  inList = false;
+}
+
+history.scrollRestoration = 'manual';
+
+/** `again` draws the same screen anew. A screen without it is only passed through: Back does not return to it. */
 function show(view: View, tab?: Tab, again?: () => void) {
+  if (!redrawing) {
+    leave();
+    const passed = trail[here]?.passing;
+    trail.length = passed ? here : here + 1;
+    trail.push({ again: again ?? showHome, y: 0, passing: !again });
+    here = trail.length - 1;
+    history[passed || !here ? 'replaceState' : 'pushState']({ at: here }, '');
+  }
   current?.destroy?.();
   current = view;
   reopen = again;
@@ -106,9 +132,30 @@ function show(view: View, tab?: Tab, again?: () => void) {
   scrollTo(0, 0);
 }
 
+function redraw(again: () => void) {
+  redrawing = true;
+  again();
+  redrawing = false;
+}
+
+addEventListener('popstate', (e) => {
+  const at = (e.state as { at?: number } | null)?.at;
+  // Entries from before a reload are known to the browser only.
+  const screen = at === undefined ? undefined : trail[at];
+  leave();
+  here = screen ? at! : 0;
+  if (!screen) trail.length = 1;
+  redraw(screen?.again ?? showHome);
+  scrollTo(0, trail[here].y);
+});
+
 function showHome() {
   const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()), open: nameOf(openSet()) }) };
+  // Coming from a game, the list is where it was left; pressing "Games" in the list goes to its top.
+  const y = inList ? 0 : listY;
   show(homeView(reviews, actions), 'home', showHome);
+  inList = true;
+  scrollTo(0, y);
 }
 
 /** Adds reviews from a backup file, keeping the deeper one where both exist. Returns how many were added. */
@@ -157,7 +204,6 @@ type TrainSet = {
 
 /** Unfinished sets, the last one used first. They wait until they are finished, also over days. */
 let sets: TrainSet[] = [];
-const MAX_SETS = 5;
 
 /** Whose moves a set is about can be corrected in the review: what was the user's mistake may now be the rival's. */
 const fits = (s: TrainSet) =>
@@ -179,7 +225,7 @@ function nameOf(set?: TrainSet) {
 function keepSet(set: TrainSet) {
   if (set.example) return;
   sets = sets.filter((s) => s.nick !== set.nick || (s.key !== set.key && goesOn(s)));
-  if (goesOn(set)) sets = [set, ...sets].slice(0, MAX_SETS);
+  if (goesOn(set)) sets = [set, ...sets];
   setItem('sets', JSON.stringify(sets.map(({ games, session, ...rest }) => ({ ...rest, games: games?.map((g) => [g.review.game.id, g.side]), session: packSession(session) }))));
 }
 

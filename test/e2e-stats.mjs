@@ -129,6 +129,27 @@ try {
   await page.waitForSelector('.game .badge');
   await shot('home-reviewed');
 
+  // The list is where it was left, by the menu and by the browser's Back button; Back also walks through the screens.
+  await page.setViewportSize({ width: 390, height: 500 });
+  const y = () => page.evaluate(() => Math.round(scrollY));
+  await page.locator('.game').last().scrollIntoViewIfNeeded();
+  const left = await y();
+  assert.ok(left > 100, `the list scrolls: ${left}`);
+  const reviewed = page.locator('.game:has(.acc:text("%"))').last();
+  await reviewed.click();
+  await page.waitForSelector('.summary');
+  await page.goBack();
+  await page.waitForSelector('.game');
+  const back = await y();
+  await page.goForward();
+  await page.waitForSelector('.summary');
+  await page.click('nav >> text=Games');
+  await page.waitForSelector('.game');
+  assert.deepEqual([back > 100, await y()], [true, back]);
+  await page.click('nav >> text=Games');
+  assert.equal(await y(), 0);
+  await page.setViewportSize({ width: 1280, height: 860 });
+
   // Every language draws every screen, and the choice survives a reload.
   for (const [code, word] of [['uk', 'Статистика'], ['ru', 'Точность'], ['en', 'Accuracy']]) {
     await page.selectOption('.lang', code);

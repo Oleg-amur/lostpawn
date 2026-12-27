@@ -60,6 +60,7 @@ export const ru: Messages = {
     pasteHint: '1. e4 e5 2. Nf3 …  или  https://www.chess.com/game/live/…',
     review: 'Разобрать',
     emptyMode: 'В этом режиме партий пока не видно. Попробуй показать ещё.',
+    noGames: (nick) => `У ${nick} пока нет законченных партий на chess.com. Можно открыть пример или вставить PGN.`,
     win: 'Победа',
     loss: 'Поражение',
     draw: 'Ничья',

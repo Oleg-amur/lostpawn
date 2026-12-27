@@ -60,6 +60,7 @@ export const uk: Messages = {
     pasteHint: '1. e4 e5 2. Nf3 …  або  https://www.chess.com/game/live/…',
     review: 'Розібрати',
     emptyMode: 'У цьому режимі партій поки не видно. Спробуй показати ще.',
+    noGames: (nick) => `У ${nick} поки немає завершених партій на chess.com. Можна відкрити приклад або вставити PGN.`,
     win: 'Перемога',
     loss: 'Поразка',
     draw: 'Нічия',

@@ -7,7 +7,7 @@ import type { View } from './main';
 import { formatTimeControl, modeOf, openInput } from './sources';
 import { playerSide } from './results';
 import { sideOf } from './stats';
-import { getItem, refused, saveReview, setItem } from './store';
+import { getItem, isStored, refused, saveReview, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { Board } from './board';
 import { progressSaved, saveProgress, streak } from './progress';
@@ -28,6 +28,9 @@ type Actions = {
 
 /** A position from the example game where both players missed a free queen. */
 const TEASER = { fen: 'r3kb1r/p1p2ppp/1pn1b3/4p1NQ/2P1q3/8/PP1P1PPP/RNB2RK1 w kq - 1 10', last: 'd5e4', best: 'g5e4' } as const;
+
+/** How many rows of the list are shown: kept while the user looks at a game. */
+let shown = PAGE;
 
 /** What was pasted, kept until its review is there: cancelling or a failure must not lose it. */
 let draft = { text: '', id: '' };
@@ -52,7 +55,6 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
   const list = h('div', { class: 'games' });
   const status = h('p', { class: 'muted', role: 'status' });
   const more = h('button', { class: 'btn', hidden: true, onclick: () => void showMore() }, t.home.more);
-  let shown = PAGE;
   let alive = true;
 
   const input = h('textarea', { id: 'pgn', rows: 4, placeholder: t.home.pasteHint, spellcheck: 'false', value: draft.text });
@@ -78,8 +80,11 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     return [...loaded, ...extra].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   }
 
+  /** Nothing to list yet: the first visit, or a player without games. */
+  const isEmpty = () => !reviews.size && !archive?.games.length && !archive?.older.length;
+
   function draw() {
-    if (first && (archive || reviews.size)) layout();
+    if (first && !isEmpty()) layout();
     top.replaceChildren(unsavedNote(), todayCard());
     const all = allGames();
     const mode = savedMode();
@@ -152,6 +157,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     let error = '';
     try {
       if (!(await refresh(name))) return;
+      shown = PAGE;
       setItem('nick', name);
       load.textContent = t.home.refresh;
     } catch (e) {
@@ -160,6 +166,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     load.disabled = false;
     draw();
     if (error) status.textContent = error;
+    else if (first) status.textContent = t.home.noGames(name);
   }
 
   async function openPasted() {
@@ -271,10 +278,11 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
 
   /** Stays until the browser has everything, so that leaving the page does not hide a loss. */
   function unsavedNote() {
-    const saved = progressSaved();
+    const saved = progressSaved() && isStored('sets');
     if (!refused.size && saved) return '';
     const again = async () => {
       saveProgress();
+      if (!isStored('sets')) setItem('sets', getItem('sets'));
       await Promise.all([...refused.values()].map(saveReview));
       draw();
       if (!refused.size && progressSaved()) toast(t.backup.saved);
@@ -306,7 +314,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
   const el = h('section', { class: 'home' });
   let first = false;
   function layout() {
-    first = !archive && !reviews.size;
+    first = isEmpty();
     board?.destroy();
     board = undefined;
     el.classList.toggle('first', first);
