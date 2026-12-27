@@ -280,6 +280,13 @@ td .disc { display: inline-block; margin-right: .25rem; }
 .moves i { font-style: normal; margin-left: .25rem; }
 .moves button[aria-current='true'] { background: var(--raised); }
 .tools a { margin-left: .25rem; }
+.menu { position: relative; }
+.menu summary { display: flex; align-items: center; cursor: pointer; list-style: none; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary::after { content: '▾'; margin-left: .5rem; }
+.menu > div { position: absolute; bottom: calc(100% + .25rem); left: 0; z-index: 200; width: max-content; padding: .25rem; border-radius: 8px; background: var(--raised); box-shadow: 0 4px 16px rgb(0 0 0 / .5); }
+.menu > div button { display: grid; width: 100%; padding: .375rem .75rem; border-radius: 6px; text-align: left; }
+.menu > div button:hover { background: var(--line); }
 
 /* training */
 .train .board { width: round(down, 100%, 8px); }

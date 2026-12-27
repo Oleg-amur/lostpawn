@@ -112,7 +112,7 @@ function standing(s: Score): string {
   return `${t.explain.standing(side, level)} (${formatScore(s)})`;
 }
 
-/** Text for ChatGPT: the game plus engine facts, so the model explains instead of guessing. */
+/** Text for an AI chat: the game plus engine facts, so the model explains instead of guessing. */
 export function chatPrompt(r: Review): string {
   const p = t.prompt;
   const { game } = r;

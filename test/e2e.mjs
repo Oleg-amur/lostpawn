@@ -157,11 +157,23 @@ try {
   assert.ok(layout.gap > 0, 'board overlaps the panel');
   assert.ok(layout.barDiff < 1, 'eval bar and board differ in height');
   assert.ok(layout.cut <= 0, 'current move is cut off in the list');
-  // The prompt for ChatGPT goes to the clipboard.
+  // The game can be copied in several forms.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.click('text=Copy for ChatGPT');
-  await page.waitForSelector('.toast');
-  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Paul Morphy/);
+  const copied = async (name) => {
+    await page.click('.menu summary');
+    if (name === 'PGN') await shot('copy-menu');
+    await page.click(`.menu button:has-text("${name}") >> nth=0`);
+    assert.equal(await page.getAttribute('.menu', 'open'), null);
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  assert.equal(await copied('PGN'), OPERA);
+  assert.match(await copied('PGN with the review'), /16\. Qb8\+ \$3 \{ \[%eval #1\] Brilliant/);
+  assert.match(await copied('Moves only'), /^1\. e4 e5 .* 17\. Rd8# 1-0$/);
+  assert.match(await copied('FEN'), /^1Q2kb1r\/p2n1ppp\/4q3\//);
+  assert.match(await copied('For an AI chat'), /Paul Morphy/);
+  await page.click('.menu summary');
+  await page.mouse.click(5, 400);
+  assert.equal(await page.getAttribute('.menu', 'open'), null);
   // Flip the board, then play a move on it: starts a side line.
   await page.click('[aria-label="Flip the board"]');
   await page.click('[aria-label="To the start"]');

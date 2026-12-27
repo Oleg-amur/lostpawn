@@ -2,6 +2,7 @@ import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import { parseInfo } from '../src/engine';
 import { chatPrompt, explain, leadsTo } from '../src/explain';
+import { movesText, reviewPgn } from '../src/export';
 import { setLang } from '../src/i18n';
 import { bestCapture, buildReview, classify, epd, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
 import { formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
@@ -216,6 +217,22 @@ describe('games', () => {
     expect(say(knight, 'd1d5', ['Rxd5'], 500, 0)).toMatch(/^Wins material worth 3 pawns\./);
     expect(say(knight, 'd1d5', ['Rxd5'], 500, 0, 3)).toMatch(/^Takes the material back\./);
     expect(say('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', 'a1a8', ['Ra8#'], 1, 0, 0, 'over')).toBe('Checkmate.');
+  });
+  it('exports a PGN with the review that chess programs can read back', () => {
+    setLang('en');
+    const p = prepare(CLUB);
+    const evals = p.positions.map((_, i) => [line(i < 11 ? 30 : -900, i === 10 ? 'b1c3' : i === 11 ? 'd4c2' : 'a2a3')]);
+    const r = buildReview(fromPgn(CLUB), p, evals, {}, 'w', 1);
+    const pgn = reviewPgn(r);
+    expect(pgn).toContain('[White "tester"]');
+    expect(pgn).toMatch(/6\. Qe3 \$4 \{ \[%eval -9\.00\] \[%clk 0:09:01\] Blunder\. .*? \} \(6\. Nc3\) 6\.\.\. Nxc2\+/);
+    const back = new Chess();
+    back.loadPgn(pgn);
+    expect(back.history()).toEqual(p.moves.map((m) => m.san));
+    expect(back.getHeaders().Result).toBe('0-1');
+    // Reviewing the exported file gives the same game with its clocks.
+    expect(prepare(pgn).clocks).toEqual(p.clocks);
+    expect(movesText(r)).toBe('1. e4 e5 2. Bc4 Nc6 3. Qh5 g6 4. Qf3 Nf6 5. g4 Nd4 6. Qe3 Nxc2+ 7. Kd1 Nxe3+ 0-1');
   });
   it('withdraws undeserved praise from saved reviews', () => {
     const p = prepare(CLUB);

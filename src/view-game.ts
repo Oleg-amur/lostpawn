@@ -2,6 +2,7 @@ import { Chess } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
 import { chatPrompt, explain } from './explain';
+import { movesText, reviewPgn } from './export';
 import { t } from './i18n';
 import type { View } from './main';
 import { endingOf } from './results';
@@ -280,17 +281,17 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       ),
       h(
         'div',
+        { class: 'row' },
+        h('button', { class: 'btn primary', onclick: () => nextMoment(1) }, t.game.moments),
+        mine ? h('button', { class: 'btn', onclick: actions.train }, t.game.retry) : null,
+      ),
+      h(
+        'div',
         { class: 'counts' },
         ...rows.flatMap((cls) => [jump('w', cls), h('span', {}, badge(cls, false), t.cls[cls]), jump('b', cls)]),
       ),
       phaseRows(),
       openingPart(),
-      h(
-        'div',
-        { class: 'row' },
-        h('button', { class: 'btn primary', onclick: () => nextMoment(1) }, t.game.moments),
-        mine ? h('button', { class: 'btn', onclick: actions.train }, t.game.retry) : null,
-      ),
     );
   }
 
@@ -349,6 +350,34 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   );
   side.value = r.side;
 
+  const position = () => (variation ? play(variation).fen() : ply ? r.moves[ply - 1].fenAfter : r.startFen);
+  const copyItem = ([name, note]: string[], text: () => string) =>
+    h(
+      'button',
+      {
+        onclick: () => {
+          copyMenu.open = false;
+          void copy(text(), t.game.copied);
+        },
+      },
+      name,
+      h('small', {}, note),
+    );
+  const copyMenu: HTMLDetailsElement = h(
+    'details',
+    { class: 'menu' },
+    h('summary', { class: 'btn' }, t.game.copy),
+    h(
+      'div',
+      {},
+      copyItem(t.game.copyAs.pgn, () => r.game.pgn),
+      copyItem(t.game.copyAs.review, () => reviewPgn(r)),
+      copyItem(t.game.copyAs.moves, () => movesText(r)),
+      copyItem(t.game.copyAs.fen, position),
+      copyItem(t.game.copyAs.ai, () => chatPrompt(r)),
+    ),
+  );
+
   const el = h(
     'section',
     { class: 'review' },
@@ -381,13 +410,18 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h(
         'div',
         { class: 'row tools' },
-        h('button', { class: 'btn', onclick: () => void copy(chatPrompt(r), t.game.copied) }, t.game.copy),
+        copyMenu,
         actions.deeper ? h('button', { class: 'btn', onclick: actions.deeper }, t.game.deeper) : null,
         side,
         r.game.url ? h('a', { href: r.game.url, target: '_blank', rel: 'noreferrer' }, t.game.original) : null,
       ),
     ),
   );
+
+  const closeMenu = (e: Event) => {
+    if (!copyMenu.contains(e.target as Node)) copyMenu.open = false;
+  };
+  document.addEventListener('pointerdown', closeMenu);
 
   const onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) || document.querySelector('dialog[open]')) return;
@@ -398,7 +432,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       ArrowUp: () => nextMoment(-1),
       Home: () => go(0),
       End: () => go(r.moves.length),
-      Escape: () => variation && go(variation.base),
+      Escape: () => (copyMenu.open ? (copyMenu.open = false) : variation && go(variation.base)),
     }[e.key];
     if (!act) return;
     e.preventDefault();
@@ -414,6 +448,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     destroy: () => {
       request++;
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', closeMenu);
       engine?.dispose();
       board.destroy();
     },
