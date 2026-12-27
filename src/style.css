@@ -119,7 +119,9 @@ input, textarea {
 .welcome .paste summary { list-style: none; width: fit-content; padding: .5rem .875rem; border-radius: 6px; background: var(--raised); color: var(--text); }
 .welcome .paste summary:hover { background: var(--line); }
 .welcome figure { margin: 0; }
-.welcome .board { width: round(down, 100%, 8px); pointer-events: none; }
+.welcome .board { width: round(down, 100%, 8px); }
+.teaser p { min-height: 2.9em; margin: 0; color: var(--text); }
+.teaser .btn { margin-top: .75rem; }
 figcaption { display: flex; align-items: center; gap: .5rem; margin-top: .75rem; font-size: .875rem; color: var(--muted); }
 .steps { grid-column: 1 / -1; list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin: 2rem 0 1rem; padding: 1.5rem 0 0; border-top: 1px solid var(--line); }
 .steps li { display: grid; gap: .25rem; align-content: start; }

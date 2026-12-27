@@ -128,12 +128,13 @@ const allSources = (): Source[] => {
   return [...reviews.values()].filter((r) => r.own !== false).map((review) => ({ review, side: sideOf(review, nick) ?? review.side }));
 };
 
-/** A famous game reviewed in advance, so that the app can be tried at once. It never joins the user's own games. */
+/** A club game reviewed in advance, so that the app can be tried at once. It never joins the user's own games. */
 async function showExample() {
   try {
     const [review] = readReviews(await (await fetch('example.json', { signal: AbortSignal.timeout(20_000) })).json());
-    // It opens on the queen sacrifice shown on the first page.
-    showReview(review, review.moves.find((m) => m.cls === 'brilliant')?.ply, true);
+    [review.game.white, review.game.black] = t.game.exampleNames;
+    // It opens on the move the first page asks about.
+    showReview(review, 19, true);
   } catch {
     toast(t.errors.generic);
   }

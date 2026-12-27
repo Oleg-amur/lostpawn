@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { archive, loadOlder, refresh } from './archive';
 import { modeFilter, savedMode } from './filter';
 import { readBackup, writeBackup } from './backup';
@@ -26,8 +27,8 @@ type Actions = {
   next?: number;
 };
 
-/** Anderssen's queen sacrifice from the Immortal Game, the same game the example opens. */
-const SHOWCASE = { fen: 'r1bk2nr/p2p1pNp/n2B1Q2/1p1NP2P/6P1/3P4/P1P1K3/q5b1 b - - 2 22', last: 'f3f6', cls: 'brilliant', locked: true } as const;
+/** A position from the example game where both players missed a free queen. */
+const TEASER = { fen: 'r3kb1r/p1p2ppp/1pn1b3/4p1NQ/2P1q3/8/PP1P1PPP/RNB2RK1 w kq - 1 10', last: 'd5e4', best: 'g5e4' } as const;
 
 /** What was pasted, kept until its review is there: cancelling or a failure must not lose it. */
 let draft = { text: '', id: '' };
@@ -235,8 +236,18 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
   /** The first visit: what this is, one field, and an example for those who only want to look. */
   let board: Board | undefined;
   function welcome() {
-    board = new Board('w', () => {});
-    board.show(SHOWCASE);
+    const task = h('p', { role: 'status' }, t.home.puzzle);
+    const answer = h('div', { class: 'teaser' }, task);
+    board = new Board('w', (uci) => {
+      const chess = new Chess(TEASER.fen);
+      const { san } = chess.move(uci);
+      const right = uci === TEASER.best;
+      board!.show({ fen: chess.fen(), last: uci, cls: right ? 'best' : 'miss', locked: true });
+      task.textContent = right ? t.home.puzzleRight : t.home.puzzleWrong(san);
+      if (right) answer.append(h('button', { class: 'btn primary', onclick: example }, t.home.puzzleOpen));
+      else setTimeout(() => board?.show(TEASER), 900);
+    });
+    board.show(TEASER);
     return h(
       'div',
       { class: 'welcome' },
@@ -249,7 +260,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
         h('div', { class: 'row other' }, h('button', { class: 'btn', onclick: example }, t.home.example), paste),
         status,
       ),
-      h('figure', {}, board.el, h('figcaption', {}, badge('brilliant', false), t.home.showcase)),
+      h('figure', {}, board.el, h('figcaption', {}, answer)),
       h('ol', { class: 'steps' }, ...t.home.steps.map(([title, text]) => h('li', {}, h('b', {}, title), h('span', { class: 'muted' }, text)))),
     );
   }

@@ -211,14 +211,16 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 const MIN_MOVES = 20;
 
 /** The one thing to do next: the most frequent mistake that can be trained, and whether there is less of it lately. */
-function focusOn(s: Stats, train: (m: Motif) => void): HTMLElement[] {
+function focusOn(s: Stats, train: (m: Motif) => void, open: Actions['open']): HTMLElement[] {
+  const puzzles = puzzlesFrom(s.games);
   const ready = new Map<Motif, number>();
-  for (const { move } of puzzlesFrom(s.games)) ready.set(motifOf(move), (ready.get(motifOf(move)) ?? 0) + 1);
+  for (const { move } of puzzles) ready.set(motifOf(move), (ready.get(motifOf(move)) ?? 0) + 1);
   const top = s.motifs.find((m) => m.motif !== 'other' && ready.has(m.motif));
   if (!top) return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
   const seen = (games: Mine[]) => mistakeRate(games, top.motif).toFixed(1);
   const half = s.change?.games;
   return [
+  const { review, move } = puzzles.filter((p) => motifOf(p.move) === top.motif).reduce((a, b) => (b.move.loss > a.move.loss ? b : a));
     h('h2', {}, t.stats.focus),
     h('p', { class: 'insight' }, t.stats.often(t.stats.motifs[top.motif], top.count, s.games.length)),
     h(

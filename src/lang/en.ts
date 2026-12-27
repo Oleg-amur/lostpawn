@@ -35,7 +35,11 @@ export const en = {
     welcome: 'Find the key moments of your game',
     lead: 'A free review of your chess games, right in the browser. No account and no daily limit; everything stays on this device.',
     example: 'Try an example',
-    showcase: '22.Qf6+: the queen for a mate. The Immortal Game, 1851.',
+    /** The puzzle on the first page: one move from the example game. */
+    puzzle: 'White to move. The game went Nxe6, and both players missed something. What is stronger?',
+    puzzleWrong: (san: string) => `${san} misses it too. What did Black leave unprotected?`,
+    puzzleRight: 'Nxe4: the queen was free, and White took a bishop instead. Reviewing a game finds such moments.',
+    puzzleOpen: 'See this game reviewed',
     steps: [
       ['Review', 'Every move gets a grade, and mistakes a short explanation.'],
       ['Training', 'Your own mistakes come back as puzzles, five at a time.'],
@@ -90,7 +94,8 @@ export const en = {
     toGames: 'To games',
   },
   game: {
-    example: 'Example: the “Immortal Game”, London 1851. You are looking from White’s side.',
+    example: 'Example: a real club game. You are looking from White’s side.',
+    exampleNames: ['You', 'Opponent'],
     accuracy: 'accuracy',
     noOpening: 'Opening not in the book',
     theory: (move: number) => `Book moves up to move ${move}.`,

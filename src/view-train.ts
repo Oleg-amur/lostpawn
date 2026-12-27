@@ -104,7 +104,8 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     };
   }
 
-  let unsaved = false;
+  /** Outcomes the browser refused to store: puzzle and whether it was solved cleanly. */
+  const unsaved = new Map<string, boolean>();
   let session: Puzzle[] = [];
   let outcomes: Outcome[] = [];
   let engine: Engine | undefined;
@@ -234,6 +235,16 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     const back = panel.querySelector<HTMLElement>('.back');
     if (back) back.hidden = !shown?.at;
     for (const b of panel.querySelectorAll<HTMLElement>('.line button')) {
+  /** Plays a line move by move from the position of the puzzle. */
+  function play(c: Current, x: Try) {
+    const next = (at: number) => {
+      if (now !== c) return;
+      go(c, x, at);
+      if (at < x.line.length) playing = window.setTimeout(() => next(at + 1), 800);
+    };
+    next(0);
+  }
+
       const on = shown && shown.at > 0 && b.dataset.at === `${shown.line.uci} ${shown.at}`;
       if (on) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');

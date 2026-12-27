@@ -188,10 +188,19 @@ async function cancelWhileTheBookLoads() {
 async function example() {
   const { page, errors, shot } = await open();
   await page.goto(`http://localhost:${port}/`);
-  await page.click('text=Try an example');
-  // It opens on the queen sacrifice; its puzzles are for trying out only.
-  await page.waitForSelector('text=/^Moment 5 of 5/');
-  assert.match(await page.textContent('.verdict'), /Qf6\+.*Brilliant/);
+  // The first page asks one question from the same game: a wrong move goes back, the right one opens the review.
+  const box = await page.locator('cg-board').boundingBox();
+  const click = (file, rank) => page.mouse.click(box.x + ((file + 0.5) * box.width) / 8, box.y + ((8.5 - rank) * box.height) / 8);
+  await click(6, 5);
+  await click(4, 6);
+  await page.waitForSelector('.teaser >> text=Nxe6 misses it too');
+  await page.waitForTimeout(1200);
+  await click(6, 5);
+  await click(4, 4);
+  await page.waitForSelector('.teaser >> text=the queen was free');
+  await page.click('.teaser .btn');
+  await page.waitForSelector('text=/^Moment 4 of 5/');
+  assert.match(await page.textContent('.verdict'), /Nxe6.*Miss/);
   await shot('example');
   await page.click('.coach >> text=Retry mistakes');
   for (let n = await page.locator('.dots li').count(); n; n--) {
