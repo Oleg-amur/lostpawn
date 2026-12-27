@@ -342,7 +342,7 @@ export const ru: Messages = {
     motifsNote: 'Нажми на строку, чтобы перерешать такие позиции.',
     noMistakes: 'Ошибок пока нет.',
     motifs: {
-      allowedMate: 'Пропущен мат',
+      allowedMate: 'Допущен мат',
       lostPiece: 'Отдана фигура',
       forked: 'Двойной удар соперника',
       missedMate: 'Не замечен свой мат',

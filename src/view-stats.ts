@@ -32,7 +32,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
   const results = h('div');
   const note = h('p', { class: 'muted' });
   const status = h('p', { class: 'muted', role: 'status' });
-  const intro = h('div', { class: 'intro' }, h('p', {}, t.stats.intro), h('button', { class: 'btn primary', onclick: actions.home }, t.stats.toGames));
+  const intro = h('div', { class: 'intro' });
   const filter = h('div');
   const quality = h('section', {}, h('h2', {}, t.results.quality), note, control, body);
   const amount = h('select', { 'aria-label': t.stats.howMany }, ...[10, 20, 50, 100].map((n) => h('option', { value: n }, t.stats.games(n))));
@@ -158,6 +158,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     // Before the first game there is nothing to count: one sentence and one button.
     const blank = !archive && !reviews.size;
     intro.hidden = !blank;
+    if (blank) intro.replaceChildren(h('p', {}, t.stats.intro), h('button', { class: 'btn primary', onclick: actions.home }, t.stats.toGames));
     filter.hidden = results.hidden = quality.hidden = blank;
 
     const games = mine(reviews.values(), nick(), mode, from);
@@ -168,12 +169,14 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     if (undated && games.length) note.append(' ', t.stats.undated(undated), ' ', h('button', { class: 'link', onclick: allTime }, t.stats.period.all));
     if (!games.length) {
       focus.hidden = true;
-      const elsewhere = from && mine(reviews.values(), nick(), mode).length;
-      body.replaceChildren(
-        elsewhere
-          ? h('p', {}, t.stats.elsewhere(elsewhere), ' ', h('button', { class: 'link', onclick: allTime }, t.stats.period.all))
-          : h('p', { class: 'muted' }, t.stats.empty),
-      );
+      body.replaceChildren(h('p', { class: 'muted' }, t.stats.empty));
+      // Nothing in the period but something outside it: only the way there.
+      const elsewhere = from ? mine(reviews.values(), nick(), mode).length : 0;
+      if (elsewhere && !shown.length) {
+        results.hidden = quality.hidden = true;
+        intro.hidden = false;
+        intro.replaceChildren(h('p', {}, t.stats.elsewhere(elsewhere)), h('button', { class: 'btn primary', onclick: allTime }, t.stats.period.all));
+      }
       return;
     }
     const buckets = [...s.clock, ...s.thinking];
@@ -198,7 +201,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     );
   }
 
-  el.append(h('h1', {}, t.stats.title), intro, filter, status, focus, results, quality);
+  el.append(h('h1', {}, t.stats.title), filter, status, intro, focus, results, quality);
   draw();
   void fill();
   return { el, refresh: draw, destroy: () => (alive = false) };

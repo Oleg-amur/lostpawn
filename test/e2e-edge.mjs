@@ -273,7 +273,7 @@ async function undated() {
   await page.waitForSelector('.summary');
   assert.equal(await page.locator('text=Go through key moments').count(), 0);
   await page.click('nav >> text=Statistics');
-  await page.click('.link:has-text("All time")');
+  await page.click('.intro >> text=All time');
   await page.waitForSelector('text=Based on reviewed games: 1 of 1');
 }
 

@@ -342,7 +342,7 @@ export const uk: Messages = {
     motifsNote: 'Натисни на рядок, щоб розв’язати такі позиції заново.',
     noMistakes: 'Помилок поки немає.',
     motifs: {
-      allowedMate: 'Пропущено мат',
+      allowedMate: 'Допущено мат',
       lostPiece: 'Віддано фігуру',
       forked: 'Подвійний удар суперника',
       missedMate: 'Не помічено свій мат',

@@ -231,7 +231,7 @@ td .disc { display: inline-block; margin-right: .25rem; }
 .controls { display: flex; gap: .5rem; padding-left: 2rem; }
 .controls .btn { flex: 1; padding: 0; font-size: 1.125rem; font-weight: 600; }
 /* On a phone the next moment is one tap away without scrolling; on a computer it is next to the text. */
-.controls .next { display: none; flex: 4; font-size: 1rem; }
+.controls .next { display: none; flex: 4; font-size: 1rem; line-height: 1.2; }
 
 .evalbar { position: relative; flex: none; width: 1.5rem; border-radius: 4px; overflow: hidden; background: #0b0f0d; }
 .evalbar::before {
