@@ -33,14 +33,18 @@ export function loadProgress(): Progress {
   return progress;
 }
 
-/** Notes the outcome: solved at once waits longer every time, anything else returns tomorrow. */
+/**
+ * Notes the outcome: solved at once waits longer every time, anything else returns tomorrow.
+ * Solving it again before its day is practice and moves nothing.
+ */
 export function record(id: string, clean: boolean, day = today()) {
+  const days = loadDays();
+  if (!days.includes(day)) setItem('days', JSON.stringify([...days, day]));
   const progress = loadProgress();
+  if (progress[id]?.due > day) return;
   const level = clean ? (progress[id]?.level ?? 0) + 1 : 0;
   progress[id] = { level, due: day + (clean ? INTERVALS[Math.min(level, INTERVALS.length) - 1] : 1) };
   setItem('progress', JSON.stringify(progress));
-  const days = loadDays();
-  if (!days.includes(day)) setItem('days', JSON.stringify([...days, day]));
 }
 
 export const loadDays = () => read<number[]>('days', []);

@@ -5,7 +5,7 @@ import { leadsTo } from './explain';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winFor } from './review';
-import { loadProgress, record, sortOut, streak } from './progress';
+import { loadProgress, record, sortOut, streak, today } from './progress';
 import { motifOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { badge, h } from './ui';
@@ -21,7 +21,7 @@ const NODES = 300_000;
 type Try = { uci: string; san: string; cls: Cls; loss: number; after: Score; line: string[] };
 
 /** The puzzle on the board. Once solved or shown it stays open for trying other moves. */
-type Current = { p: Puzzle; tries: Try[]; wrong: number; state: 'open' | 'solved' | 'shown'; searched: boolean };
+type Current = { p: Puzzle; tries: Try[]; wrong: number; state: 'open' | 'solved' | 'shown'; searched: boolean; /** Goes up when a move still being checked no longer matters. */ turn: number };
 
 /** A review and the side whose mistakes to train. */
 export type Source = { review: Review; side: Color };
@@ -59,21 +59,28 @@ function worthFirst(puzzles: Puzzle[]): Puzzle[] {
 }
 
 /** What is waiting in training: to repeat today, and new. */
-export function waiting(sources: Source[]): number {
-  const { due, fresh } = sortOut(puzzlesFrom(sources));
+export const waiting = (sources: Source[]) => waitingIn(puzzlesFrom(sources));
+
+function waitingIn(puzzles: Puzzle[]): number {
+  const { due, fresh } = sortOut(puzzles);
   return due.length + fresh.length;
 }
 
 type Outcome = 'clean' | 'helped' | 'missed';
 
-/** `chosen`: the user asked for exactly these mistakes, so they are shown even when their day has not come. */
-export function trainView(
-  sources: Source[],
-  openReview: (r: Review, ply: number) => void,
-  home: () => void,
-  chosen = false,
-  only?: { label: string; test: (m: ReviewedMove) => boolean },
-): View {
+type Options = {
+  openReview: (r: Review, ply: number) => void;
+  home: () => void;
+  /** The user asked for exactly these mistakes, so they are shown even when their day has not come. */
+  chosen?: boolean;
+  only?: { label: string; test: (m: ReviewedMove) => boolean };
+  /** Back to the review this training was started from. */
+  back?: () => void;
+  /** The example game: nothing is written down. */
+  example?: boolean;
+};
+
+export function trainView(sources: Source[], { openReview, home, chosen = false, only, back: toReview, example }: Options): View {
   const all = puzzlesFrom(sources).filter((p) => !only || only.test(p.move));
   if (!all.length) {
     return {
@@ -89,8 +96,6 @@ export function trainView(
 
   let session: Puzzle[] = [];
   let outcomes: Outcome[] = [];
-  /** A second go right after the answer proves little, so it is not recorded. */
-  let counts = true;
   let engine: Engine | undefined;
   let now: Current | undefined;
   let alive = true;
@@ -108,11 +113,10 @@ export function trainView(
     return [...due, ...(sources.length > 1 ? worthFirst(fresh) : fresh), ...(anyway ? later : [])].slice(0, SESSION);
   }
 
-  function begin(puzzles: Puzzle[], record = true) {
+  function begin(puzzles: Puzzle[]) {
     session = puzzles;
     el.classList.remove('over');
     outcomes = [];
-    counts = record;
     next();
   }
 
@@ -122,7 +126,7 @@ export function trainView(
     board = undefined;
     const p = session[outcomes.length];
     if (!p) return summary();
-    const c: Current = (now = { p, tries: [], wrong: 0, state: 'open', searched: false });
+    const c: Current = (now = { p, tries: [], wrong: 0, state: 'open', searched: false, turn: 0 });
     board = new Board(p.move.color, (uci) => void check(c, uci));
     boardBox.replaceChildren(board.el);
     draw(c, t.train.task(numbered(p.move)));
@@ -138,23 +142,52 @@ export function trainView(
     const missed = session.filter((_, i) => outcomes[i] !== 'clean');
     const more = choose();
     const row: [string, () => void][] = [];
-    if (missed.length) row.push([t.train.retry(missed.length), () => begin(missed, false)]);
-    if (more.length) row.push([t.train.moreFive, () => begin(more)]);
+    const fresh = example ? 0 : waitingIn(all);
+    if (example) row.push([t.train.ownGame, home]);
+    if (missed.length) row.push([t.train.retry(missed.length), () => begin(missed)]);
+    if (fresh) row.push([t.train.moreFive(fresh), () => begin(more)]);
     if (!session.length) row.push([t.train.anyway, () => begin(choose(true))]);
-    row.push([t.train.toGames, home]);
-    const days = streak();
+    if (toReview) row.push([t.train.toReview, toReview]);
+    else if (!example) row.push([t.train.toGames, home]);
+    const days = example ? 0 : streak();
     const clean = session.length - missed.length;
     const back = Object.entries(loadProgress()).filter(([id]) => all.some((p) => p.id === id)).map(([, e]) => e.due);
     const text = session.length
-      ? missed.length ? (counts ? t.train.tomorrow : '') : t.train.allClean
+      ? example ? t.train.exampleDone : ''
       : t.train.comeBack(formatDate(new Date(Math.min(...back) * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
     panel.replaceChildren(
       session.length ? dots() : '',
       h('h1', {}, session.length ? t.train.result(clean, session.length) : t.train.doneTitle),
-      h('p', {}, text),
+      text && h('p', {}, text),
+      session.length && !example ? results() : '',
       days > 1 ? h('p', { class: 'streak' }, t.train.streak(days)) : '',
       h('div', { class: 'row' }, ...row.map(([label, onclick], i) => h('button', { class: `btn${i ? '' : ' primary'}`, onclick }, label))),
+    );
+  }
+
+  /** Every position of the session with the day it returns. */
+  function results() {
+    const progress = loadProgress();
+    return h(
+      'ul',
+      { class: 'outcomes' },
+      ...session.map((p, i) => {
+        const { game } = p.review;
+        const days = (progress[p.id]?.due ?? today() + 1) - today();
+        return h(
+          'li',
+          {},
+          h(
+            'button',
+            { onclick: () => openReview(p.review, p.move.ply) },
+            h('i', { class: outcomes[i] }),
+            h('b', {}, numbered(p.move)),
+            h('span', {}, p.move.color === 'w' ? game.black : game.white),
+            h('small', {}, t.train.returns(days)),
+          ),
+        );
+      }),
     );
   }
 
@@ -201,7 +234,11 @@ export function trainView(
     const { p } = c;
     const { game } = p.review;
     const open = c.state === 'open';
-    const back = h('button', { class: 'btn back', hidden: true, onclick: () => toStart(c) }, t.train.back);
+    const again = () => {
+      c.turn++;
+      toStart(c);
+    };
+    const back = h('button', { class: 'btn back', hidden: true, onclick: again }, t.train.another);
     const btn = (label: string, onclick: () => void, primary = false) => h('button', { class: `btn${primary ? ' primary' : ''}`, onclick }, label);
     panel.replaceChildren(
       h('div', { class: 'row session' }, dots(), only ? h('span', { class: 'muted' }, only.label) : null),
@@ -212,7 +249,7 @@ export function trainView(
         { class: 'row' },
         ...(open
           ? [btn(t.train.show, () => reveal(c)), back]
-          : [btn(t.train.next, () => leave(c), true), btn(t.train.another, () => toStart(c)), c.searched ? null : btn(t.train.more, () => void more(c))]),
+          : [btn(t.train.next, () => leave(c), true), btn(t.train.another, again), c.searched ? null : btn(t.train.more, () => void more(c))]),
       ),
       c.tries.length ? h('div', { class: 'tries' }, h('p', { class: 'muted' }, t.train.linesNote), ...c.tries.map((x) => card(c, x))) : '',
       h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply) }, t.train.open(game.white, game.black)),
@@ -261,7 +298,8 @@ export function trainView(
   /** The puzzle is over: its best move and the one from the game join the list. */
   function finish(c: Current, state: 'solved' | 'shown') {
     c.state = state;
-    if (counts) record(c.p.id, state === 'solved' && !c.wrong);
+    c.turn++;
+    if (!example) record(c.p.id, state === 'solved' && !c.wrong);
     add(c, bestTry(c.p));
     add(c, gameTry(c.p));
   }
@@ -275,6 +313,7 @@ export function trainView(
   async function check(c: Current, uci: string) {
     const { p } = c;
     const best = p.move.best!;
+    const turn = ++c.turn;
     let tried = c.tries.find((x) => x.uci === uci) ?? (uci === best.uci ? bestTry(p) : uci === p.move.uci ? gameTry(p) : undefined);
     if (!tried) {
       const chess = new Chess(p.move.fenBefore);
@@ -284,7 +323,8 @@ export function trainView(
       draw(c, t.train.checking(san));
       const over = finished(chess);
       const found = over ? { score: over, pv: [] } : await search(c, fen, 2).then((lines) => lines?.[0]);
-      if (!found || now !== c) return;
+      // The answer was shown or another move made meanwhile.
+      if (!found || now !== c || c.turn !== turn) return;
       tried = makeTry(p, uci, san, found.score, toSan(fen, found.pv));
     }
     add(c, tried);
