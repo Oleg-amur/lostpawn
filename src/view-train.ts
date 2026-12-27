@@ -213,7 +213,8 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     changed();
     const { puzzles, outcomes, returned, before } = session;
     const missed = puzzles.filter((_, i) => outcomes[i] !== 'clean');
-    const solved = outcomes.filter((o) => o !== 'missed').length;
+    const count = (kind: Outcome) => outcomes.filter((o) => o === kind).length;
+    const clean = count('clean');
     const row: [string, () => void][] = [];
     const { due, fresh } = sortOut(example ? [] : choose(false));
     const more = [...due, ...fresh];
@@ -225,24 +226,25 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     if (!puzzles.length) row.push([t.train.anyway, () => begin(choose(true))]);
     if (back) row.push([from === 'stats' ? t.train.toStats : t.train.toReview, back]);
     else if (!example) row.push([t.train.toGames, home]);
-    // After a set where every answer had to be shown, the same positions teach more than new ones.
-    if (missed.length) row[solved ? 'push' : 'unshift']([t.train.again(missed.length), () => begin(missed, true)]);
+    // When most of them needed help, the same positions teach more than new ones.
+    if (missed.length) row[missed.length * 2 > puzzles.length ? 'unshift' : 'push']([t.train.again(missed.length), () => begin(missed, true)]);
     const days = example ? 0 : streak();
     const kept = puzzles.filter((p, i) => returned.has(p) && outcomes[i] === 'clean').length;
     const better = puzzles.filter((p, i) => before && before.get(p) !== 'clean' && outcomes[i] === 'clean').length;
     const text = puzzles.length
-      ? better ? t.train.improved(better, puzzles.length) : example ? t.train.exampleDone : kept ? t.train.kept(kept, returned.size) : solved ? '' : t.train.noneSolved
+      ? better ? t.train.improved(better, puzzles.length) : example ? t.train.exampleDone : kept ? t.train.kept(kept, returned.size) : clean ? '' : t.train.noneSolved
       : t.train.comeBack(formatDate(new Date(nextDay(sources)! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
     panel.scrollTop = 0;
-    const title = h('h1', { tabindex: -1 }, puzzles.length ? t.train.result(solved, puzzles.length) : t.train.doneTitle);
+    const title = h('h1', { tabindex: -1 }, puzzles.length ? t.train.result(clean, puzzles.length) : t.train.doneTitle);
     panel.replaceChildren(
       puzzles.length ? dots() : '',
       title,
+      missed.length ? h('p', {}, t.train.rest(count('helped'), count('missed'))) : '',
       text && h('p', { class: better || kept ? 'insight' : '' }, text),
+      h('div', { class: 'row' }, ...row.map(([label, onclick], i) => h('button', { class: `btn${i ? '' : ' primary'}`, onclick }, label))),
       puzzles.length ? results() : '',
       days > 1 ? h('p', { class: 'streak' }, t.train.streak(days)) : '',
-      h('div', { class: 'row' }, ...row.map(([label, onclick], i) => h('button', { class: `btn${i ? '' : ' primary'}`, onclick }, label))),
     );
     // The last answer may have been far down the page.
     scrollTo(0, 0);
