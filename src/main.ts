@@ -11,7 +11,7 @@ import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
 import { setSound, soundOn } from './sound';
-import { newSession, nextDay, trainView, unfinished, waiting, type Session, type Source } from './view-train';
+import { newSession, nextDay, stepOf, trainView, unfinished, waiting, type Session, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, sideOf, type Motif } from './stats';
 import { today } from './progress';
@@ -107,7 +107,7 @@ function show(view: View, tab?: Tab, again?: () => void) {
 }
 
 function showHome() {
-  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()) }) };
+  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()), open: openStep() }) };
   show(homeView(reviews, actions), 'home', showHome);
 }
 
@@ -144,11 +144,18 @@ async function showExample() {
 }
 
 /** The set being solved, to go on with from the menu on the same day. */
-let started: { session: Session; day: number; nick: string; resume: () => void } | undefined;
+let started: { session: Session; motif?: Motif; day: number; nick: string; resume: () => void } | undefined;
+
+/** The unfinished set, or only when it is about this kind of mistake. */
+const openSet = (motif?: Motif) =>
+  started && unfinished(started.session) && started.day === today() && started.nick === getItem('nick') && (!motif || motif === started.motif) ? started : undefined;
+const openStep = (motif?: Motif) => {
+  const set = openSet(motif);
+  return set && stepOf(set.session);
+};
 
 function openTrain() {
-  if (started && unfinished(started.session) && started.day === today() && started.nick === getItem('nick')) started.resume();
-  else showTrain();
+  (openSet()?.resume ?? showTrain)();
 }
 
 type From = { from: 'review' | 'stats'; back: () => void; example?: boolean };
@@ -156,14 +163,14 @@ type From = { from: 'review' | 'stats'; back: () => void; example?: boolean };
 /** All puzzles, those of the given games, or only one kind of mistake in them. */
 function showTrain(games?: Source[], motif?: Motif, from?: From, session = newSession()) {
   const resume = () => showTrain(games, motif, from, session);
-  if (!from?.example) started = { session, day: today(), nick: getItem('nick'), resume };
+  if (!from?.example) started = { session, motif, day: today(), nick: getItem('nick'), resume };
   const only = motif && { label: t.stats.motifs[motif], test: (m: ReviewedMove) => motifOf(m) === motif };
   const openReview = (r: Review, ply: number, label: () => string) => showReview(r, ply, from?.example, { label, go: resume });
   show(trainView(games ?? allSources(), session, { openReview, home: showHome, chosen: !!games, only, ...from }), 'train', resume);
 }
 
 function showStats() {
-  show(statsView(reviews, batch, { open: showReview, train: (motif, games) => showTrain(games, motif, { from: 'stats', back: showStats }), home: showHome }), 'stats', showStats);
+  show(statsView(reviews, batch, { open: showReview, train: (motif, games) => (openSet(motif)?.resume ?? (() => showTrain(games, motif, { from: 'stats', back: showStats })))(), step: openStep, home: showHome }), 'stats', showStats);
 }
 
 let warned = false;

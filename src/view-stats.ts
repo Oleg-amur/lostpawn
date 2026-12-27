@@ -12,12 +12,14 @@ import { getItem, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { badge, fold, h, svg } from './ui';
 import { resultsSection } from './view-results';
-import { sortOut } from './progress';
+import { loadProgress, sortOut, today } from './progress';
 import { puzzlesFrom, SESSION } from './view-train';
 
 type Actions = {
   open: (r: Review, ply?: number) => void;
   train: (motif: Motif, games: Mine[]) => void;
+  /** Where an unfinished set about this kind of mistake stopped. */
+  step: (motif: Motif) => string | undefined;
   home: () => void;
 };
 
@@ -183,7 +185,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     const buckets = [...s.clock, ...s.thinking];
     const max = Math.max(...buckets.filter((b) => b.moves >= MIN_MOVES).map(rate), 1);
     const train = (motif: Motif) => actions.train(motif, games);
-    focus.replaceChildren(...focusOn(s, train, actions.open), motifs(s, train));
+    focus.replaceChildren(...focusOn(s, train, actions), motifs(s, train));
     focus.hidden = false;
     const known_ = [...s.clock, ...s.thinking].some((b) => b.moves);
     body.replaceChildren(
@@ -213,7 +215,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 const MIN_MOVES = 20;
 
 /** The one thing to do next: the most frequent mistake that can be trained, and whether there is less of it lately. */
-function focusOn(s: Stats, train: (m: Motif) => void, open: Actions['open']): HTMLElement[] {
+function focusOn(s: Stats, train: (m: Motif) => void, { open, step }: Actions): HTMLElement[] {
   const puzzles = puzzlesFrom(s.games);
   const top = s.motifs.find((m) => m.motif !== 'other' && puzzles.some((p) => motifOf(p.move) === m.motif));
   if (!top) return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
@@ -221,6 +223,8 @@ function focusOn(s: Stats, train: (m: Motif) => void, open: Actions['open']): HT
   const half = s.change?.games;
   const same = puzzles.filter((p) => motifOf(p.move) === top.motif);
   const { due, fresh, later } = sortOut(same);
+  const ready = due.length + fresh.length;
+  const stopped = step(top.motif);
   const { review, move } = same.reduce((a, b) => (b.move.loss > a.move.loss ? b : a));
   return [
     h('h2', {}, t.stats.focus),
@@ -236,8 +240,8 @@ function focusOn(s: Stats, train: (m: Motif) => void, open: Actions['open']): HT
         s.insight.kind !== 'even' && insight(s),
       ].filter(Boolean).join(' '),
     ),
-    h('button', { class: 'btn primary', onclick: () => train(top.motif) }, t.stats.practice(Math.min(SESSION, same.length))),
-    h('p', { class: 'muted' }, t.stats.plan(same.length, due.length, fresh.length, later.length)),
+    h('button', { class: `btn${stopped || ready ? ' primary' : ''}`, onclick: () => train(top.motif) }, stopped ? `${t.home.goOn}: ${stopped.toLowerCase()}` : ready ? t.stats.practice(Math.min(SESSION, ready)) : t.stats.early),
+    h('p', { class: 'muted' }, [t.stats.plan(same.length, due.length, fresh.length, later.length), !ready && t.stats.nextOne(t.train.returns(loadProgress()[later[0].id].due - today()))].filter(Boolean).join(' ')),
   ];
 }
 

@@ -88,7 +88,10 @@ export type Session = {
   before?: Map<Puzzle, Outcome>;
 };
 export const newSession = (): Session => ({ puzzles: [], outcomes: [], returned: new Set() });
-export const unfinished = (s: Session) => s.outcomes.length < s.puzzles.length;
+/** Begun but not finished: something was solved, tried or hinted at. */
+export const unfinished = ({ puzzles, outcomes, current: c }: Session) =>
+  outcomes.length < puzzles.length && (!!outcomes.length || !!c && (c.hinted || !!c.tries.length || c.state !== 'open'));
+export const stepOf = ({ puzzles, outcomes }: Session) => t.train.step(Math.min(outcomes.length + 1, puzzles.length), puzzles.length);
 
 type Options = {
   /** `label` names the way back. */
@@ -133,7 +136,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
 
   function choose(anyway = chosen): Puzzle[] {
     const { due, fresh, later } = sortOut(all);
-    return [...due, ...(sources.length > 1 ? worthFirst(fresh) : fresh), ...(anyway ? later : [])].slice(0, SESSION);
+    return [...due, ...(sources.length > 1 ? worthFirst(fresh) : fresh), ...(anyway && !(from === 'stats' && due.length + fresh.length) ? later : [])].slice(0, SESSION);
   }
 
   function begin(puzzles: Puzzle[], again = false) {
@@ -201,7 +204,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     );
     // The last answer may have been far down the page.
     scrollTo(0, 0);
-    if (puzzles.length) title.focus({ preventScroll: true });
+    if (puzzles.length) requestAnimationFrame(() => title.focus({ preventScroll: true }));
   }
 
   /** Every position of the session with the day it returns. */
@@ -229,7 +232,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     );
   }
 
-  const step = () => t.train.step(Math.min(session.outcomes.length + 1, session.puzzles.length), session.puzzles.length);
+  const step = () => stepOf(session);
   const dots = () =>
     h(
       'ol',
@@ -297,10 +300,10 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     const back = h('button', { class: 'btn back', hidden: true, onclick: again }, t.train.another);
     const btn = (label: string, onclick: () => void, primary = false) => h('button', { class: `btn${primary ? ' primary' : ''}`, onclick }, label);
     panel.scrollTop = 0;
+    requestAnimationFrame(() => uncover(panel));
     panel.replaceChildren(
       h('div', { class: 'row session' }, dots(), only ? h('span', { class: 'muted' }, only.label) : null),
       open ? h('h1', {}, p.move.color === 'w' ? t.train.white : t.train.black) : '',
-    requestAnimationFrame(() => uncover(panel));
       h('p', { class: `feedback ${kind}`, role: 'status' }, text),
       // While looking for the move the buttons come first; with the answer the comparison does.
       open ? h('div', { class: 'row' }, c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c)), btn(t.train.show, () => reveal(c)), back) : '',

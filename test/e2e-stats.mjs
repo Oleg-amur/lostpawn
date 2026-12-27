@@ -98,7 +98,16 @@ try {
   await page.click('text=All kinds of mistakes');
   await page.click('button.bar');
   await page.waitForSelector('.feedback, .empty');
+  // A set that was begun is offered again where it was opened and on the first page, with its hint.
+  await page.click('nav >> text=Statistics');
+  await page.click('text=/^Practice [0-9] position/');
+  await page.click('text=Hint');
+  await page.click('nav >> text=Statistics');
+  await page.click('text=/^Continue: position 1 of/');
+  await page.waitForSelector('.feedback');
+  assert.equal(await page.locator('text=Hint').count(), 0);
   await page.click('nav >> text=Games');
+  await page.waitForSelector('text=You are in the middle of a set');
   await page.waitForSelector('.game .badge');
   await shot('home-reviewed');
 
