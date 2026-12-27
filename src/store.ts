@@ -6,7 +6,8 @@ import type { Review } from './types';
 let db: Promise<IDBDatabase> | undefined;
 
 function open(): Promise<IDBDatabase> {
-  return (db ??= new Promise((resolve, reject) => {
+  if (db) return db;
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open('zevok', 2);
     req.onupgradeneeded = (e) => {
       if (e.oldVersion < 1) req.result.createObjectStore('reviews', { keyPath: 'game.id' });
@@ -14,11 +15,18 @@ function open(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => {
       // Let a newer version in another tab upgrade the storage.
-      req.result.onversionchange = () => req.result.close();
+      req.result.onversionchange = () => {
+        req.result.close();
+        db = undefined;
+      };
       resolve(req.result);
     };
     req.onerror = () => reject(req.error);
-  }));
+  });
+  db = opening;
+  // The next attempt opens it again.
+  opening.catch(() => (db = undefined));
+  return opening;
 }
 
 type Store = 'reviews' | 'archives';

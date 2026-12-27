@@ -75,10 +75,17 @@ export function streak(day = today(), days = loadDays()): number {
   return n;
 }
 
-/** Joins progress from a backup, keeping what is further along. */
+/** The day a puzzle was last put on the schedule. */
+const planned = ({ level, due }: Entry) => due - (level ? INTERVALS[Math.min(level, INTERVALS.length) - 1] : 1);
+
+/** Joins progress from a backup: the newer outcome of every puzzle counts. */
 export function mergeProgress(more: Progress, days: number[]) {
   const progress = loadProgress();
-  for (const [id, e] of Object.entries(more)) if (e.level >= (progress[id]?.level ?? -1)) progress[id] = { level: e.level, due: e.due };
+  for (const [id, e] of Object.entries(more)) {
+    const mine = progress[id];
+    const later = mine ? planned(e) - planned(mine) || e.level - mine.level : 1;
+    if (later > 0) progress[id] = { level: e.level, due: e.due };
+  }
   setItem('days', JSON.stringify([...new Set([...loadDays(), ...days])].sort((a, b) => a - b)));
   save(progress, Object.keys(more));
 }

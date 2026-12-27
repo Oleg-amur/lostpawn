@@ -279,7 +279,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
       draw();
       if (!refused.size && progressSaved()) toast(t.backup.saved);
     };
-    return h('div', { class: 'today unsaved' }, h('p', { class: 'error' }, t.backup.refused(refused.size, saved)), h('button', { class: 'btn', onclick: again }, t.backup.again));
+    return h('div', { class: 'today unsaved' }, h('p', { class: 'error' }, t.backup.refused(refused.size, saved)), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: again }, t.backup.again), h('button', { class: 'btn', onclick: saveBackup }, t.backup.save)));
   }
 
   /** What to do today; nothing to show until there are own mistakes. */

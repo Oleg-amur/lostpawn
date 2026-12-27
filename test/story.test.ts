@@ -107,4 +107,16 @@ describe('repetition', () => {
     expect(loadProgress()).toEqual({ a: { level: 2, due: 110 }, b: { level: 1, due: 95 } });
     expect(loadDays()).toEqual([90, 100, 103]);
   });
+
+  it('keeps the outcome that was scheduled later, whatever its level', () => {
+    // Solved for the second time on day 103, then missed on day 110: due the next day.
+    record('a', true, 100);
+    record('a', true, 103);
+    record('a', false, 110);
+    mergeProgress({ a: { level: 2, due: 110 } }, []);
+    expect(loadProgress().a).toEqual({ level: 0, due: 111 });
+    // Another device solved it on day 111.
+    mergeProgress({ a: { level: 1, due: 114 } }, []);
+    expect(loadProgress().a).toEqual({ level: 1, due: 114 });
+  });
 });

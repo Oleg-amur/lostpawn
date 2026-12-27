@@ -230,6 +230,34 @@ async function example() {
   assert.deepEqual(errors, []);
 }
 
+/** The first attempt to open the storage fails; saving works again as soon as the browser allows it. */
+async function closedStorage() {
+  const { page, paste } = await open();
+  await page.addInitScript(() => {
+    const real = indexedDB.open.bind(indexedDB);
+    window.blocked = true;
+    IDBFactory.prototype.open = function (...args) {
+      if (!window.blocked) return real(...args);
+      const req = {};
+      setTimeout(() => req.onerror?.());
+      return req;
+    };
+  });
+  await page.goto(`http://localhost:${port}/`);
+  await paste(STALEMATE);
+  await page.waitForSelector('.summary');
+  await page.click('.logo');
+  await page.waitForSelector('text=1 review could not be saved');
+  await page.evaluate(() => (window.blocked = false));
+  await page.click('text=Save again');
+  await page.waitForSelector('text=Everything is saved');
+  const stored = await page.evaluate(() => new Promise((ok) => {
+    const db = indexedDB.open('zevok');
+    db.onsuccess = () => (db.result.transaction('reviews').objectStore('reviews').count().onsuccess = (e) => ok(e.target.result));
+  }));
+  assert.equal(stored, 1);
+}
+
 /** A puzzle solved today returns after three days, a missed one tomorrow. */
 async function repetition() {
   const { page, paste } = await open();
@@ -395,7 +423,7 @@ async function hint() {
 }
 
 try {
-  await Promise.all([silentEngine(), whoseGame(), hint(), answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
+  await Promise.all([closedStorage(), silentEngine(), whoseGame(), hint(), answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
   console.log('ok');
 } finally {
   await browser.close();

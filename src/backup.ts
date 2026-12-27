@@ -16,7 +16,9 @@ export function writeBackup(reviews: Iterable<Review>): string {
 export function readBackup(text: string): Review[] {
   const data = JSON.parse(text) as Backup;
   const reviews = readReviews(data);
-  const old = Array.isArray(data.solved) ? data.solved.filter((id) => typeof id === 'string') : [];
+  // When these were solved is not known, so whatever is known here counts more.
+  const known = loadProgress();
+  const old = Array.isArray(data.solved) ? data.solved.filter((id) => typeof id === 'string' && !known[id]) : [];
   const progress = Object.entries(data.progress ?? {}).filter(([, e]) => Number.isInteger(e?.level) && Number.isInteger(e.due));
   mergeProgress(
     { ...Object.fromEntries(old.map((id) => [id, { level: 1, due: today() + 3 }])), ...Object.fromEntries(progress) },
