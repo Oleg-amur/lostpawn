@@ -65,15 +65,34 @@ export function concrete(m: ReviewedMove): boolean {
   return !!(found || wins || loses || answerThreat(m) || (m.best && threat(m.fenBefore, m.best.uci)));
 }
 
-/** How many moves of each line it takes to see the point: up to the capture, the mate or the answer. Both start from the position before the move. */
-export function proof(m: ReviewedMove): { played: number; better: number } {
+/** How many moves of each line it takes to see the point, both from the position before the move; `real` when there is one: a capture or a mate. */
+export type Point = { until: number; real: boolean };
+export function proof(m: ReviewedMove): { played: Point; better: Point } {
   const f = findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] });
   const { wins, loses } = lineGap(m);
   const opp: Color = m.color === 'w' ? 'b' : 'w';
   const all = 12;
-  const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? 3 : loses ? loses.line.length - 1 : 2;
-  const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? 3 : wins ? wins.line.length : 3;
-  return { played: 1 + Math.max(1, Math.min(m.replyLine.length, played)), better: Math.max(1, Math.min(m.bestLine.length, better)) };
+  const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? 3 : loses ? loses.line.length - 1 : 1;
+  const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? 3 : wins ? wins.line.length : 1;
+  return {
+    played: { until: 1 + Math.max(1, Math.min(m.replyLine.length, played)), real: played > 1 || !!f.lost },
+    better: { until: Math.max(1, Math.min(m.bestLine.length, better)), real: better > 1 || !!f.missedCapture },
+  };
+}
+
+/** The last move of a line with its number, such as 45...Rxc3. */
+function endOf(fen: string, sans: string[]): string {
+  const chess = new Chess(fen);
+  for (const san of sans) chess.move(san);
+  const { before, color, san } = chess.history({ verbose: true }).at(-1)!;
+  return `${before.split(' ')[5]}${color === 'w' ? '.' : '...'}${san}`;
+}
+
+/** How many moves of a line in training it takes to see where it leads. */
+export function pointOf(fen: string, line: string[], after: Score, color: Color): Point {
+  if (after.type === 'mate') return { until: line.length, real: true };
+  const { gain, line: to } = lineGain(fen, line, color);
+  return { until: gain ? to.length : Math.min(2, line.length), real: !!gain };
 }
 
 /** Why the best move is better when no single tactic says it: compares where the two lines lead. */
@@ -81,8 +100,8 @@ function reasons(m: ReviewedMove): string[] {
   const e = t.explain;
   const { wins, loses } = lineGap(m);
   const out: string[] = [];
-  if (wins) out.push(e.lineWins(wins.line, wins.gain));
-  if (loses) out.push(e.lineLoses(loses.line, -loses.gain));
+  if (wins) out.push(e.lineWins(wins.line, wins.gain, endOf(m.fenBefore, wins.line)));
+  if (loses) out.push(e.lineLoses(loses.line, -loses.gain, endOf(m.fenBefore, loses.line)));
   if (out.length) return out;
   const attack = answerThreat(m);
   if (attack) return [e.answerThreatens(attack.answer, attack.piece, attack.san)];

@@ -23,6 +23,18 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+/**
+ * A line of moves in one row: the first move, the one that makes the point, the rest on request.
+ * `until` counts the moves up to the point, `real` marks it; every move carries `key` and its number in `data-at`.
+ */
+export function lineRow(sans: string[], { until, real }: { until: number; real: boolean }, key: string, show: (at: number) => void) {
+  const move = (i: number) => h('button', { 'data-at': `${key} ${i + 1}`, class: i > 0 && i === until - 1 && real && 'point', onclick: () => show(i + 1) }, sans[i]);
+  const all = () => row.replaceChildren(...sans.map((_, i) => move(i)));
+  const more = h('button', { class: 'rest', 'aria-label': t.game.wholeLine, title: t.game.wholeLine, onclick: all }, '…');
+  const row = h('span', { class: 'sans' }, move(0), until > 2 && more, until > 1 && move(until - 1), until <= 2 && sans.length > until && more);
+  return row;
+}
+
 /** A section that folds away; the choice is remembered. */
 export function fold(key: string, title: string, ...children: Child[]) {
   const el = h('details', { class: 'fold', open: getItem(`open:${key}`) === 'yes' }, h('summary', {}, title), ...children);

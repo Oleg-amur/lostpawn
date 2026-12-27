@@ -1,7 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { answerThreat, chatPrompt, concrete, explain, proof } from './explain';
+import { answerThreat, chatPrompt, concrete, explain, proof, type Point } from './explain';
 import { movesText, reviewPgn } from './export';
 import { t } from './i18n';
 import type { View } from './main';
@@ -12,7 +12,7 @@ import { motifOf, openingOf, phasesOf } from './stats';
 import { keyMoments, storyOf } from './story';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { puzzlesFrom } from './view-train';
-import { badge, CLS, copy, fold, h, LOUD, setEvalBar, svg } from './ui';
+import { badge, CLS, copy, fold, h, lineRow, LOUD, setEvalBar, svg } from './ui';
 
 type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void; example: boolean };
 
@@ -42,7 +42,6 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   const bottomName = h('div', { class: 'name' });
   const coach = h('div', { class: 'coach' });
   const moves = h('div', { class: 'moves' });
-  const nextBtn = h('button', { class: 'btn primary next' });
   let moments = keyMoments(r);
   const { el: graph, setCursor } = drawGraph(r, go);
 
@@ -80,14 +79,11 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const chess = new Chess(m.fenBefore);
     for (const san of sansOf(kind).slice(0, at)) chess.move(san);
     shownFen = chess.fen();
-    board.show({ fen: shownFen, last: at ? chess.history({ verbose: true }).at(-1)!.lan : undefined });
+    const point = proof(m)[kind];
+    const last = at ? chess.history({ verbose: true }).at(-1)! : undefined;
+    board.show({ fen: shownFen, last: last?.lan, point: last && point.real && at === point.until ? { square: last.to, good: kind === 'better' } : undefined });
     setEvalBar(bar, kind === 'better' || !at ? m.before : m.after, flipped);
-    for (const b of coach.querySelectorAll<HTMLElement>('[data-at]')) {
-      const on = b.dataset.at === `${kind} ${at}`;
-      b.setAttribute('aria-current', String(on));
-      // On a phone the line may be wider than its place.
-      if (on) b.parentElement!.scrollLeft = b.offsetLeft - b.parentElement!.offsetLeft;
-    }
+    for (const b of coach.querySelectorAll<HTMLElement>('[data-at]')) b.setAttribute('aria-current', String(b.dataset.at === `${kind} ${at}`));
     coach.querySelector<HTMLElement>('.undo')!.hidden = false;
     for (const row of coach.querySelectorAll<HTMLElement>('[data-kind]')) row.classList.toggle('on', row.dataset.kind === kind);
     // The board has left the game, so no move of the list is the current one.
@@ -131,8 +127,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     clearTimeout(playing);
     request++;
     engine?.stop();
-    coach.scrollTop = 0;
-    nextBtn.hidden = true;
+    coach.scrollTop = coach.parentElement!.scrollTop = 0;
     if (variation) renderVariation(variation);
     else renderMove();
     const atSummary = !variation && !ply;
@@ -191,8 +186,6 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const at = moments.indexOf(m);
     const points = proof(m);
     coach.replaceChildren(
-      actions.example ? exampleNote() : '',
-      at < 0 ? '' : h('small', {}, t.game.moment(at + 1, moments.length)),
       h(
         'div',
         { class: 'verdict' },
@@ -201,6 +194,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         h('span', { style: `color:${CLS[m.cls].color}` }, t.cls[m.cls]),
         // With lines below, each of them carries its own score.
         m.replyLine.length ? null : h('span', { class: 'score' }, formatScore(m.after)),
+        at < 0 ? '' : h('small', {}, t.game.moment(at + 1, moments.length)),
       ),
       // The numbers stand next to the lines.
       h('p', {}, explain(m, !m.replyLine.length)),
@@ -208,6 +202,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       better ? replay('better', t.game.better, points.better) : '',
       h('button', { class: 'link undo', hidden: true, onclick: () => go(ply) }, t.game.undo(numbered(m))),
       onward(),
+      actions.example ? exampleNote() : '',
     );
   }
 
@@ -216,28 +211,24 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const at = moments.findIndex((m) => m.ply === ply);
     const next = moments.find((m) => m.ply > ply);
     const [label, act]: [string, () => void] = next ? [t.game.nextMoment, () => nextMoment(1)] : mistakes() ? [t.game.retry, actions.train] : [t.game.toSummary, () => go(0)];
-    nextBtn.hidden = at < 0;
-    nextBtn.textContent = label;
-    nextBtn.onclick = act;
     return h(
       'div',
       { class: 'row' },
-      next || at >= 0 ? h('button', { class: `btn advance${at < 0 ? '' : ' primary'}`, onclick: act }, label) : null,
+      next || at >= 0 ? h('button', { class: `btn${at < 0 ? '' : ' primary'}`, onclick: act }, label) : null,
       !next && at >= 0 && mistakes() ? h('button', { class: 'btn', onclick: () => go(0) }, t.game.toSummary) : null,
     );
   }
 
   /** A line that plays on the board: first only as far as the point, the rest on request. */
-  function replay(kind: Demo['kind'], label: string, until: number) {
-    const sans = sansOf(kind);
-    const move = (san: string, i: number) => h('button', { 'data-at': `${kind} ${i + 1}`, onclick: () => showDemo(kind, i + 1) }, san);
-    const rest = h(
-      'button',
-      { class: 'rest', 'aria-label': t.game.wholeLine, title: t.game.wholeLine, onclick: () => (list.append(...sans.slice(until).map((san, i) => move(san, until + i))), list.classList.add('all'), rest.remove()) },
-      '…',
+  function replay(kind: Demo['kind'], label: string, point: Point) {
+    const score = kind === 'better' ? r.moves[ply - 1].before : r.moves[ply - 1].after;
+    return h(
+      'div',
+      { class: 'line', 'data-kind': kind },
+      h('button', { class: 'play', onclick: () => playDemo(kind, point.until) }, label),
+      lineRow(sansOf(kind), point, kind, (at) => showDemo(kind, at)),
+      h('span', { class: 'score' }, formatScore(score)),
     );
-    const list = h('span', { class: 'sans' }, ...sans.slice(0, until).map(move));
-    return h('div', { class: 'line', 'data-kind': kind }, h('button', { class: 'play', onclick: () => playDemo(kind, until) }, label), list, until < sans.length ? rest : h('i'), h('span', { class: 'score' }, formatScore(kind === 'better' ? r.moves[ply - 1].before : r.moves[ply - 1].after)));
   }
 
   /** Engine line whose moves can be clicked to see them on the board. */
@@ -354,7 +345,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     );
   }
 
-  const exampleNote = () => h('p', { class: 'muted' }, t.game.example);
+  const exampleNote = () => h('p', { class: 'muted example' }, t.game.example);
   const jumpTo = (m: ReviewedMove) => h('button', { class: 'link', onclick: () => go(m.ply) }, numbered(m));
 
   /** How the opening went, and what the user could have done better in it. */
@@ -548,7 +539,6 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
           board.orient(flipped ? 'b' : 'w');
           render();
         }),
-        nextBtn,
       ),
     ),
     h(

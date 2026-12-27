@@ -22,6 +22,8 @@ export type View = {
   /** The rival's answer that makes the point. */
   threat?: string;
   hint?: string;
+  /** The square where a line makes its point. */
+  point?: { square: string; good: boolean };
   locked?: boolean;
 };
 
@@ -79,6 +81,7 @@ export class Board {
       shapes.push({ orig: v.arrow.slice(0, 2) as Key, piece: { role: ROLE[v.ghost], color } });
     }
     if (v.threat) shapes.push({ orig: v.threat.slice(0, 2) as Key, dest: v.threat.slice(2, 4) as Key, brush: 'red' });
+    if (v.point) shapes.push({ orig: v.point.square as Key, brush: v.point.good ? 'green' : 'red' });
     if (v.hint) shapes.push({ orig: v.hint as Key, brush: 'green' });
     if (v.cls && last) shapes.push({ orig: last[1], customSvg: { html: boardBadge(v.cls) } });
     const turn = full(chess.turn());
