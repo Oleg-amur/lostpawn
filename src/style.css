@@ -425,10 +425,6 @@ dialog textarea { margin: .5rem 0; }
   .outcomes small { grid-column: 2 / -1; }
   /* The two lines come before the text, and the way on after both. */
   .game-review .coach { padding: .75rem; gap: .5rem; }
-  .coach > .line { order: 1; }
-  .coach > p { order: 2; }
-  .coach > .undo, .coach > .row { order: 3; }
-  .coach > .example { order: 4; }
   .game { grid-template-columns: minmax(0, 1fr) auto; row-gap: .125rem; }
   .game .outcome, .game .acc { text-align: right; }
   .moves { height: auto; max-height: 16rem; }

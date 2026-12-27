@@ -6,6 +6,12 @@ import type { Color, Review, ReviewedMove, Score } from './types';
 
 /** One or two sentences about a move, built from engine facts in the current language. `scored` adds the numbers. */
 export function explain(m: ReviewedMove, scored = true): string {
+  const wrong = m.after.type !== 'over' && (isError(m.cls) || m.cls === 'inaccuracy');
+  return [why(m), (wrong || isError(m.cls)) && shift(m.before, m.after, scored)].filter(Boolean).join(' ');
+}
+
+/** The reason alone, without the change of the evaluation. */
+export function why(m: ReviewedMove): string {
   const e = t.explain;
   const best = m.best?.san;
   const wrong = isError(m.cls) || m.cls === 'inaccuracy';
@@ -46,7 +52,6 @@ export function explain(m: ReviewedMove, scored = true): string {
     else if (f.missedFork) parts.push(e.missedFork(best, f.missedFork.slice(0, 2)));
     else parts.push(e.stronger(best), ...(parts.length ? [] : reasons(m)));
   }
-  parts.push(shift(m.before, m.after, scored));
   return parts.join(' ');
 }
 
@@ -56,6 +61,12 @@ export function answerThreat(m: ReviewedMove): { uci: string; answer: string; pi
   const uci = new Chess(m.fenAfter).move(m.replyLine[0]).lan;
   const found = threat(m.fenAfter, uci);
   return found && { uci, answer: m.replyLine[0], ...found };
+}
+
+/** Cuts a line at its point. A mate counts only when the line reaches it. */
+function point(line: string[], until: number, real: boolean): Point {
+  const at = Math.max(1, Math.min(line.length, until));
+  return { until: at, real: until > line.length ? !!line.at(-1)?.endsWith('#') : real };
 }
 
 /** Whether the lines show what the mistake costs, or only the evaluation does. */
@@ -72,11 +83,14 @@ export function proof(m: ReviewedMove): { played: Point; better: Point } {
   const { wins, loses } = lineGap(m);
   const opp: Color = m.color === 'w' ? 'b' : 'w';
   const all = 12;
-  const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? 3 : loses ? loses.line.length - 1 : 1;
-  const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? 3 : wins ? wins.line.length : 1;
+  const wrong = isError(m.cls) || m.cls === 'inaccuracy';
+  // A double attack makes its point with the capture that follows, when the line goes that far.
+  const fork = (line: string[], at: number) => (line[at + 1]?.includes('x') ? at + 2 : at);
+  const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? fork(m.replyLine, 1) : loses ? loses.line.length - 1 : 1;
+  const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? fork(m.bestLine, 1) : wins ? wins.line.length : 1;
   return {
-    played: { until: 1 + Math.max(1, Math.min(m.replyLine.length, played)), real: played > 1 || !!f.lost },
-    better: { until: Math.max(1, Math.min(m.bestLine.length, better)), real: better > 1 || !!f.missedCapture },
+    played: point([m.san, ...m.replyLine], 1 + Math.max(1, played), wrong && !!(f.lost || f.forked || loses)),
+    better: point(m.bestLine, better, !!(f.missedCapture || f.missedFork || wins)),
   };
 }
 
@@ -89,10 +103,10 @@ function endOf(fen: string, sans: string[]): string {
 }
 
 /** How many moves of a line in training it takes to see where it leads. */
-export function pointOf(fen: string, line: string[], after: Score, color: Color): Point {
-  if (after.type === 'mate') return { until: line.length, real: true };
+export function pointOf(fen: string, line: string[], after: Score, color: Color, weak: boolean): Point {
+  if (after.type === 'mate') return point(line, 99, false);
   const { gain, line: to } = lineGain(fen, line, color);
-  return { until: gain ? to.length : Math.min(2, line.length), real: !!gain };
+  return { until: gain ? to.length : Math.min(2, line.length), real: weak ? gain < 0 : gain > 0 };
 }
 
 /** Why the best move is better when no single tactic says it: compares where the two lines lead. */
@@ -162,7 +176,7 @@ function standing(s: Score, scored = true): string {
 }
 
 /** How a move changed the evaluation; the same words are not said twice. */
-function shift(before: Score, after: Score, scored = true): string {
+export function shift(before: Score, after: Score, scored = true): string {
   const [a, b] = [level(before), level(after)];
   return a.size && a.size === b.size && a.side === b.side
     ? t.explain.still(t.explain.standing(a.side, a.size), scored ? `, ${formatScore(before)} → ${formatScore(after)}` : '')

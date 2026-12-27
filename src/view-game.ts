@@ -1,7 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { answerThreat, chatPrompt, concrete, explain, proof, type Point } from './explain';
+import { answerThreat, chatPrompt, concrete, explain, proof, shift, why, type Point } from './explain';
 import { movesText, reviewPgn } from './export';
 import { t } from './i18n';
 import type { View } from './main';
@@ -196,14 +196,15 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         m.replyLine.length ? null : h('span', { class: 'score' }, formatScore(m.after)),
         at < 0 ? '' : h('small', {}, t.game.moment(at + 1, moments.length)),
       ),
-      // The numbers stand next to the lines.
-      h('p', {}, explain(m, !m.replyLine.length)),
+      h('p', {}, m.replyLine.length ? why(m) : explain(m)),
       m.replyLine.length ? replay('played', t.game.played, points.played) : '',
       better ? replay('better', t.game.better, points.better) : '',
       h('button', { class: 'link undo', hidden: true, onclick: () => go(ply) }, t.game.undo(numbered(m))),
       onward(),
       actions.example ? exampleNote() : '',
     );
+      // The numbers stand next to the lines.
+      m.replyLine.length && (isError(m.cls) || m.cls === 'inaccuracy') ? h('p', { class: 'muted' }, shift(m.before, m.after, false)) : '',
   }
 
   /** Where to go from here: the next moment, then the mistakes as puzzles, then the summary. */
