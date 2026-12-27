@@ -117,6 +117,9 @@ async function rareCases() {
   await load(json);
   await other.page.waitForSelector('text=2 reviews could not be saved');
   await other.page.evaluate(() => (IDBObjectStore.prototype.put = window.put));
+  // The warning is still there after a visit elsewhere.
+  await other.page.click('nav >> text=Training');
+  await other.page.click('nav >> text=Games');
   await other.page.click('text=Save again');
   await other.page.waitForSelector('.toast >> text=Everything is saved');
   assert.equal(await other.page.locator('.unsaved').count(), 0);
@@ -321,8 +324,11 @@ async function silentEngine() {
   await page.goto(`http://localhost:${port}/`);
   await paste(MATE);
   await page.waitForSelector('.loading');
-  await page.waitForTimeout(1500);
-  await page.clock.runFor(40_000);
+  // How long the engine takes to start depends on the machine, so the clock runs until the message is there.
+  for (let i = 0; i < 20 && !(await page.locator('text=Stockfish stopped answering').count()); i++) {
+    await page.waitForTimeout(300);
+    await page.clock.runFor(10_000);
+  }
   await page.waitForSelector('text=Stockfish stopped answering');
   await page.click('text=To games');
   assert.equal(await page.inputValue('#pgn'), MATE);

@@ -455,6 +455,7 @@ function trend(all: Mine[], open: Actions['open']) {
     h('h3', {}, t.stats.trend),
     h('p', { class: 'muted' }, t.stats.trendNote, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
     area,
+    h('div', { class: 'ends' }, ...[games[0], games.at(-1)!].map((g) => h('small', {}, formatDate(g.review.game.date, { day: 'numeric', month: 'short' })))),
     chosen,
   );
 }

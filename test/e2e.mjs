@@ -245,6 +245,24 @@ try {
   await shot('mobile');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert.ok(overflow <= 0, `page is ${overflow}px too wide on a phone`);
+  // On its side the phone shows the whole board with the text next to it.
+  for (const [width, height] of [[844, 390], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    await page.click('.logo');
+    await page.click('.game');
+    await page.click('text=Go through key moments');
+    for (const [where, text] of [['review', '.play'], ['training', '.feedback']]) {
+      if (where === 'training') {
+        await page.click('nav >> text=Training');
+        if (await page.locator('.over').count()) await page.click('text=Train anyway');
+      }
+      await page.waitForTimeout(400);
+      const [board, words] = [await page.locator('.board').boundingBox(), await page.locator(text).first().boundingBox()];
+      await shot(`side-${where}-${width}`);
+      assert.ok(board.height > height * 0.65 && board.y >= 0 && board.y + board.height <= height, `${where} board ${JSON.stringify(board)} at ${width}x${height}`);
+      assert.ok(words.x >= board.x + board.width && words.y + words.height <= height, `${where} text is beside the board`);
+    }
+  }
   assert.deepEqual(errors, []);
   console.log('ok');
 } catch (e) {
