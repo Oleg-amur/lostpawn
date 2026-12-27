@@ -39,11 +39,11 @@ export type Stats = {
   insight: Insight;
 };
 
+/** Which side of a review the user played: by name, or as they said themselves. */
 export function sideOf(r: Review, nick: string): Color | null {
-  if (!nick) return r.side;
   if (r.game.white.toLowerCase() === nick) return 'w';
   if (r.game.black.toLowerCase() === nick) return 'b';
-  return null;
+  return r.own || (!nick && r.own === undefined) ? r.side : null;
 }
 
 /** Reviewed games of this player, oldest first. */

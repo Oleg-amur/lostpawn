@@ -14,6 +14,8 @@ npm run build && node test/e2e-stats.mjs   # filter, batch review, statistics, l
 npm run build && node test/e2e-edge.mjs    # broken downloads, promotions, backup
 ```
 
+When the names in a pasted game do not match the username, the app asks which side was yours; games of other people count neither in statistics nor in training.
+
 ## How moves are graded
 
 Engine scores become win probability (the Lichess curve). A move loses the difference between the best move and the move played, in percentage points. The limits are the ones [chess.com publishes](https://support.chess.com/en/articles/8572705-how-are-moves-classified-what-is-a-blunder-or-brilliant-etc); chess.com also adjusts for rating, this project does not.

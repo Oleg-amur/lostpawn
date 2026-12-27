@@ -43,6 +43,7 @@ function isReview(r: Review): boolean {
     text(g?.id, g?.white, g?.black, g?.result, g?.pgn, r.startFen) &&
     maybe('string', g.url, g.date, g.timeControl, g.ending, r.opening) &&
     maybe('number', g.whiteElo, g.blackElo, r.rules) &&
+    maybe('boolean', r.own) &&
     (g.url === undefined || /^https:\/\//.test(g.url)) &&
     /^[wb]$/.test(r.side) &&
     [r.nodes, r.savedAt, r.accuracy?.w, r.accuracy?.b].every(Number.isFinite) &&

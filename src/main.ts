@@ -11,7 +11,7 @@ import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
 import { setSound, soundOn } from './sound';
-import { trainView, waiting, type Source } from './view-train';
+import { nextDay, trainView, waiting, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, sideOf, type Motif } from './stats';
 import { getItem, loadReviews, saveReview } from './store';
@@ -107,7 +107,7 @@ function show(view: View, tab?: Tab, again?: () => void) {
 
 function showHome() {
   const sources = allSources();
-  const actions = { open: openGame, add: restoreReviews, example: showExample, train: () => showTrain(), waiting: waiting(sources) };
+  const actions = { open: openGame, add: restoreReviews, example: showExample, train: () => showTrain(), waiting: waiting(sources), next: nextDay(sources) };
   show(homeView(reviews, actions), 'home', showHome);
 }
 
@@ -125,7 +125,7 @@ function restoreReviews(found: Review[]): number {
 
 const allSources = (): Source[] => {
   const nick = archive?.nick ?? getItem('nick').toLowerCase();
-  return [...reviews.values()].map((review) => ({ review, side: sideOf(review, nick) ?? review.side }));
+  return [...reviews.values()].filter((r) => r.own !== false).map((review) => ({ review, side: sideOf(review, nick) ?? review.side }));
 };
 
 /** A famous game reviewed in advance, so that the app can be tried at once. It never joins the user's own games. */
@@ -163,7 +163,7 @@ function showReview(r: Review, ply = 0, example = false) {
   show(
     gameView(r, ply, {
       book: loadBook,
-      deeper: r.nodes < DEEP && !example ? () => analyse(r.game, r.side, DEEP) : undefined,
+      deeper: r.nodes < DEEP && !example ? () => analyse(r.game, r.side, DEEP, r.own) : undefined,
       changed: () => void (example || keep(r)),
       example,
       moved: (to) => (ply = to),
@@ -174,10 +174,11 @@ function showReview(r: Review, ply = 0, example = false) {
   );
 }
 
-function openGame(game: Game) {
+/** `played`: the side the user named, or null for a game of other people. */
+function openGame(game: Game, played?: Color | null) {
   const saved = reviews.get(game.id);
   if (saved) return showReview(saved);
-  void analyse(game, sideFor(game), FAST);
+  void analyse(game, played ?? sideFor(game), FAST, played === undefined ? undefined : played !== null);
 }
 
 const sideFor = (game: Game, nick = getItem('nick')): Color => (game.black.toLowerCase() === nick.toLowerCase() ? 'b' : 'w');
@@ -193,7 +194,7 @@ const loadBook = () =>
     }));
 
 /** Runs the engine over a game and keeps the result. */
-async function review(game: Game, side: Color, nodes: number, onProgress: (done: number, total: number) => void, signal: AbortSignal) {
+async function review(game: Game, side: Color, nodes: number, onProgress: (done: number, total: number) => void, signal: AbortSignal, own?: boolean) {
   const prepared = prepare(game.pgn);
   const total = prepared.positions.length;
   const [lines, openings] = await Promise.all([
@@ -205,12 +206,13 @@ async function review(game: Game, side: Color, nodes: number, onProgress: (done:
   const saved = reviews.get(game.id);
   if (saved && saved.nodes > nodes) return saved;
   const result = buildReview(game, prepared, lines, openings, side, nodes);
+  if (own !== undefined) result.own = own;
   reviews.set(game.id, result);
   void keep(result);
   return result;
 }
 
-async function analyse(game: Game, side: Color, nodes: number) {
+async function analyse(game: Game, side: Color, nodes: number, own?: boolean) {
   const abort = new AbortController();
   const bar = h('progress', { max: 1, value: 0 });
   const status = h('p', { class: 'muted', role: 'status' }, t.loading.engine);
@@ -231,6 +233,7 @@ async function analyse(game: Game, side: Color, nodes: number) {
         status.textContent = t.loading.position(done, total);
       },
       abort.signal,
+      own,
     );
     if (!abort.signal.aborted) showReview(result);
   } catch (e) {
@@ -239,7 +242,7 @@ async function analyse(game: Game, side: Color, nodes: number) {
     bar.remove();
     status.textContent = e instanceof Error ? e.message : t.errors.review;
     actions.replaceChildren(
-      h('button', { class: 'btn primary', onclick: () => analyse(game, side, nodes) }, t.loading.retry),
+      h('button', { class: 'btn primary', onclick: () => analyse(game, side, nodes, own) }, t.loading.retry),
       h('button', { class: 'btn', onclick: () => showHome() }, t.loading.toGames),
     );
   } finally {

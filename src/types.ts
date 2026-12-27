@@ -66,6 +66,8 @@ export type Review = {
   opening?: string;
   /** Which side the user played. */
   side: Color;
+  /** Said by the user when the names do not tell: true for an own game, false for someone else's. */
+  own?: boolean;
   savedAt: number;
   /** Version of the grading rules, so saved reviews can follow when the rules change. */
   rules?: number;

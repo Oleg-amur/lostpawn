@@ -4,9 +4,10 @@ import { readBackup, writeBackup } from './backup';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { formatTimeControl, modeOf, openInput } from './sources';
+import { playerSide } from './results';
 import { sideOf } from './stats';
 import { getItem, setItem } from './store';
-import type { Game, Review } from './types';
+import type { Color, Game, Review } from './types';
 import { Board } from './board';
 import { streak } from './progress';
 import { badge, h, toast } from './ui';
@@ -14,19 +15,25 @@ import { badge, h, toast } from './ui';
 const PAGE = 50;
 
 type Actions = {
-  open: (g: Game) => void;
+  /** `played` is the side the user named, or null for a game of other people. */
+  open: (g: Game, played?: Color | null) => void;
   add: (reviews: Review[]) => number;
   example: () => void;
   train: () => void;
   /** Puzzles to repeat today and new ones. */
   waiting: number;
+  /** Day the next puzzle returns, when nothing waits today. */
+  next?: number;
 };
 
 /** Anderssen's queen sacrifice from the Immortal Game, the same game the example opens. */
 const SHOWCASE = { fen: 'r1bk2nr/p2p1pNp/n2B1Q2/1p1NP2P/6P1/3P4/P1P1K3/q5b1 b - - 2 22', last: 'f3f6', cls: 'brilliant', locked: true } as const;
 
-export function homeView(reviews: Map<string, Review>, { open, add, example, train, waiting }: Actions): View {
+/** What was pasted, kept until its review is there: cancelling or a failure must not lose it. */
+let draft = { text: '', id: '' };
 
+export function homeView(reviews: Map<string, Review>, { open, add, example, train, waiting, next }: Actions): View {
+  if (reviews.has(draft.id)) draft = { text: '', id: '' };
   const nick = h('input', {
     id: 'nick',
     value: getItem('nick'),
@@ -46,7 +53,13 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
   let shown = PAGE;
   let alive = true;
 
-  const input = h('textarea', { id: 'pgn', rows: 4, placeholder: t.home.pasteHint, spellcheck: 'false' });
+  const input = h('textarea', { id: 'pgn', rows: 4, placeholder: t.home.pasteHint, spellcheck: 'false', value: draft.text });
+  input.addEventListener('input', () => {
+    draft = { text: input.value, id: '' };
+    who.replaceChildren();
+  });
+  /** Asks which side the user played when the names do not say it. */
+  const who = h('div', { class: 'who' });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void openPasted();
   });
@@ -85,13 +98,14 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
 
   function row(g: Game) {
     const mine = archive?.nick ?? getItem('nick').toLowerCase();
-    const black = g.black.toLowerCase() === mine;
-    const isMine = black || g.white.toLowerCase() === mine;
+    const r = reviews.get(g.id);
+    const played = r ? sideOf(r, mine) : playerSide(g, mine);
+    const black = played === 'b';
+    const isMine = played !== null;
     const won = g.result === (black ? '0-1' : '1-0');
     const outcome = g.result === '½-½' ? 'draw' : !isMine || g.result === '*' ? 'none' : won ? 'win' : 'loss';
     const label = { draw: t.home.draw, none: g.result, win: t.home.win, loss: t.home.loss }[outcome];
-    const r = reviews.get(g.id);
-    const mySide = r && (sideOf(r, mine) ?? r.side);
+    const mySide = r && (played ?? r.side);
     const brilliant = r?.moves.some((m) => m.color === mySide && m.cls === 'brilliant');
     const side = (name: string, elo: number | undefined, color: string) =>
       h('span', { class: 'player' }, h('i', { class: `disc ${color}` }), h('b', {}, name), elo ? h('small', {}, elo) : null);
@@ -151,7 +165,15 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     try {
       const game = await openInput(input.value, nick.value.trim());
       // The user may have gone elsewhere while the link was loading.
-      if (alive) open(game);
+      if (!alive) return;
+      draft.id = game.id;
+      if (reviews.has(game.id) || playerSide(game, nick.value.trim().toLowerCase())) return open(game);
+      const side = (label: string, played: Color | null) => h('button', { class: 'btn', onclick: () => open(game, played) }, label);
+      who.replaceChildren(
+        h('p', {}, t.home.who),
+        h('div', { class: 'row' }, side(`${game.white} (${t.players.white})`, 'w'), side(`${game.black} (${t.players.black})`, 'b'), side(t.home.nobody, null)),
+      );
+      who.querySelector('button')!.focus();
     } catch (e) {
       inputStatus.textContent = message(e);
     } finally {
@@ -193,12 +215,13 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
   );
   const paste = h(
     'details',
-    { class: 'paste' },
+    { class: 'paste', open: !!draft.text },
     h('summary', {}, t.home.paste),
     h('label', { for: 'pgn', class: 'sr' }, t.home.pasteLabel),
     input,
     inputStatus,
     openBtn,
+    who,
   );
   const backup = h(
     'details',
@@ -233,8 +256,12 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
 
   /** What to do today; nothing to show until there are own mistakes. */
   function todayCard() {
-    if (!waiting) return '';
     const days = streak();
+    if (!waiting && next === undefined) return '';
+    if (!waiting) {
+      const date = formatDate(new Date(next! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' });
+      return h('p', { class: 'today muted' }, [t.train.comeBack(date), days > 1 && t.train.streak(days)].filter(Boolean).join(' '));
+    }
     return h(
       'div',
       { class: 'today' },
