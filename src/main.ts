@@ -106,7 +106,7 @@ function show(view: View, tab?: Tab, again?: () => void) {
 }
 
 function showHome() {
-  const actions = { open: openGame, add: restoreReviews, example: showExample, train: () => showTrain(), plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()) }) };
+  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()) }) };
   show(homeView(reviews, actions), 'home', showHome);
 }
 

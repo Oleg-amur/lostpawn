@@ -12,7 +12,8 @@ import { getItem, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { badge, fold, h, svg } from './ui';
 import { resultsSection } from './view-results';
-import { puzzlesFrom } from './view-train';
+import { sortOut } from './progress';
+import { puzzlesFrom, SESSION } from './view-train';
 
 type Actions = {
   open: (r: Review, ply?: number) => void;
@@ -214,13 +215,13 @@ const MIN_MOVES = 20;
 /** The one thing to do next: the most frequent mistake that can be trained, and whether there is less of it lately. */
 function focusOn(s: Stats, train: (m: Motif) => void, open: Actions['open']): HTMLElement[] {
   const puzzles = puzzlesFrom(s.games);
-  const ready = new Map<Motif, number>();
-  for (const { move } of puzzles) ready.set(motifOf(move), (ready.get(motifOf(move)) ?? 0) + 1);
-  const top = s.motifs.find((m) => m.motif !== 'other' && ready.has(m.motif));
+  const top = s.motifs.find((m) => m.motif !== 'other' && puzzles.some((p) => motifOf(p.move) === m.motif));
   if (!top) return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
   const seen = (games: Mine[]) => mistakeRate(games, top.motif).toFixed(1);
   const half = s.change?.games;
-  const { review, move } = puzzles.filter((p) => motifOf(p.move) === top.motif).reduce((a, b) => (b.move.loss > a.move.loss ? b : a));
+  const same = puzzles.filter((p) => motifOf(p.move) === top.motif);
+  const { due, fresh, later } = sortOut(same);
+  const { review, move } = same.reduce((a, b) => (b.move.loss > a.move.loss ? b : a));
   return [
     h('h2', {}, t.stats.focus),
     h('p', { class: 'insight' }, t.stats.often(t.stats.motifs[top.motif], top.count, s.games.length)),
@@ -231,11 +232,12 @@ function focusOn(s: Stats, train: (m: Motif) => void, open: Actions['open']): HT
       [
         half && t.stats.lately(half, seen(s.games.slice(-2 * half, -half)), seen(s.games.slice(-half))),
         half && half < 10 && s.insight.kind !== 'few' && t.stats.smallSample,
-        top.count > ready.get(top.motif)! && t.stats.tooLate(top.count - ready.get(top.motif)!),
+        top.count > same.length && t.stats.tooLate(top.count - same.length),
         s.insight.kind !== 'even' && insight(s),
       ].filter(Boolean).join(' '),
     ),
-    h('button', { class: 'btn primary', onclick: () => train(top.motif) }, `${t.stats.trainThis}: ${ready.get(top.motif)}`),
+    h('button', { class: 'btn primary', onclick: () => train(top.motif) }, t.stats.practice(Math.min(SESSION, same.length))),
+    h('p', { class: 'muted' }, t.stats.plan(same.length, due.length, fresh.length, later.length)),
   ];
 }
 
