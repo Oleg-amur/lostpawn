@@ -240,7 +240,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.click('.game');
   await page.waitForSelector('.summary');
-  await page.click('text=Go through key moments');
+  await page.click('text=Go through key moments >> visible=true');
   await page.waitForTimeout(400);
   await shot('mobile');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -250,7 +250,7 @@ try {
     await page.setViewportSize({ width, height });
     await page.click('.logo');
     await page.click('.game');
-    await page.click('text=Go through key moments');
+    await page.click('text=Go through key moments >> visible=true');
     for (const [where, text] of [['review', '.play'], ['training', '.feedback']]) {
       if (where === 'training') {
         await page.click('nav >> text=Training');

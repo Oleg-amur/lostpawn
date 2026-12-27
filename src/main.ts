@@ -108,7 +108,7 @@ function show(view: View, tab?: Tab, again?: () => void) {
 }
 
 function showHome() {
-  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()), open: stepIn(openSet()) }) };
+  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()), open: nameOf(openSet()) }) };
   show(homeView(reviews, actions), 'home', showHome);
 }
 
@@ -161,9 +161,21 @@ type TrainSet = {
 let sets: TrainSet[] = [];
 const MAX_SETS = 5;
 
-const goesOn = (s: TrainSet) => s.day === today() && s.nick === getItem('nick') && unfinished(s.session);
+/** Whose moves a set is about can be corrected in the review: what was the user's mistake may now be the rival's. */
+const fits = (s: TrainSet) =>
+  s.session.puzzles.every((p) => {
+    const r = reviews.get(p.review.game.id);
+    return r && p.move.color === (s.from === 'review' ? r.side : sideOf(r, s.nick.toLowerCase()));
+  });
+const goesOn = (s: TrainSet) => s.day === today() && s.nick === getItem('nick') && unfinished(s.session) && fits(s);
 const openSet = (key?: string) => sets.find((s) => goesOn(s) && (!key || s.key === key));
-const stepIn = (set?: TrainSet) => set && stepOf(set.session);
+const stepIn = (set?: TrainSet) => set && stepOf(set.session).toLowerCase();
+/** What a set is about and where it stopped: "Lost a piece, position 2 of 5". */
+function nameOf(set?: TrainSet) {
+  if (!set) return undefined;
+  const game = set.from === 'review' && set.games?.[0]?.review.game;
+  return `${game ? `${game.white} – ${game.black}` : set.motif ? t.stats.motifs[set.motif] : t.train.daily}, ${stepIn(set)}`;
+}
 
 /** Called whenever a set changes: begun ones are kept, finished ones forgotten. */
 function keepSet(set: TrainSet) {
@@ -196,12 +208,21 @@ function loadSets() {
   });
 }
 
+/** The mistakes of one game. */
+function trainGame(r: Review, example = false) {
+  const key = `game:${r.game.id}`;
+  showTrain((!example && openSet(key)) || newSet(key, { games: [{ review: r, side: r.side }], from: 'review', example }));
+}
 const openTrain = () => showTrain(openSet() ?? newSet('all'));
 const newSet = (key: string, rest: Partial<TrainSet> = {}): TrainSet => ({ key, session: newSession(), day: today(), nick: getItem('nick'), ...rest });
 
 function showTrain(set: TrainSet) {
   const { games, motif, from, example, session } = set;
-  const resume = () => showTrain(set);
+  const resume = () => {
+    if (example || fits(set)) showTrain(set);
+    else if (from === 'review') trainGame(games![0].review);
+    else openTrain();
+  };
   const back = { review: () => showReview(games![0].review, 0, example), stats: showStats };
   show(
     trainView(games ?? allSources(), session, {
@@ -215,7 +236,7 @@ function showTrain(set: TrainSet) {
       changed: () => keepSet(set),
       other: () => {
         const left = example ? undefined : sets.find((s) => s !== set && goesOn(s));
-        return left && { step: stepOf(left.session), go: () => showTrain(left) };
+        return left && { step: nameOf(left)!, go: () => showTrain(left) };
       },
     }),
     'train',
@@ -247,10 +268,8 @@ function showReview(r: Review, ply = 0, example = false, back?: { label: () => s
       changed: () => void (example || keep(r)),
       example,
       moved: (to) => (ply = to),
-      train: () => {
-        const key = `game:${r.game.id}`;
-        showTrain((!example && openSet(key)) || newSet(key, { games: [{ review: r, side: r.side }], from: 'review', example }));
-      },
+      train: () => trainGame(r, example),
+      step: () => (example ? undefined : stepIn(openSet(`game:${r.game.id}`))),
       back,
     }),
     undefined,

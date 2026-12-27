@@ -14,7 +14,7 @@ import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { puzzlesFrom } from './view-train';
 import { badge, CLS, copy, fold, h, lineRow, LOUD, uncover, setEvalBar, svg } from './ui';
 
-type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void; example: boolean   /** Where the review was opened from in the middle of something. */
+type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void; /** Where an unfinished set about this game stopped. */ step: () => string | undefined; example: boolean   /** Where the review was opened from in the middle of something. */
   back?: { label: () => string; go: () => void };
 };
 
@@ -213,11 +213,16 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     );
   }
 
+  function retry() {
+    const step = actions.step();
+    return step ? `${t.home.goOn}: ${step}` : t.game.retry;
+  }
+
   /** Where to go from here: the next moment, then the mistakes as puzzles, then the summary. */
   function onward() {
     const at = moments.findIndex((m) => m.ply === ply);
     const next = moments.find((m) => m.ply > ply);
-    const [label, act]: [string, () => void] = next ? [t.game.nextMoment, () => nextMoment(1)] : mistakes() ? [t.game.retry, actions.train] : [t.game.toSummary, () => go(0)];
+    const [label, act]: [string, () => void] = next ? [t.game.nextMoment, () => nextMoment(1)] : mistakes() ? [retry(), actions.train] : [t.game.toSummary, () => go(0)];
     const on = () => h('button', { class: `btn advance${at < 0 ? '' : ' primary'}`, onclick: act }, label);
     if (next || at >= 0) way.replaceChildren(on());
     return h(
@@ -328,11 +333,11 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h('h3', {}, t.game.keyMoments),
       ...moments.map((m) => {
         const motif = isError(m.cls) ? motifOf(m) : 'other';
+        const about = isError(m.cls) && idea(m);
         return h(
           'button',
           { onclick: () => go(m.ply) },
           badge(m.cls, false),
-        const about = isError(m.cls) && idea(m);
           h('b', {}, numbered(m)),
           h('span', {}, motif !== 'other' ? t.stats.motifs[motif] : about ? t.game.ideas[about] : t.cls[m.cls]),
           h('small', {}, `${formatScore(m.before)} → ${formatScore(m.after)}`),
@@ -407,6 +412,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   const mistakes = () => r.own !== false && puzzlesFrom([{ review: r, side: r.side }]).length;
 
   function summary() {
+    const walk = () => h('button', { class: 'btn primary advance', onclick: () => nextMoment(1) }, t.game.moments);
+    if (moments.length) way.replaceChildren(walk());
     const count = (c: Color, cls: Cls) => r.moves.filter((m) => m.color === c && m.cls === cls).length;
     const rows = (Object.keys(CLS) as Cls[]).filter((cls) => cls === 'brilliant' || (cls !== 'forced' && (count('w', cls) || count('b', cls))));
     const jump = (c: Color, cls: Cls) => {
@@ -428,8 +435,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h(
         'div',
         { class: 'row' },
-        moments.length ? h('button', { class: 'btn primary', onclick: () => nextMoment(1) }, t.game.moments) : null,
-        mistakes() ? h('button', { class: 'btn', onclick: actions.train }, t.game.retry) : null,
+        moments.length ? walk() : null,
+        mistakes() ? h('button', { class: 'btn', onclick: actions.train }, retry()) : null,
       ),
       momentRows(),
       fold('review', t.game.details, h(

@@ -128,7 +128,7 @@ async function rareCases() {
   await other.page.reload();
   // The long name must not push a phone screen wide; the language switch must not lose the move.
   await other.page.click(`.game >> text=${LONG}`);
-  await other.page.click('text=Go through key moments');
+  await other.page.click('text=Go through key moments >> visible=true');
   await other.page.waitForSelector('.verdict');
   const move = await other.page.textContent('.verdict b');
   await other.shot('edge-mobile');
@@ -408,6 +408,20 @@ async function hint() {
   await page.click('nav >> text=Statistics');
   await page.click('nav >> text=Training');
   assert.equal(await page.locator('text=Hint').count(), 0, 'the hint is still given');
+  // A set is about one side: after a correction it is not offered, neither in the game nor on the first page.
+  await page.click('text=/open the review$/');
+  await page.click('.controls button >> nth=0');
+  const goOn = page.locator('text=/^Continue/');
+  await page.waitForSelector('.summary >> text=/^Continue: position 1 of/');
+  await page.selectOption('.right select', 'b');
+  assert.equal(await goOn.count(), 0);
+  await page.click('nav >> text=Games');
+  await page.waitForSelector('.game');
+  assert.equal(await goOn.count(), 0);
+  await page.locator('.game').first().click();
+  await page.selectOption('.right select', 'w');
+  await page.click('.summary >> text=/^Continue: position 1 of/');
+  await page.waitForSelector('.dots');
   await page.evaluate(() => { window.setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }; });
   await page.click('text=Show the answer');
   await page.waitForSelector('text=did not save your training progress');

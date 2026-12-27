@@ -243,7 +243,7 @@ function focusOn(s: Stats, train: (m: Motif) => void, { open, step }: Actions): 
         s.insight.kind !== 'even' && insight(s),
       ].filter(Boolean).join(' '),
     ),
-    h('button', { class: `btn${stopped || ready ? ' primary' : ''}`, onclick: () => train(top.motif) }, stopped ? `${t.home.goOn}: ${stopped.toLowerCase()}` : ready ? t.stats.practice(Math.min(SESSION, ready)) : t.stats.early),
+    h('button', { class: `btn${stopped || ready ? ' primary' : ''}`, onclick: () => train(top.motif) }, stopped ? `${t.home.goOn}: ${stopped}` : ready ? t.stats.practice(Math.min(SESSION, ready)) : t.stats.early),
     h('p', { class: 'muted' }, [t.stats.plan(same.length, due.length, fresh.length, later.length), !ready && t.stats.nextOne(t.train.returns(loadProgress()[later[0].id].due - today()))].filter(Boolean).join(' ')),
   ];
 }

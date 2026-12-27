@@ -108,6 +108,7 @@ try {
   assert.equal(await page.locator('text=Hint').count(), 0);
   await page.click('nav >> text=Games');
   await page.waitForSelector('text=You are in the middle of a set');
+  await page.waitForSelector('text=/, position 1 of/');
   // Another set does not push it out, and neither does a reload.
   await page.locator('.game').first().click();
   await page.click('text=Retry mistakes');
@@ -155,6 +156,7 @@ try {
   console.log('ok');
 } catch (e) {
   await shot('failure-stats');
+  console.log('on the screen:', (await page.innerText('body')).slice(0, 900));
   console.log('page errors:', errors);
   throw e;
 } finally {

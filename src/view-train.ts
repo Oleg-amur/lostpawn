@@ -25,7 +25,7 @@ const SHOWN = 8;
 type Try = { uci: string; san: string; cls: Cls; loss: number; after: Score; line: string[] };
 
 /** The puzzle on the board. Once solved or shown it stays open for trying other moves. */
-type Current = { p: Puzzle; tries: Try[]; wrong: number; state: 'open' | 'solved' | 'shown'; searched: boolean; hinted: boolean; /** Goes up when a move still being checked no longer matters. */ turn: number };
+type Current = { p: Puzzle; tries: Try[]; wrong: number; state: 'open' | 'solved' | 'shown'; searched: boolean; hinted: boolean; /** The move that solved it. */ by?: string; /** Goes up when a move still being checked no longer matters. */ turn: number };
 
 /** A review and the side whose mistakes to train. */
 export type Source = { review: Review; side: Color };
@@ -189,6 +189,11 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     const c: Current = (now = session.current = saved ?? { p, tries: [], wrong: 0, state: 'open', searched: false, hinted: false, turn: 0 });
     board = new Board(p.move.color, (uci) => void check(c, uci));
     boardBox.replaceChildren(board.el);
+    const solved = c.tries.find((x) => x.uci === c.by);
+    if (saved && solved) {
+      draw(c, praise(c, solved), 'ok');
+      return go(c, solved, 1);
+    }
     if (saved && c.state !== 'open') {
       draw(c, `${t.train.answer(p.move.best!.san)} ${meaning(c, c.tries[0])}`);
       return go(c, c.tries[0], 1);
@@ -216,7 +221,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     if (example) row.push([t.train.ownGame, home]);
     if (more.length) row.push([t.train.more5(due.length, fresh.length), () => begin(more)]);
     const left = other();
-    if (left) row.push([`${t.home.goOn}: ${left.step.toLowerCase()}`, left.go]);
+    if (left) row.push([`${t.home.goOn}: ${left.step}`, left.go]);
     if (!puzzles.length) row.push([t.train.anyway, () => begin(choose(true))]);
     if (back) row.push([from === 'stats' ? t.train.toStats : t.train.toReview, back]);
     else if (!example) row.push([t.train.toGames, home]);
@@ -318,12 +323,12 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
 
   function mark() {
     for (const back of el.querySelectorAll<HTMLElement>('.back')) back.hidden = !shown?.at;
+    for (const x of panel.querySelectorAll<HTMLElement>('.try')) x.classList.toggle('playing', !!shown && shown.at > 1 && x.dataset.uci === shown.line.uci);
     for (const b of panel.querySelectorAll<HTMLElement>('.line button')) {
       const on = shown && shown.at > 0 && b.dataset.at === `${shown.line.uci} ${shown.at}`;
       if (on) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
     }
-    for (const x of panel.querySelectorAll<HTMLElement>('.try')) x.classList.toggle('playing', !!shown && shown.at > 1 && x.dataset.uci === shown.line.uci);
   }
 
   function draw(c: Current, text: string, kind = '') {
@@ -428,6 +433,11 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     go(c, c.tries[0], 1);
   }
 
+  function praise(c: Current, x: Try) {
+    const { uci, san } = c.p.move.best!;
+    return `${x.uci === uci ? t.train.right(san) : t.train.alsoGood(x.san, san)} ${meaning(c, x)}`;
+  }
+
   async function check(c: Current, uci: string) {
     const { p } = c;
     const best = p.move.best!;
@@ -448,12 +458,13 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     add(c, tried);
     const good = tried.loss <= TOLERANCE;
     if (good && c.state === 'open') {
+      c.by = uci;
       finish(c, 'solved');
     }
     if (!good && c.state === 'open') c.wrong++;
     const { san } = tried;
     const text = good
-      ? `${uci === best.uci ? t.train.right(san) : t.train.alsoGood(san, best.san)} ${meaning(c, tried)}`
+      ? praise(c, tried)
       : c.state !== 'open' ? t.train.weaker(san, best.san)
       : uci === p.move.uci ? t.train.same
       : c.wrong > 1 ? t.train.wrongHint(san) : t.train.wrong(san);
