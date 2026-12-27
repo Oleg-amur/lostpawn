@@ -108,6 +108,23 @@ try {
   assert.equal(await page.locator('text=Hint').count(), 0);
   await page.click('nav >> text=Games');
   await page.waitForSelector('text=You are in the middle of a set');
+  // Another set does not push it out, and neither does a reload.
+  await page.locator('.game').first().click();
+  await page.click('text=Retry mistakes');
+  await page.click('text=Hint');
+  await page.reload();
+  await page.click('nav >> text=Statistics');
+  await page.click('text=/^Continue: position 1 of/');
+  await page.waitForSelector('.feedback');
+  assert.equal(await page.locator('text=Hint').count(), 0);
+  // Other games are another set.
+  await page.click('nav >> text=Statistics');
+  await page.locator('.filter button', { hasText: 'Rapid' }).click();
+  await page.waitForSelector('.tiles');
+  assert.equal(await page.locator('text=/^Continue: position/').count(), 0);
+  await page.locator('.filter button', { hasText: 'All' }).click();
+  await page.waitForSelector('text=/^Continue: position 1 of/');
+  await page.click('nav >> text=Games');
   await page.waitForSelector('.game .badge');
   await shot('home-reviewed');
 

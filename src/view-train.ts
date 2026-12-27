@@ -91,6 +91,33 @@ export const newSession = (): Session => ({ puzzles: [], outcomes: [], returned:
 /** Begun but not finished: something was solved, tried or hinted at. */
 export const unfinished = ({ puzzles, outcomes, current: c }: Session) =>
   outcomes.length < puzzles.length && (!!outcomes.length || !!c && (c.hinted || !!c.tries.length || c.state !== 'open'));
+
+/** A session as text for the browser's storage, and back. */
+export const packSession = ({ puzzles, outcomes, returned, before, current }: Session) => ({
+  puzzles: puzzles.map((p) => p.id),
+  outcomes,
+  returned: [...returned].map((p) => p.id),
+  before: before && [...before].map(([p, o]) => [p.id, o] as const),
+  current: current && { ...current, p: undefined },
+});
+export function unpackSession(data: ReturnType<typeof packSession>, reviews: Map<string, Review>): Session {
+  const found = new Map(
+    data.puzzles.map((id) => {
+      const cut = id.lastIndexOf('#');
+      const review = reviews.get(id.slice(0, cut))!;
+      return [id, { id, review, move: review.moves[Number(id.slice(cut + 1)) - 1] }] as const;
+    }),
+  );
+  const puzzles = [...found.values()];
+  return {
+    puzzles,
+    outcomes: data.outcomes,
+    returned: new Set(data.returned.map((id) => found.get(id)!)),
+    before: data.before && new Map(data.before.flatMap(([id, o]) => (found.has(id) ? [[found.get(id)!, o] as const] : []))),
+    current: data.current && { ...data.current, p: puzzles[data.outcomes.length] },
+  };
+}
+
 export const stepOf = ({ puzzles, outcomes }: Session) => t.train.step(Math.min(outcomes.length + 1, puzzles.length), puzzles.length);
 
 type Options = {
@@ -105,9 +132,13 @@ type Options = {
   from?: 'review' | 'stats';
   /** The example game: nothing is written down. */
   example?: boolean;
+  /** Called after every change of the session. */
+  changed: () => void;
+  /** Another set that was left unfinished. */
+  other: () => { step: string; go: () => void } | undefined;
 };
 
-export function trainView(sources: Source[], session: Session, { openReview, home, chosen = false, only, back, from, example }: Options): View {
+export function trainView(sources: Source[], session: Session, { openReview, home, chosen = false, only, back, from, example, changed, other }: Options): View {
   const all = puzzlesFrom(sources).filter((p) => !only || only.test(p.move));
   if (!all.length) {
     return {
@@ -132,7 +163,9 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
 
   const boardBox = h('div', { class: 'stage' });
   const panel = h('div', { class: 'right' });
-  const el = h('section', { class: 'review train' }, h('div', { class: 'left' }, boardBox), panel);
+  /** On a phone the buttons stand at the bottom of the screen. */
+  const bar = h('div', { class: 'way' });
+  const el = h('section', { class: 'review train' }, h('div', { class: 'left' }, boardBox), panel, bar);
 
   function choose(anyway = chosen): Puzzle[] {
     const { due, fresh, later } = sortOut(all);
@@ -160,7 +193,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       draw(c, `${t.train.answer(p.move.best!.san)} ${meaning(c, c.tries[0])}`);
       return go(c, c.tries[0], 1);
     }
-    draw(c, t.train.task(numbered(p.move)));
+    draw(c, c.hinted ? t.train.hinted : t.train.task(numbered(p.move)));
     if (saved) return toStart(c);
     // The rival's move is played out first: it is part of the question.
     const before = p.review.moves[p.move.ply - 2];
@@ -171,6 +204,8 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
 
   function summary() {
     boardBox.replaceChildren();
+    bar.replaceChildren();
+    changed();
     const { puzzles, outcomes, returned, before } = session;
     const missed = puzzles.filter((_, i) => outcomes[i] !== 'clean');
     const solved = outcomes.filter((o) => o !== 'missed').length;
@@ -180,6 +215,8 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     if (!progressSaved() && !example) row.push([t.train.saveAgain, () => (saveProgress() ? summary() : toast(t.errors.progress, 10_000))]);
     if (example) row.push([t.train.ownGame, home]);
     if (more.length) row.push([t.train.more5(due.length, fresh.length), () => begin(more)]);
+    const left = other();
+    if (left) row.push([`${t.home.goOn}: ${left.step.toLowerCase()}`, left.go]);
     if (!puzzles.length) row.push([t.train.anyway, () => begin(choose(true))]);
     if (back) row.push([from === 'stats' ? t.train.toStats : t.train.toReview, back]);
     else if (!example) row.push([t.train.toGames, home]);
@@ -280,8 +317,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
   }
 
   function mark() {
-    const back = panel.querySelector<HTMLElement>('.back');
-    if (back) back.hidden = !shown?.at;
+    for (const back of el.querySelectorAll<HTMLElement>('.back')) back.hidden = !shown?.at;
     for (const b of panel.querySelectorAll<HTMLElement>('.line button')) {
       const on = shown && shown.at > 0 && b.dataset.at === `${shown.line.uci} ${shown.at}`;
       if (on) b.setAttribute('aria-current', 'true');
@@ -297,8 +333,14 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       c.turn++;
       toStart(c);
     };
-    const back = h('button', { class: 'btn back', hidden: true, onclick: again }, t.train.another);
-    const btn = (label: string, onclick: () => void, primary = false) => h('button', { class: `btn${primary ? ' primary' : ''}`, onclick }, label);
+    const btn = (label: string, onclick: () => void, kind = '') => h('button', { class: `btn ${kind}`, onclick }, label);
+    const goOn = () => btn(t.train.next, () => leave(c), 'primary advance');
+    const search = () => [
+      c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c)),
+      btn(t.train.show, () => reveal(c)),
+      h('button', { class: 'btn back', hidden: true, onclick: again }, t.train.another),
+    ];
+    bar.replaceChildren(...(open ? search().filter((b) => b !== null) : [goOn()]));
     panel.scrollTop = 0;
     requestAnimationFrame(() => uncover(panel));
     panel.replaceChildren(
@@ -306,12 +348,13 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       open ? h('h1', {}, p.move.color === 'w' ? t.train.white : t.train.black) : '',
       h('p', { class: `feedback ${kind}`, role: 'status' }, text),
       // While looking for the move the buttons come first; with the answer the comparison does.
-      open ? h('div', { class: 'row' }, c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c)), btn(t.train.show, () => reveal(c)), back) : '',
+      open ? h('div', { class: 'row search' }, ...search()) : '',
       c.tries.length ? h('div', { class: 'tries' }, ...c.tries.map((x) => card(c, x, text))) : '',
-      open ? '' : h('div', { class: 'row' }, btn(t.train.next, () => leave(c), true), btn(t.train.another, again), c.searched ? null : btn(t.train.more, () => void more(c))),
+      open ? '' : h('div', { class: 'row' }, goOn(), btn(t.train.another, again), c.searched ? null : btn(t.train.more, () => void more(c))),
       h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply, () => t.train.backTo(step())) }, t.train.open(game.white, game.black)),
     );
     mark();
+    changed();
   }
 
   /** Where a tried move leads, in words. */

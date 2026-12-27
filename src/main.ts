@@ -7,15 +7,16 @@ import { readReviews } from './backup';
 import { Batch } from './batch';
 import { analyseAll } from './engine';
 import { APP, lang, LANGS, setLang, t, type Lang } from './i18n';
+import { savedMode, savedPeriod } from './filter';
 import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
 import { setSound, soundOn } from './sound';
-import { newSession, nextDay, stepOf, trainView, unfinished, waiting, type Session, type Source } from './view-train';
+import { newSession, nextDay, packSession, stepOf, trainView, unfinished, unpackSession, waiting, type Session, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, sideOf, type Motif } from './stats';
 import { today } from './progress';
-import { getItem, loadReviews, saveReview } from './store';
+import { getItem, loadReviews, saveReview, setItem } from './store';
 import { h, svg, toast } from './ui';
 import type { Color, Game, Review, ReviewedMove } from './types';
 
@@ -107,7 +108,7 @@ function show(view: View, tab?: Tab, again?: () => void) {
 }
 
 function showHome() {
-  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()), open: openStep() }) };
+  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()), open: stepIn(openSet()) }) };
   show(homeView(reviews, actions), 'home', showHome);
 }
 
@@ -143,34 +144,90 @@ async function showExample() {
   }
 }
 
-/** The set being solved, to go on with from the menu on the same day. */
-let started: { session: Session; motif?: Motif; day: number; nick: string; resume: () => void } | undefined;
-
-/** The unfinished set, or only when it is about this kind of mistake. */
-const openSet = (motif?: Motif) =>
-  started && unfinished(started.session) && started.day === today() && started.nick === getItem('nick') && (!motif || motif === started.motif) ? started : undefined;
-const openStep = (motif?: Motif) => {
-  const set = openSet(motif);
-  return set && stepOf(set.session);
+/** A set of puzzles and where it was started. */
+type TrainSet = {
+  /** Which mistakes it is about; the same choice goes on with the same set. */
+  key: string;
+  games?: Source[];
+  motif?: Motif;
+  from?: 'review' | 'stats';
+  example?: boolean;
+  session: Session;
+  day: number;
+  nick: string;
 };
 
-function openTrain() {
-  (openSet()?.resume ?? showTrain)();
+/** Unfinished sets of today, the last one used first. They survive a reload. */
+let sets: TrainSet[] = [];
+const MAX_SETS = 5;
+
+const goesOn = (s: TrainSet) => s.day === today() && s.nick === getItem('nick') && unfinished(s.session);
+const openSet = (key?: string) => sets.find((s) => goesOn(s) && (!key || s.key === key));
+const stepIn = (set?: TrainSet) => set && stepOf(set.session);
+
+/** Called whenever a set changes: begun ones are kept, finished ones forgotten. */
+function keepSet(set: TrainSet) {
+  if (set.example) return;
+  sets = sets.filter((s) => s.key !== set.key && goesOn(s));
+  if (goesOn(set)) sets = [set, ...sets].slice(0, MAX_SETS);
+  setItem('sets', JSON.stringify(sets.map(({ games, session, ...rest }) => ({ ...rest, games: games?.map((g) => [g.review.game.id, g.side]), session: packSession(session) }))));
 }
 
-type From = { from: 'review' | 'stats'; back: () => void; example?: boolean };
+function loadSets() {
+  type Packed = Omit<TrainSet, 'games' | 'session'> & { games?: [string, Color][]; session: ReturnType<typeof packSession> };
+  const unpack = ({ games, session, ...rest }: Packed): TrainSet => ({
+    ...rest,
+    games: games?.flatMap(([id, side]) => (reviews.has(id) ? [{ review: reviews.get(id)!, side }] : [])),
+    session: unpackSession(session, reviews),
+  });
+  let saved: Packed[] = [];
+  try {
+    saved = JSON.parse(getItem('sets') || '[]');
+  } catch {
+    // Not ours or cut short: start with none.
+  }
+  sets = saved.flatMap((s) => {
+    try {
+      return [unpack(s)];
+    } catch {
+      // A review it needs is gone: this set starts anew.
+      return [];
+    }
+  });
+}
 
-/** All puzzles, those of the given games, or only one kind of mistake in them. */
-function showTrain(games?: Source[], motif?: Motif, from?: From, session = newSession()) {
-  const resume = () => showTrain(games, motif, from, session);
-  if (!from?.example) started = { session, motif, day: today(), nick: getItem('nick'), resume };
-  const only = motif && { label: t.stats.motifs[motif], test: (m: ReviewedMove) => motifOf(m) === motif };
-  const openReview = (r: Review, ply: number, label: () => string) => showReview(r, ply, from?.example, { label, go: resume });
-  show(trainView(games ?? allSources(), session, { openReview, home: showHome, chosen: !!games, only, ...from }), 'train', resume);
+const openTrain = () => showTrain(openSet() ?? newSet('all'));
+const newSet = (key: string, rest: Partial<TrainSet> = {}): TrainSet => ({ key, session: newSession(), day: today(), nick: getItem('nick'), ...rest });
+
+function showTrain(set: TrainSet) {
+  const { games, motif, from, example, session } = set;
+  const resume = () => showTrain(set);
+  const back = { review: () => showReview(games![0].review, 0, example), stats: showStats };
+  show(
+    trainView(games ?? allSources(), session, {
+      openReview: (r, ply, label) => showReview(r, ply, example, { label, go: resume }),
+      home: showHome,
+      chosen: !!games,
+      only: motif && { label: t.stats.motifs[motif], test: (m: ReviewedMove) => motifOf(m) === motif },
+      from,
+      back: from && back[from],
+      example,
+      changed: () => keepSet(set),
+      other: () => {
+        const left = example ? undefined : sets.find((s) => s !== set && goesOn(s));
+        return left && { step: stepOf(left.session), go: () => showTrain(left) };
+      },
+    }),
+    'train',
+    resume,
+  );
 }
 
 function showStats() {
-  show(statsView(reviews, batch, { open: showReview, train: (motif, games) => (openSet(motif)?.resume ?? (() => showTrain(games, motif, { from: 'stats', back: showStats })))(), step: openStep, home: showHome }), 'stats', showStats);
+  // The same kind of mistake in other games is another set.
+  const key = (motif: Motif) => `stats:${motif}:${savedMode()}:${savedPeriod()}`;
+  const train = (motif: Motif, games: Source[]) => showTrain(openSet(key(motif)) ?? newSet(key(motif), { games, motif, from: 'stats' }));
+  show(statsView(reviews, batch, { open: showReview, train, step: (motif) => stepIn(openSet(key(motif))), home: showHome }), 'stats', showStats);
 }
 
 let warned = false;
@@ -190,7 +247,10 @@ function showReview(r: Review, ply = 0, example = false, back?: { label: () => s
       changed: () => void (example || keep(r)),
       example,
       moved: (to) => (ply = to),
-      train: () => showTrain([{ review: r, side: r.side }], undefined, { from: 'review', back: () => showReview(r, 0, example), example }),
+      train: () => {
+        const key = `game:${r.game.id}`;
+        showTrain((!example && openSet(key)) || newSet(key, { games: [{ review: r, side: r.side }], from: 'review', example }));
+      },
       back,
     }),
     undefined,
@@ -279,4 +339,5 @@ for (const r of await loadReviews()) {
   reviews.set(r.game.id, r);
 }
 await restore(getItem('nick'));
+loadSets();
 showHome();
