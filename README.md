@@ -2,7 +2,7 @@
 
 Free chess game review that runs entirely in the browser. Enter a chess.com username, a lichess link or a PGN and get every move graded and explained, puzzles from your own mistakes, and statistics over many games. Interface in English, Ukrainian and Russian.
 
-There is no server: Stockfish 19 (lite) runs on your device, and games and reviews stay in the browser (IndexedDB), tied to the site's address.
+There is no server: Stockfish 19 (lite) runs on your device, and games and reviews stay in the browser (IndexedDB), tied to the site's address. A backup file on the Games page moves them elsewhere.
 
 ```
 npm install
@@ -11,6 +11,7 @@ npm run build                              # static site in dist/
 npm test                                   # logic
 npm run build && node test/e2e.mjs         # review and training in a headless browser
 npm run build && node test/e2e-stats.mjs   # filter, batch review, statistics, languages
+npm run build && node test/e2e-edge.mjs    # broken downloads, promotions, backup
 ```
 
 ## How moves are graded

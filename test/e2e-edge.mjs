@@ -1,0 +1,117 @@
+// Usage: npm run build && node test/e2e-edge.mjs [screenshot dir]
+// Failures and rare cases: broken engine download, promotions, no username, training scope, backup.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { preview } from 'vite';
+import { chromium } from 'playwright';
+
+const shots = process.argv[2];
+const port = Number(process.env.PORT ?? 4199);
+const server = await preview({ preview: { port, strictPort: true } });
+const browser = await chromium.launch();
+const LONG = 'W'.repeat(20);
+const MATE = `[White "Me"]\n[Black "${LONG}"]\n[WhiteElo "1200"]\n[BlackElo "1200"]\n[Date "2026.12.20"]\n[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1`;
+const STALEMATE = '[White "Me"]\n[Black "Rival"]\n[Date "2026.12.21"]\n[Result "1/2-1/2"]\n[SetUp "1"]\n[FEN "8/k1P5/2K5/8/8/8/8/8 w - - 0 1"]\n\n1. c8=Q 1/2-1/2';
+
+async function open(viewport = { width: 1280, height: 860 }) {
+  const page = await browser.newPage({ locale: 'en-US', viewport });
+  page.setDefaultTimeout(15_000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.clock.setFixedTime(new Date('2026-12-27T12:00:00Z'));
+  const paste = async (pgn) => {
+    await page.click('nav >> text=Games');
+    await page.click('text=Paste a link or PGN');
+    await page.fill('#pgn', pgn);
+    await page.click('text=Review >> nth=0');
+  };
+  return { page, errors, paste, shot: (name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }) };
+}
+
+async function brokenEngine() {
+  const { page, paste } = await open();
+  await page.route('**/stockfish.wasm', (r) => r.fulfill({ status: 404, body: '' }));
+  await page.goto(`http://localhost:${port}/`);
+  await paste(MATE);
+  await page.waitForSelector('text=Stockfish did not load');
+  await page.unroute('**/stockfish.wasm');
+  await page.click('.loading .btn.primary');
+  await page.waitForSelector('.summary');
+}
+
+async function rareCases() {
+  const { page, errors, paste, shot } = await open();
+  await page.goto(`http://localhost:${port}/`);
+  await paste(MATE);
+  await page.waitForSelector('.summary');
+  assert.match(await page.textContent('.summary .outcome'), /0-1 · Checkmate/);
+  assert.match(await page.getAttribute('.moves button[data-ply="3"]', 'aria-label'), /Blunder|Miss/);
+  await paste(STALEMATE);
+  await page.waitForSelector('.summary');
+  await shot('edge-summary');
+
+  // Only this game's mistake; the queen is the wrong piece, the rook the right one.
+  await page.click('text=Retry mistakes');
+  await page.waitForSelector('text=1 of 1 left');
+  const promote = async (piece) => {
+    const box = await page.locator('cg-board').boundingBox();
+    const at = (rank) => [box.x + (2.5 * box.width) / 8, box.y + ((8.5 - rank) * box.height) / 8];
+    await page.mouse.click(...at(7));
+    await page.mouse.click(...at(8));
+    await page.waitForSelector('.promotion');
+    await shot('edge-promotion');
+    if (piece) await page.click(`.promotion [aria-label="${piece}"]`);
+    else await page.keyboard.press('Escape');
+  };
+  await promote('');
+  await page.waitForSelector('text=Find a stronger move');
+  await promote('Queen');
+  await page.waitForSelector('text=That is the move from the game');
+  await promote('Rook');
+  await page.waitForSelector('.feedback.ok');
+  assert.match(await page.textContent('.feedback'), /Yes, c8=R.*In the game: 1\.c8=Q/);
+
+  // Statistics agree with each other when no username is known.
+  await page.click('nav >> text=Statistics');
+  await page.waitForSelector('text=Based on reviewed games: 2 of 2');
+  assert.match(await page.textContent('.results h2'), /2 games/);
+  await page.click('button.bar');
+  await page.waitForSelector('.train, .empty');
+
+  // A backup moves everything to another browser.
+  await page.click('nav >> text=Games');
+  await page.click('text=Backup');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('text=Save to a file')]);
+  const json = await readFile(await download.path(), 'utf8');
+  assert.deepEqual(errors, []);
+
+  const other = await open({ width: 320, height: 640 });
+  await other.page.goto(`http://localhost:${port}/`);
+  await other.page.click('text=Backup');
+  const load = (text) => other.page.setInputFiles('input[type=file]', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+  await load(json.replace('"id":', '"url":"javascript:alert(1)","id":'));
+  await other.page.waitForSelector('text=not a Lost Pawn backup');
+  assert.equal(await other.page.locator('.game').count(), 0);
+  await load(json);
+  await other.page.waitForSelector('text=Loaded: 2 reviews');
+  await other.page.reload();
+  // The long name must not push a phone screen wide; the language switch must not lose the move.
+  await other.page.click(`.game >> text=${LONG}`);
+  await other.page.click('text=Go through key moments');
+  await other.page.waitForSelector('.verdict');
+  const move = await other.page.textContent('.verdict b');
+  await other.shot('edge-mobile');
+  assert.ok((await other.page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'too wide on a phone');
+  await other.page.selectOption('.lang', 'uk');
+  await other.page.waitForSelector('.verdict');
+  assert.equal(await other.page.textContent('.verdict b'), move);
+  assert.deepEqual(other.errors, []);
+}
+
+try {
+  await Promise.all([brokenEngine(), rareCases()]);
+  console.log('ok');
+} finally {
+  await browser.close();
+  await server.close();
+}

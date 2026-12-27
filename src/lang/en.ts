@@ -117,6 +117,14 @@ export const en = {
     stronger: (san: string) => `${san} was stronger.`,
     scores: (a: string, b: string) => `Evaluation: ${a} → ${b}.`,
   },
+  backup: {
+    title: 'Backup',
+    text: 'Reviews are kept only in this browser. Save them to a file to move them or to be safe.',
+    save: 'Save to a file',
+    load: 'Load from a file',
+    done: (n: number) => `Loaded: ${plural(n, 'review', 'reviews')}.`,
+    bad: 'This file is not a Lost Pawn backup.',
+  },
   promotion: { title: 'Promote to', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' },
   train: {
     emptyTitle: 'Your mistakes will appear here',

@@ -79,7 +79,7 @@ input, textarea {
 .paste textarea { margin-top: .5rem; resize: vertical; }
 .error { color: #ff9a86; }
 .error:empty { display: none; }
-.paste .btn { margin-top: .5rem; }
+.paste .btn, .paste p { margin-top: .5rem; }
 .games { margin: .75rem 0 1rem; }
 .game {
   width: 100%;

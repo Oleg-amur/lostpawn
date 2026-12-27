@@ -1,16 +1,17 @@
 import { archive, loadOlder, refresh } from './archive';
 import { modeFilter, savedMode } from './filter';
+import { readBackup, writeBackup } from './backup';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { formatTimeControl, modeOf, openInput } from './sources';
 import { sideOf } from './stats';
 import { getItem, setItem } from './store';
 import type { Game, Review } from './types';
-import { badge, h } from './ui';
+import { badge, h, toast } from './ui';
 
 const PAGE = 50;
 
-export function homeView(reviews: Map<string, Review>, open: (g: Game) => void): View {
+export function homeView(reviews: Map<string, Review>, open: (g: Game) => void, add: (reviews: Review[]) => void): View {
   const nick = h('input', {
     id: 'nick',
     value: getItem('nick'),
@@ -142,6 +143,27 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
     }
   }
 
+  function saveBackup() {
+    const url = URL.createObjectURL(new Blob([writeBackup(reviews.values())], { type: 'application/json' }));
+    h('a', { href: url, download: `lostpawn-${new Date().toISOString().slice(0, 10)}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => void loadBackup() });
+  async function loadBackup() {
+    const picked = file.files?.[0];
+    if (!picked) return;
+    try {
+      const found = readBackup(await picked.text());
+      add(found);
+      toast(t.backup.done(found.length));
+      draw();
+    } catch {
+      toast(t.backup.bad);
+    }
+    file.value = '';
+  }
+
   draw();
   return {
     refresh: draw,
@@ -176,6 +198,19 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
       list,
       status,
       more,
+      h(
+        'details',
+        { class: 'paste' },
+        h('summary', {}, t.backup.title),
+        h('p', { class: 'muted' }, t.backup.text),
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { class: 'btn', onclick: saveBackup }, t.backup.save),
+          h('button', { class: 'btn', onclick: () => file.click() }, t.backup.load),
+        ),
+        file,
+      ),
     ),
   };
 }

@@ -86,7 +86,17 @@ function show(view: View, tab?: Tab, again?: () => void) {
 }
 
 function showHome() {
-  show(homeView(reviews, openGame), 'home', showHome);
+  show(homeView(reviews, openGame, restoreReviews), 'home', showHome);
+}
+
+/** Adds reviews from a backup file, keeping the deeper one where both exist. */
+function restoreReviews(found: Review[]) {
+  for (const r of found) {
+    if ((reviews.get(r.game.id)?.nodes ?? 0) >= r.nodes) continue;
+    regrade(r);
+    reviews.set(r.game.id, r);
+    void keep(r);
+  }
 }
 
 /** All puzzles, those of the given games, or only one kind of mistake in them. */
