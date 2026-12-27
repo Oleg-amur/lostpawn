@@ -1,32 +1,35 @@
 import { regrade } from './review';
-import { getItem, setItem } from './store';
+import { loadDays, loadProgress, mergeProgress, today, type Progress } from './progress';
 import type { Review, ReviewedMove } from './types';
 import { CLS } from './ui';
 
-type Backup = { app: 'lostpawn'; version: 1; reviews: Review[]; solved: string[] };
+/** `solved` is what files from before repetition had instead of `progress`. */
+type Backup = { app: 'lostpawn'; version: 1; reviews: Review[]; progress?: Progress; days?: number[]; solved?: string[] };
 
-/** Everything that cannot be downloaded again: reviews and solved puzzles. */
+/** Everything that cannot be downloaded again: reviews and training progress. */
 export function writeBackup(reviews: Iterable<Review>): string {
-  const backup: Backup = { app: 'lostpawn', version: 1, reviews: [...reviews], solved: solved() };
+  const backup: Backup = { app: 'lostpawn', version: 1, reviews: [...reviews], progress: loadProgress(), days: loadDays() };
   return JSON.stringify(backup);
 }
 
-/** Reads a backup file and adds its solved puzzles. Throws before changing anything when the file is something else. */
+/** Reads a backup file and adds its training progress. Throws before changing anything when the file is something else. */
 export function readBackup(text: string): Review[] {
   const data = JSON.parse(text) as Backup;
-  if (data?.app !== 'lostpawn' || data.version !== 1 || !data.reviews.every(isReview)) throw new Error('Not a backup');
-  data.reviews.forEach(regrade);
-  const extra = Array.isArray(data.solved) ? data.solved.filter((id) => typeof id === 'string') : [];
-  setItem('solved', JSON.stringify([...new Set([...solved(), ...extra])]));
-  return data.reviews;
+  const reviews = readReviews(data);
+  const old = Array.isArray(data.solved) ? data.solved.filter((id) => typeof id === 'string') : [];
+  const progress = Object.entries(data.progress ?? {}).filter(([, e]) => Number.isInteger(e?.level) && Number.isInteger(e.due));
+  mergeProgress(
+    { ...Object.fromEntries(old.map((id) => [id, { level: 1, due: today() + 3 }])), ...Object.fromEntries(progress) },
+    Array.isArray(data.days) ? data.days.filter(Number.isInteger) : [],
+  );
+  return reviews;
 }
 
-function solved(): string[] {
-  try {
-    return JSON.parse(getItem('solved') || '[]');
-  } catch {
-    return [];
-  }
+/** The checked reviews of a backup, brought up to the current rules. */
+export function readReviews(data: Backup): Review[] {
+  if (data?.app !== 'lostpawn' || data.version !== 1 || !data.reviews.every(isReview)) throw new Error('Not a backup');
+  data.reviews.forEach(regrade);
+  return data.reviews;
 }
 
 const text = (...values: unknown[]) => values.every((v) => typeof v === 'string');

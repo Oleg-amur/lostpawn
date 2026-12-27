@@ -1,0 +1,78 @@
+import { getItem, setItem } from './store';
+
+// What was trained: every puzzle remembers how often it was solved at once and when to show it again.
+type Entry = { level: number; due: number };
+export type Progress = Record<string, Entry>;
+
+/** Days until a solved puzzle returns, by how many times in a row it was solved. */
+const INTERVALS = [3, 7, 21, 60, 180];
+
+/** Local calendar day as a number, so that "tomorrow" starts at midnight and not 24 hours later. */
+export function today(now = new Date()): number {
+  return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000);
+}
+
+function read<T>(key: string, fallback: T): T {
+  try {
+    return (JSON.parse(getItem(key) || 'null') as T) ?? fallback;
+  } catch {
+    // Damaged storage: start over.
+    return fallback;
+  }
+}
+
+export function loadProgress(): Progress {
+  const progress = read<Progress>('progress', {});
+  // Before repetition there was only a list of solved puzzles.
+  const old = read<string[]>('solved', []);
+  if (old.length) {
+    for (const id of old) progress[id] ??= { level: 1, due: today() + INTERVALS[0] };
+    setItem('progress', JSON.stringify(progress));
+    setItem('solved', '');
+  }
+  return progress;
+}
+
+/** Notes the outcome: solved at once waits longer every time, anything else returns tomorrow. */
+export function record(id: string, clean: boolean, day = today()) {
+  const progress = loadProgress();
+  const level = clean ? (progress[id]?.level ?? 0) + 1 : 0;
+  progress[id] = { level, due: day + (clean ? INTERVALS[Math.min(level, INTERVALS.length) - 1] : 1) };
+  setItem('progress', JSON.stringify(progress));
+  const days = loadDays();
+  if (!days.includes(day)) setItem('days', JSON.stringify([...days, day]));
+}
+
+export const loadDays = () => read<number[]>('days', []);
+
+/** Days in a row with training, counting today or, while today is still open, up to yesterday. */
+export function streak(day = today(), days = loadDays()): number {
+  const done = new Set(days);
+  let n = 0;
+  for (let d = done.has(day) ? day : day - 1; done.has(d); d--) n++;
+  return n;
+}
+
+/** Joins progress from a backup, keeping what is further along. */
+export function mergeProgress(more: Progress, days: number[]) {
+  const progress = loadProgress();
+  for (const [id, e] of Object.entries(more)) if (e.level >= (progress[id]?.level ?? -1)) progress[id] = { level: e.level, due: e.due };
+  setItem('progress', JSON.stringify(progress));
+  setItem('days', JSON.stringify([...new Set([...loadDays(), ...days])].sort((a, b) => a - b)));
+}
+
+export type Pick<T> = { due: T[]; fresh: T[]; later: T[] };
+
+/** Splits puzzles into those to repeat now, new ones, and those whose day has not come. */
+export function sortOut<T extends { id: string }>(puzzles: T[], day = today()): Pick<T> {
+  const progress = loadProgress();
+  const out: Pick<T> = { due: [], fresh: [], later: [] };
+  for (const p of puzzles) {
+    const e = progress[p.id];
+    (e ? (e.due <= day ? out.due : out.later) : out.fresh).push(p);
+  }
+  const byDue = (a: T, b: T) => progress[a.id].due - progress[b.id].due;
+  out.due.sort(byDue);
+  out.later.sort(byDue);
+  return out;
+}

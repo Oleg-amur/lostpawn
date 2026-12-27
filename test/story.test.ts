@@ -1,0 +1,103 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadDays, loadProgress, mergeProgress, record, sortOut, streak } from '../src/progress';
+import { setItem } from '../src/store';
+import { keyMoments, storyOf } from '../src/story';
+import type { Cls, Review, Score } from '../src/types';
+
+const cp = (v: number): Score => ({ type: 'cp', v });
+
+/** A game given by its evaluations after every move, from the starting position on. */
+function game(scores: number[], result: string, side: 'w' | 'b' = 'w', termination = ''): Review {
+  const moves = scores.map((v, i) => {
+    const before = i ? scores[i - 1] : 20;
+    const color = i % 2 ? 'b' : 'w';
+    const lost = (color === 'w' ? before - v : v - before) / 10;
+    const cls: Cls = lost >= 20 ? 'blunder' : 'best';
+    return { ply: i + 1, color, before: cp(before), after: cp(v), cls, loss: Math.max(0, lost) };
+  });
+  return { game: { result, pgn: `[Termination "${termination}"]` }, side, moves } as unknown as Review;
+}
+
+describe('story of a game', () => {
+  it('names the mistake that threw a winning position away', () => {
+    const s = storyOf(game([20, 20, 30, 600, 600, 600, -500, -600], '0-1', 'w', 'rival won by resignation'));
+    expect(s?.kind).toBe('threw');
+    expect(s?.move?.ply).toBe(7);
+  });
+
+  it('sees the same game from the other side as a comeback', () => {
+    const s = storyOf(game([20, 20, 30, 600, 600, 600, -500, -600], '0-1', 'b', 'rival won by resignation'));
+    expect(s?.kind).toBe('comeback');
+    expect(s?.move?.ply).toBe(7);
+  });
+
+  it('tells a loss on time in an equal position from a lost one', () => {
+    expect(storyOf(game([20, 10, 20, 15], '0-1', 'w', 'rival won on time'))).toEqual({ kind: 'flagged' });
+    expect(storyOf(game([20, 10, -400, -500], '0-1', 'w', 'rival won on time'))?.kind).toBe('lost');
+  });
+
+  it('does not invent a decisive move', () => {
+    expect(storyOf(game([0, -50, -80, -120, -170, -220, -300, -380], '0-1', 'w', 'x won by checkmate'))).toEqual({ kind: 'lostSlowly', move: undefined });
+    expect(storyOf(game([20, 10], '*'))).toBeNull();
+    expect(storyOf(game([20, 10], '½-½'))?.kind).toBe('evenDraw');
+  });
+
+  it('keeps five key moments in the order of play, the decisive one among them', () => {
+    const r = game([-300, 300, -300, 300, -300, 300, -300, 300, -900, -900], '0-1', 'w', 'x won by resignation');
+    const plies = keyMoments(r).map((m) => m.ply);
+    expect(plies).toHaveLength(5);
+    expect(plies).toEqual([...plies].sort((a, b) => a - b));
+    expect(plies).toContain(storyOf(r)!.move!.ply);
+  });
+});
+
+describe('repetition', () => {
+  beforeEach(() => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) });
+  });
+
+  it('waits longer after every clean solve and starts over after a miss', () => {
+    const due = () => loadProgress().a.due;
+    record('a', true, 100);
+    expect(due()).toBe(103);
+    record('a', true, 103);
+    expect(due()).toBe(110);
+    record('a', false, 110);
+    expect(due()).toBe(111);
+    record('a', true, 111);
+    expect(due()).toBe(114);
+    for (let i = 0; i < 9; i++) record('a', true, 200);
+    expect(due()).toBe(380);
+  });
+
+  it('splits puzzles into due, new and later', () => {
+    record('a', false, 100);
+    record('b', true, 100);
+    const ids = (day: number) => Object.values(sortOut([{ id: 'a' }, { id: 'b' }, { id: 'c' }], day)).map((ps) => ps.map((p) => p.id).join(''));
+    expect(ids(100)).toEqual(['', 'c', 'ab']);
+    expect(ids(101)).toEqual(['a', 'c', 'b']);
+    expect(ids(103)).toEqual(['ab', 'c', '']);
+  });
+
+  it('counts days in a row, with today still open', () => {
+    expect(streak(10, [])).toBe(0);
+    expect(streak(10, [7, 8, 9])).toBe(3);
+    expect(streak(10, [7, 8, 9, 10])).toBe(4);
+    expect(streak(10, [7, 8])).toBe(0);
+  });
+
+  it('keeps puzzles solved before repetition existed', () => {
+    setItem('solved', '["old"]');
+    expect(loadProgress().old.level).toBe(1);
+    expect(loadProgress().old.level).toBe(1);
+  });
+
+  it('joins a backup without losing what is further along', () => {
+    record('a', true, 100);
+    record('a', true, 103);
+    mergeProgress({ a: { level: 1, due: 90 }, b: { level: 1, due: 95 } }, [90, 100]);
+    expect(loadProgress()).toEqual({ a: { level: 2, due: 110 }, b: { level: 1, due: 95 } });
+    expect(loadDays()).toEqual([90, 100, 103]);
+  });
+});

@@ -2,14 +2,15 @@ import { Chess } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
 import { leadsTo } from './explain';
-import { t } from './i18n';
+import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winFor } from './review';
-import { getItem, setItem } from './store';
+import { loadProgress, record, sortOut, streak } from './progress';
+import { motifOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { badge, h } from './ui';
 
-type Puzzle = { review: Review; move: ReviewedMove; id: string };
+export type Puzzle = { review: Review; move: ReviewedMove; id: string };
 
 /** Losing up to this much win probability still counts as solving it. */
 const TOLERANCE = 5;
@@ -36,32 +37,60 @@ export function puzzlesFrom(sources: Source[]): Puzzle[] {
     );
 }
 
+const SESSION = 5;
+
+/** New puzzles, the most telling first: a mistake with a clear reason beats a vague one, a recent game an old one. */
+function worthFirst(puzzles: Puzzle[]): Puzzle[] {
+  const games = [...new Set(puzzles.map((p) => p.review))];
+  // Finding the reason takes milliseconds, so only the newest are weighed.
+  const rated = puzzles.slice(0, 80).map((p) => ({
+    p,
+    worth: (motifOf(p.move) === 'other' ? 0 : 30) + Math.min(p.move.loss, 50) - games.indexOf(p.review) * 2,
+  }));
+  const taken = new Map<Review, number>();
+  const first: Puzzle[] = [];
+  const rest: Puzzle[] = [];
+  for (const { p } of rated.sort((x, y) => y.worth - x.worth)) {
+    const n = taken.get(p.review) ?? 0;
+    taken.set(p.review, n + 1);
+    (n < 2 ? first : rest).push(p);
+  }
+  return [...first, ...rest, ...puzzles.slice(80)];
+}
+
+/** What is waiting in training: to repeat today, and new. */
+export function waiting(sources: Source[]): number {
+  const { due, fresh } = sortOut(puzzlesFrom(sources));
+  return due.length + fresh.length;
+}
+
+type Outcome = 'clean' | 'helped' | 'missed';
+
+/** `chosen`: the user asked for exactly these mistakes, so they are shown even when their day has not come. */
 export function trainView(
   sources: Source[],
   openReview: (r: Review, ply: number) => void,
   home: () => void,
+  chosen = false,
   only?: { label: string; test: (m: ReviewedMove) => boolean },
 ): View {
   const all = puzzlesFrom(sources).filter((p) => !only || only.test(p.move));
-  let solved = new Set<string>();
-  try {
-    solved = new Set(JSON.parse(getItem('solved') || '[]'));
-  } catch {
-    // Damaged storage: start over.
-  }
   if (!all.length) {
     return {
       el: h(
         'section',
         { class: 'empty' },
-        h('h1', {}, only ? t.train.noneTitle : t.train.emptyTitle),
-        h('p', {}, only ? t.train.noneText : t.train.emptyText),
+        h('h1', {}, chosen ? t.train.noneTitle : t.train.emptyTitle),
+        h('p', {}, chosen ? t.train.noneText : t.train.emptyText),
         h('button', { class: 'btn primary', onclick: home }, t.train.pick),
       ),
     };
   }
 
-  let queue = all.filter((p) => !solved.has(p.id));
+  let session: Puzzle[] = [];
+  let outcomes: Outcome[] = [];
+  /** A second go right after the answer proves little, so it is not recorded. */
+  let counts = true;
   let engine: Engine | undefined;
   let now: Current | undefined;
   let alive = true;
@@ -74,50 +103,76 @@ export function trainView(
   const panel = h('div', { class: 'right' });
   const el = h('section', { class: 'review train' }, h('div', { class: 'left' }, boardBox), panel);
 
+  function choose(anyway = chosen): Puzzle[] {
+    const { due, fresh, later } = sortOut(all);
+    return [...due, ...(sources.length > 1 ? worthFirst(fresh) : fresh), ...(anyway ? later : [])].slice(0, SESSION);
+  }
+
+  function begin(puzzles: Puzzle[], record = true) {
+    session = puzzles;
+    el.classList.remove('over');
+    outcomes = [];
+    counts = record;
+    next();
+  }
+
   function next() {
-    const p = queue[0];
     shown = now = undefined;
     board?.destroy();
     board = undefined;
-    if (!p) {
-      boardBox.replaceChildren();
-      panel.replaceChildren(
-        h('h1', {}, t.train.doneTitle),
-        h('p', {}, t.train.doneText(all.length)),
-        h(
-          'div',
-          { class: 'row' },
-          h('button', { class: 'btn primary', onclick: home }, t.train.toGames),
-          h(
-            'button',
-            {
-              class: 'btn',
-              onclick: () => {
-                for (const x of all) solved.delete(x.id);
-                save();
-                queue = [...all];
-                next();
-              },
-            },
-            t.train.again,
-          ),
-        ),
-      );
-      return;
-    }
+    const p = session[outcomes.length];
+    if (!p) return summary();
     const c: Current = (now = { p, tries: [], wrong: 0, state: 'open', searched: false });
     board = new Board(p.move.color, (uci) => void check(c, uci));
     boardBox.replaceChildren(board.el);
     draw(c, t.train.task(numbered(p.move)));
-    toStart(c);
+    // The rival's move is played out first: it is part of the question.
+    const before = p.review.moves[p.move.ply - 2];
+    if (!before) return toStart(c);
+    board.show({ fen: before.fenBefore, locked: true });
+    setTimeout(() => now === c && !shown && !c.tries.length && toStart(c), 450);
   }
 
-  const save = () => setItem('solved', JSON.stringify([...solved]));
+  function summary() {
+    boardBox.replaceChildren();
+    const missed = session.filter((_, i) => outcomes[i] !== 'clean');
+    const more = choose();
+    const row: [string, () => void][] = [];
+    if (missed.length) row.push([t.train.retry(missed.length), () => begin(missed, false)]);
+    if (more.length) row.push([t.train.moreFive, () => begin(more)]);
+    if (!session.length) row.push([t.train.anyway, () => begin(choose(true))]);
+    row.push([t.train.toGames, home]);
+    const days = streak();
+    const clean = session.length - missed.length;
+    const back = Object.entries(loadProgress()).filter(([id]) => all.some((p) => p.id === id)).map(([, e]) => e.due);
+    const text = session.length
+      ? missed.length ? (counts ? t.train.tomorrow : '') : t.train.allClean
+      : t.train.comeBack(formatDate(new Date(Math.min(...back) * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
+    el.classList.add('over');
+    panel.replaceChildren(
+      session.length ? dots() : '',
+      h('h1', {}, session.length ? t.train.result(clean, session.length) : t.train.doneTitle),
+      h('p', {}, text),
+      days > 1 ? h('p', { class: 'streak' }, t.train.streak(days)) : '',
+      h('div', { class: 'row' }, ...row.map(([label, onclick], i) => h('button', { class: `btn${i ? '' : ' primary'}`, onclick }, label))),
+    );
+  }
+
+  const dots = () =>
+    h(
+      'ol',
+      { class: 'dots', 'aria-label': t.train.step(Math.min(outcomes.length + 1, session.length), session.length) },
+      ...session.map((_, i) => h('li', { class: outcomes[i] ?? (i === outcomes.length ? 'now' : '') })),
+    );
 
   /** Puts the puzzle back on the board, ready for another move. */
   function toStart(c: Current) {
-    const { fenBefore, best } = c.p.move;
-    board!.show({ fen: fenBefore, hint: c.state === 'open' && c.wrong > 1 ? best!.uci.slice(0, 2) : undefined });
+    const { move, review } = c.p;
+    board!.show({
+      fen: move.fenBefore,
+      last: review.moves[move.ply - 2]?.uci,
+      hint: c.state === 'open' && c.wrong > 1 ? move.best!.uci.slice(0, 2) : undefined,
+    });
     if (shown) shown.at = 0;
     mark();
   }
@@ -133,6 +188,8 @@ export function trainView(
   }
 
   function mark() {
+    const back = panel.querySelector<HTMLElement>('.back');
+    if (back) back.hidden = !shown?.at;
     for (const b of panel.querySelectorAll<HTMLElement>('.line button')) {
       const on = shown && shown.at > 0 && b.dataset.at === `${shown.line.uci} ${shown.at}`;
       if (on) b.setAttribute('aria-current', 'true');
@@ -144,17 +201,18 @@ export function trainView(
     const { p } = c;
     const { game } = p.review;
     const open = c.state === 'open';
+    const back = h('button', { class: 'btn back', hidden: true, onclick: () => toStart(c) }, t.train.back);
     const btn = (label: string, onclick: () => void, primary = false) => h('button', { class: `btn${primary ? ' primary' : ''}`, onclick }, label);
     panel.replaceChildren(
-      h('p', { class: 'muted' }, `${only ? `${only.label}. ` : ''}${t.train.left(queue.length, all.length)}`),
+      h('div', { class: 'row session' }, dots(), only ? h('span', { class: 'muted' }, only.label) : null),
       h('h1', {}, p.move.color === 'w' ? t.train.white : t.train.black),
       h('p', { class: `feedback ${kind}`, role: 'status' }, text),
       h(
         'div',
         { class: 'row' },
         ...(open
-          ? [btn(t.train.show, () => reveal(c)), btn(t.train.skip, skip)]
-          : [btn(t.train.next, next, true), btn(t.train.another, () => toStart(c)), c.searched ? null : btn(t.train.more, () => void more(c))]),
+          ? [btn(t.train.show, () => reveal(c)), back]
+          : [btn(t.train.next, () => leave(c), true), btn(t.train.another, () => toStart(c)), c.searched ? null : btn(t.train.more, () => void more(c))]),
       ),
       c.tries.length ? h('div', { class: 'tries' }, h('p', { class: 'muted' }, t.train.linesNote), ...c.tries.map((x) => card(c, x))) : '',
       h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply) }, t.train.open(game.white, game.black)),
@@ -195,21 +253,20 @@ export function trainView(
     return { uci, san, cls: byLoss(loss), loss, after, line: [san, ...rest] };
   }
 
-  function skip() {
-    queue.push(queue.shift()!);
+  function leave(c: Current) {
+    outcomes.push(c.state === 'shown' ? 'missed' : c.wrong ? 'helped' : 'clean');
     next();
   }
 
   /** The puzzle is over: its best move and the one from the game join the list. */
   function finish(c: Current, state: 'solved' | 'shown') {
     c.state = state;
+    if (counts) record(c.p.id, state === 'solved' && !c.wrong);
     add(c, bestTry(c.p));
     add(c, gameTry(c.p));
   }
 
   function reveal(c: Current) {
-    // Shown, not solved: it comes back at the end of the queue.
-    queue.push(queue.shift()!);
     finish(c, 'shown');
     draw(c, t.train.answer(c.p.move.best!.san));
     go(c, c.tries[0], 1);
@@ -233,9 +290,6 @@ export function trainView(
     add(c, tried);
     const good = tried.loss <= TOLERANCE;
     if (good && c.state === 'open') {
-      solved.add(p.id);
-      save();
-      queue = queue.filter((x) => x !== p);
       finish(c, 'solved');
     }
     if (!good && c.state === 'open') c.wrong++;
@@ -293,7 +347,7 @@ export function trainView(
   };
   document.addEventListener('keydown', onKey);
 
-  next();
+  begin(choose());
   return {
     el,
     destroy: () => {
