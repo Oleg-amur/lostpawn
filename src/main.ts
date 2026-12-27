@@ -124,6 +124,7 @@ async function keep(r: Review) {
 function showReview(r: Review, ply = 0) {
   show(
     gameView(r, ply, {
+      book: loadBook,
       deeper: r.nodes < DEEP ? () => analyse(r.game, r.side, DEEP) : undefined,
       changed: () => void keep(r),
       moved: (to) => (ply = to),

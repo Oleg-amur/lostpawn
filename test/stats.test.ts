@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { Batch } from '../src/batch';
-import { buildReview, epd, prepare, scoreAt, winWhite } from '../src/review';
+import { bookMoves, buildReview, epd, prepare, scoreAt, winWhite } from '../src/review';
 import { fromPgn, modeOf } from '../src/sources';
 import { endingOf, inPeriod, playerSide, share, since, tally } from '../src/results';
-import { collect, mine, openingOf, phaseOf } from '../src/stats';
+import { collect, mine, openingOf, phaseOf, phasesOf } from '../src/stats';
 import type { Game, Line } from '../src/types';
 import { CLUB, OPERA } from './games';
 
@@ -58,12 +58,18 @@ it('judges the opening apart from the rest of the game', () => {
   expect(o.slip.w!.san).toBe('Nc3');
   expect(o.slip.b).toBeUndefined();
   expect(o).toMatchObject({ after: { type: 'cp', v: -50 }, whole: false });
-  expect(o.accuracy.b).toBeCloseTo(100, 0);
-  expect(o.accuracy.w!).toBeGreaterThan(r.accuracy.w + 5);
+  const [opening, middlegame, endgame] = phasesOf(r);
+  expect(opening.accuracy.b).toBeCloseTo(100, 0);
+  expect(opening.accuracy.w!).toBeGreaterThan(r.accuracy.w + 5);
+  expect(middlegame.accuracy.w!).toBeLessThan(opening.accuracy.w!);
+  // The endgame has too few moves to be judged.
+  expect(endgame).toEqual({ phase: 'endgame', accuracy: {} });
+  const s = collect([{ review: r, side: 'w', score: null }]);
+  expect(s.phaseAccuracy.map((x) => [x.games, x.accuracy])).toEqual([[1, opening.accuracy.w], [1, middlegame.accuracy.w], [0, 0]]);
 
   // The table takes the opening's numbers, seen from the player's side.
   const row = (side: 'w' | 'b') => collect([{ review: r, side, score: null }]).openings[0];
-  expect(row('w')).toMatchObject({ name: 'Philidor Defense', accuracy: o.accuracy.w });
+  expect(row('w')).toMatchObject({ name: 'Philidor Defense', accuracy: opening.accuracy.w });
   expect(row('w').after).toBeCloseTo(winWhite({ type: 'cp', v: -50 }));
   expect(row('b').after).toBeCloseTo(100 - winWhite({ type: 'cp', v: -50 }));
 
@@ -71,8 +77,18 @@ it('judges the opening apart from the rest of the game', () => {
   expect(openingOf(review(24, (i) => (i < 24 ? 0 : 70)))).toMatchObject({ after: { v: 70 }, book: { ply: 24 }, left: { ply: 25 } });
   expect(openingOf(review(99, () => 0))).toMatchObject({ whole: true, left: undefined });
   expect(openingOf(review(0, () => 0))).toMatchObject({ book: undefined, left: undefined });
-  expect(openingOf({ ...r, startFen: '4k3/8/8/8/8/8/4R3/4K3 w - - 0 1' })).toBeNull();
+  const setUp = { ...r, startFen: '4k3/8/8/8/8/8/4R3/4K3 w - - 0 1' };
+  expect(openingOf(setUp)).toBeNull();
+  expect(phasesOf(setUp).map((x) => x.phase)).toEqual(['middlegame', 'endgame']);
   expect(scoreAt(winWhite({ type: 'cp', v: 130 })).v).toBeCloseTo(130);
+});
+
+it('lists what the book has in a position', () => {
+  const after = (pgn: string) => epd(prepare(pgn).moves.at(-1)!.after);
+  const book = { [after('1. e4 c5')]: 'Sicilian', [after('1. e4 e5')]: '', [after('1. e4 e5 2. Nf3')]: 'Open' };
+  const moves = bookMoves(prepare('1. e4 e5').moves[1].before, book);
+  // 1...e5 goes on in the book, so it comes first.
+  expect(moves).toEqual([{ uci: 'e7e5', san: 'e5', name: '' }, { uci: 'c7c5', san: 'c5', name: 'Sicilian' }]);
 });
 
 it('runs a batch, survives a pause and a bad game', async () => {

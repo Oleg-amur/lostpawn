@@ -73,12 +73,13 @@ export const ru: Messages = {
   game: {
     accuracy: 'точность',
     noOpening: 'Дебют не из базы',
-    openingAccuracy: 'точность в дебюте',
     theory: (move) => `Теория до ${move}-го хода.`,
     leftMe: 'Первым из теории вышел ты:',
     leftRival: 'Первым из теории вышел соперник:',
     slip: 'Твой самый дорогой ход в дебюте:',
     afterOpening: 'Оценка после дебюта:',
+    inBook: 'По теории здесь играют:',
+    bookEnds: 'Теория из нашей базы здесь заканчивается. Дальше в партии:',
     moments: 'Пройти по моментам',
     retry: 'Перерешать ошибки',
     better: 'Лучше',
@@ -102,6 +103,7 @@ export const ru: Messages = {
     graph: 'График оценки по ходам',
     evaluation: 'Оценка',
   },
+  phases: { title: 'Точность по стадиям', opening: 'Дебют', middlegame: 'Миттельшпиль', endgame: 'Эндшпиль' },
   explain: {
     draw: 'Партия заканчивается вничью.',
     mate: 'Мат.',

@@ -65,9 +65,11 @@ try {
   console.log('club game, 14 plies:', Date.now() - t, 'ms');
   await shot('summary');
   // The opening has its own part, and its moves lead to the board.
+  await page.waitForSelector('.theory li');
+  assert.match(await page.textContent('.phases'), /^Accuracy by phase\d+Opening\d+$/);
   const start = await page.textContent('.opening');
   console.log('opening:', start);
-  assert.match(start, /opening accuracy.*Book moves up to move \d.*left the book first.*costliest opening move: [56]\.\w+\. Better: /);
+  assert.match(start, /Book moves up to move \d.*left the book first: 3\.\.\.g6.*The book continues with:3\.\.\..*costliest opening move: [56]\.\w+\. Better: /);
   const slip = page.locator('.opening .link').last();
   const slipName = await slip.textContent();
   await slip.click();
@@ -99,6 +101,16 @@ try {
   await shot('train-wrong');
   await page.click('text=Show the answer');
   await page.waitForSelector('.train .btn.primary');
+  // The answer comes with lines: click a move or walk with the arrows.
+  console.log('answer:', await page.textContent('.feedback'));
+  await shot('train-answer');
+  const current = () => page.locator('.lines [aria-current]').allTextContents();
+  const firstLine = await page.locator('.line').first().locator('button').allTextContents();
+  assert.deepEqual(await current(), [firstLine[0]]);
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await current(), [firstLine[1]]);
+  await page.locator('.line').last().locator('button').nth(1).click();
+  assert.equal((await current()).length, 1);
   await page.click('.train .btn.primary');
 
   // Paste a PGN.

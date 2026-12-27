@@ -76,12 +76,13 @@ export const en = {
   game: {
     accuracy: 'accuracy',
     noOpening: 'Opening not in the book',
-    openingAccuracy: 'opening accuracy',
     theory: (move: number) => `Book moves up to move ${move}.`,
     leftMe: 'You left the book first:',
     leftRival: 'Your opponent left the book first:',
     slip: 'Your costliest opening move:',
     afterOpening: 'Evaluation after the opening:',
+    inBook: 'The book continues with:',
+    bookEnds: 'The book line ends here. Next in the game:',
     moments: 'Go through key moments',
     retry: 'Retry mistakes',
     better: 'Better',
@@ -105,6 +106,7 @@ export const en = {
     graph: 'Evaluation by move',
     evaluation: 'Evaluation',
   },
+  phases: { title: 'Accuracy by phase', opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' },
   explain: {
     draw: 'The game ends in a draw.',
     mate: 'Checkmate.',

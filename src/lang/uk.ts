@@ -73,12 +73,13 @@ export const uk: Messages = {
   game: {
     accuracy: 'точність',
     noOpening: 'Дебют не з бази',
-    openingAccuracy: 'точність у дебюті',
     theory: (move) => `Теорія до ${move}-го ходу.`,
     leftMe: 'Першим з теорії вийшов ти:',
     leftRival: 'Першим з теорії вийшов суперник:',
     slip: 'Твій найдорожчий хід у дебюті:',
     afterOpening: 'Оцінка після дебюту:',
+    inBook: 'За теорією тут грають:',
+    bookEnds: 'Теорія з нашої бази тут закінчується. Далі в партії:',
     moments: 'Пройти ключові моменти',
     retry: 'Перерозв’язати помилки',
     better: 'Краще',
@@ -102,6 +103,7 @@ export const uk: Messages = {
     graph: 'Графік оцінки за ходами',
     evaluation: 'Оцінка',
   },
+  phases: { title: 'Точність за стадіями', opening: 'Дебют', middlegame: 'Мітельшпіль', endgame: 'Ендшпіль' },
   explain: {
     draw: 'Партія завершується внічию.',
     mate: 'Мат.',

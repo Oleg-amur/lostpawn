@@ -5,13 +5,13 @@ import { chatPrompt, explain } from './explain';
 import { t } from './i18n';
 import type { View } from './main';
 import { endingOf } from './results';
-import { finished, formatScore, isError, numbered, toSan, winWhite } from './review';
-import { openingOf } from './stats';
+import { bookMoves, finished, formatScore, isError, numbered, toSan, winWhite } from './review';
+import { openingOf, phasesOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { puzzlesFrom } from './view-train';
 import { badge, CLS, copy, h, LOUD, setEvalBar, svg } from './ui';
 
-type Actions = { deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void };
+type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void };
 
 /** A side line: `base` is the ply of the game position it starts from. */
 type Variation = { base: number; sans: string[] };
@@ -196,24 +196,66 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     );
   }
 
-  /** How the opening went for both sides, and what the user could have done better in it. */
+  function phaseRows() {
+    const percent = (n?: number) => h('b', {}, n?.toFixed(0) ?? '–');
+    return h(
+      'div',
+      { class: 'phases' },
+      h('h3', {}, t.phases.title),
+      h(
+        'div',
+        { class: 'counts' },
+        ...phasesOf(r).flatMap(({ phase, accuracy }) => [percent(accuracy.w), h('span', {}, t.phases[phase]), percent(accuracy.b)]),
+      ),
+    );
+  }
+
+  const jumpTo = (m: ReviewedMove) => h('button', { class: 'link', onclick: () => go(m.ply) }, numbered(m));
+
+  /** How the opening went, and what the user could have done better in it. */
   function openingPart() {
     const o = openingOf(r);
     const name = r.opening ?? t.game.noOpening;
     if (!o) return h('p', { class: 'muted' }, name);
-    const percent = (c: Color) => h('b', {}, o.accuracy[c]?.toFixed(0) ?? '–');
-    const jump = (m: ReviewedMove) => h('button', { class: 'link', onclick: () => go(m.ply) }, numbered(m));
     const slip = o.slip[r.side];
+    const left = h('div', { class: 'theory' });
+    if (o.left) void actions.book().then((book) => left.replaceChildren(...theory(o.left!, book)));
     return h(
       'div',
       { class: 'opening' },
       h('h3', {}, name),
-      h('div', { class: 'counts' }, percent('w'), h('span', {}, t.game.openingAccuracy), percent('b')),
       o.book ? h('p', {}, t.game.theory(Number(o.book.fenBefore.split(' ')[5]))) : null,
-      o.left ? h('p', {}, o.left.color === r.side ? t.game.leftMe : t.game.leftRival, ' ', jump(o.left)) : null,
-      slip ? h('p', {}, t.game.slip, ' ', jump(slip), slip.best ? `. ${t.game.better}: ${slip.best.san}` : '') : null,
+      o.left ? left : null,
+      slip ? h('p', {}, t.game.slip, ' ', jumpTo(slip), slip.best ? `. ${t.game.better}: ${slip.best.san}` : '') : null,
       o.whole ? null : h('p', {}, t.game.afterOpening, ' ', h('b', {}, formatScore(o.after))),
     );
+  }
+
+  /** Who left the book, whether that was bad, and what the book has instead. */
+  function theory(m: ReviewedMove, book: Record<string, string>): Node[] {
+    const known = bookMoves(m.fenBefore, book).filter((b) => b.uci !== m.uci);
+    // With no book moves left nobody deviated: the line simply ends.
+    if (!known.length && Object.keys(book).length) return [h('p', {}, t.game.bookEnds, ' ', jumpTo(m))];
+    const family = `${r.opening?.split(':')[0]}: `;
+    const out: Node[] = [h('p', {}, m.color === r.side ? t.game.leftMe : t.game.leftRival, ' ', jumpTo(m), `. ${explain(m)}`)];
+    if (known.length) {
+      out.push(
+        h('p', {}, t.game.inBook),
+        h(
+          'ul',
+          {},
+          ...known.slice(0, 4).map((b) =>
+            h(
+              'li',
+              {},
+              h('button', { class: 'link', onclick: () => explore(m.ply - 1, [b.san]) }, numbered({ ...m, san: b.san })),
+              b.name ? h('small', {}, ` ${b.name.replace(family, '')}`) : null,
+            ),
+          ),
+        ),
+      );
+    }
+    return out;
   }
 
   function summary() {
@@ -241,6 +283,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         { class: 'counts' },
         ...rows.flatMap((cls) => [jump('w', cls), h('span', {}, badge(cls, false), t.cls[cls]), jump('b', cls)]),
       ),
+      phaseRows(),
       openingPart(),
       h(
         'div',

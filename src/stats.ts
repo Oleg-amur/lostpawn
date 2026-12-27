@@ -18,6 +18,8 @@ export type Stats = {
   accuracy: number;
   errorsPerGame: number;
   phases: Bucket[];
+  /** Average accuracy by phase over the games that reached it. */
+  phaseAccuracy: { phase: Phase; games: number; accuracy: number }[];
   clock: Bucket[];
   thinking: Bucket[];
   motifs: { motif: Motif; count: number }[];
@@ -63,9 +65,46 @@ export function phaseOf(fen: string): 0 | 1 | 2 {
   return Number(move) <= 10 ? 0 : 1;
 }
 
+/** Accuracy of each side, missing when it made too few moves to tell. */
+export type Accuracy = { w?: number; b?: number };
+
+const PHASES = ['opening', 'middlegame', 'endgame'] as const;
+export type Phase = (typeof PHASES)[number];
+
+/** Below this a single move decides the number. */
+const PHASE_MOVES = 3;
+
+/**
+ * Splits a game in three. The opening is the first ten moves, or longer while the book lasts;
+ * a game set up from another position has none. Once the endgame starts, it lasts to the end.
+ */
+function split(r: Review): Record<Phase, ReviewedMove[]> {
+  const find = (test: (m: ReviewedMove) => boolean) => {
+    const i = r.moves.findIndex(test);
+    return i < 0 ? r.moves.length : i;
+  };
+  const standard = epd(r.startFen) === epd(DEFAULT_POSITION);
+  const middle = standard ? find((m) => m.cls !== 'book' && phaseOf(m.fenBefore) !== 0) : 0;
+  const end = Math.max(middle, find((m) => phaseOf(m.fenBefore) === 2));
+  return { opening: r.moves.slice(0, middle), middlegame: r.moves.slice(middle, end), endgame: r.moves.slice(end) };
+}
+
+function accuracyOf(moves: ReviewedMove[]): Accuracy {
+  if (!moves.length) return {};
+  const wins = [moves[0].before, ...moves.map((m) => m.after)].map(winWhite);
+  const accuracies = moves.map((m) => m.accuracy);
+  const colors = moves.map((m) => m.color);
+  const side = (c: Color) => (colors.filter((x) => x === c).length < PHASE_MOVES ? undefined : gameAccuracy(wins, accuracies, colors, c));
+  return { w: side('w'), b: side('b') };
+}
+
+/** The phases the game reached, with the accuracy of both sides in each. */
+export function phasesOf(r: Review): { phase: Phase; accuracy: Accuracy }[] {
+  const parts = split(r);
+  return PHASES.filter((phase) => parts[phase].length).map((phase) => ({ phase, accuracy: accuracyOf(parts[phase]) }));
+}
+
 export type Opening = {
-  /** Missing for a side that has not moved. */
-  accuracy: { w?: number; b?: number };
   /** The last book move, and the move that left the book. */
   book?: ReviewedMove;
   left?: ReviewedMove;
@@ -76,26 +115,18 @@ export type Opening = {
   whole: boolean;
 };
 
-/** How the opening went: the first ten moves, or longer while the book lasts. */
 export function openingOf(r: Review): Opening | null {
-  // A game set up from another position has no opening.
-  if (epd(r.startFen) !== epd(DEFAULT_POSITION)) return null;
-  const end = r.moves.findIndex((m) => m.cls !== 'book' && phaseOf(m.fenBefore) !== 0);
-  const moves = end < 0 ? r.moves : r.moves.slice(0, end);
-  const wins = [moves[0].before, ...moves.map((m) => m.after)].map(winWhite);
-  const accuracies = moves.map((m) => m.accuracy);
-  const colors = moves.map((m) => m.color);
-  const accuracy = (c: Color) => (colors.includes(c) ? gameAccuracy(wins, accuracies, colors, c) : undefined);
+  const moves = split(r).opening;
+  if (!moves.length) return null;
   const slip = (c: Color) =>
     moves.filter((m) => m.color === c && (isError(m.cls) || m.cls === 'inaccuracy')).sort((a, b) => b.loss - a.loss)[0];
   const book = moves.findLast((m) => m.cls === 'book');
   return {
-    accuracy: { w: accuracy('w'), b: accuracy('b') },
     book,
     left: book && r.moves[book.ply],
     slip: { w: slip('w'), b: slip('b') },
     after: moves.at(-1)!.after,
-    whole: end < 0,
+    whole: moves.length === r.moves.length,
   };
 }
 
@@ -127,6 +158,7 @@ const buckets = (...spots: Spot[]): Bucket[] => spots.map((spot) => ({ spot, mov
 
 export function collect(games: Mine[]): Stats {
   const phases = buckets('opening', 'middlegame', 'endgame');
+  const phaseAccuracy = PHASES.map((phase) => ({ phase, games: 0, accuracy: 0 }));
   const clock = buckets('plenty', 'half', 'low');
   const thinking = buckets('fast', 'normal', 'slow');
   const motifs = new Map<Motif, number>();
@@ -175,8 +207,14 @@ export function collect(games: Mine[]): Stats {
       flagged.games++;
       if (winFor(review.moves.at(-1)!.after, side) >= 50) flagged.notWorse++;
     }
+    const byPhase = phasesOf(review);
+    for (const { phase, accuracy } of byPhase) {
+      const value = accuracy[side];
+      const sum = phaseAccuracy.find((p) => p.phase === phase)!;
+      if (value !== undefined) sum.accuracy = (sum.accuracy * sum.games + value) / ++sum.games;
+    }
     const start = review.opening ? openingOf(review) : null;
-    const accuracy = start?.accuracy[side];
+    const accuracy = byPhase.find((p) => p.phase === 'opening')?.accuracy[side];
     if (review.opening && start && accuracy !== undefined) {
       const name = review.opening.split(':')[0];
       const key = `${side}${name}`;
@@ -197,6 +235,7 @@ export function collect(games: Mine[]): Stats {
     accuracy: games.length ? games.reduce((sum, g) => sum + g.review.accuracy[g.side], 0) / games.length : 0,
     errorsPerGame: games.length ? all.errors / games.length : 0,
     phases,
+    phaseAccuracy,
     clock,
     thinking,
     motifs: [...motifs].map(([motif, n]) => ({ motif, count: n })).sort((a, b) => Number(a.motif === 'other') - Number(b.motif === 'other') || b.count - a.count),

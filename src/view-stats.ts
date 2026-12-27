@@ -150,6 +150,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     body.replaceChildren(
       h('p', { class: 'insight' }, insight(s)),
       tiles(s),
+      phaseTiles(s),
       trend(games, actions.open),
       h(
         'div',
@@ -185,8 +186,22 @@ function insight(s: Stats): string {
   return t.stats.worst(t.stats.where[i.bucket.spot], rate(i.bucket).toFixed(0), s.average.toFixed(0));
 }
 
+const tile = (label: string, value: string, note = '') => h('div', {}, h('small', {}, label), h('b', {}, value), h('small', {}, note));
+
+function phaseTiles(s: Stats) {
+  return h(
+    'section',
+    { class: 'phases' },
+    h('h3', {}, t.phases.title),
+    h(
+      'div',
+      { class: 'tiles' },
+      ...s.phaseAccuracy.map((p) => tile(t.phases[p.phase], p.games ? `${p.accuracy.toFixed(1)}%` : '–', t.stats.games(p.games))),
+    ),
+  );
+}
+
 function tiles(s: Stats) {
-  const tile = (label: string, value: string, note = '') => h('div', {}, h('small', {}, label), h('b', {}, value), h('small', {}, note));
   return h(
     'div',
     { class: 'tiles' },

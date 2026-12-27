@@ -153,6 +153,15 @@ export function threat(fenBefore: string, uci: string): { piece: PieceSymbol; sa
   return move && gain > Math.max(1, bestCapture(fenBefore).gain) ? { piece: move.captured!, san: move.san } : null;
 }
 
+/** Book moves in a position, the ones with the most book continuations first. */
+export function bookMoves(fen: string, book: Record<string, string>): { uci: string; san: string; name: string }[] {
+  const next = (from: string) => new Chess(from).moves({ verbose: true }).filter((m) => book[epd(m.after)] !== undefined);
+  return next(fen)
+    .map((m) => ({ uci: m.lan, san: m.san, name: book[epd(m.after)], weight: next(m.after).length }))
+    .sort((a, b) => b.weight - a.weight)
+    .map(({ uci, san, name }) => ({ uci, san, name }));
+}
+
 export function toSan(fen: string, pv: string[], max = 6): string[] {
   const chess = new Chess(fen);
   const out: string[] = [];

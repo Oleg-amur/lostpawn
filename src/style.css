@@ -247,7 +247,10 @@ td .disc { display: inline-block; margin-right: .25rem; }
 .accuracy b { font-size: 1.5rem; line-height: 1.2; }
 .accuracy small { color: inherit; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opening { display: grid; gap: .25rem; }
-.opening h3, .opening p { margin: 0; }
+.opening h3, .opening p, .summary .phases h3 { margin: 0; }
+.theory { display: grid; gap: .25rem; }
+.theory ul { margin: 0; padding: 0; list-style: none; }
+.theory small { color: var(--muted); }
 .counts { display: grid; grid-template-columns: 1fr 10rem 1fr; row-gap: .125rem; align-items: center; text-align: center; }
 .counts span { display: flex; align-items: center; gap: .5rem; }
 .counts .badge { display: inline-grid; }
