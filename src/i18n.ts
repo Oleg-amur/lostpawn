@@ -3,7 +3,6 @@ import { ru } from './lang/ru';
 import { uk } from './lang/uk';
 import { getItem, setItem } from './store';
 
-/** Working title, in one place until the final name is picked. */
 export const APP = 'Lost Pawn';
 
 export type Messages = typeof en;

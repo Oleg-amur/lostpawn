@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseInfo } from '../src/engine';
 import { chatPrompt, explain } from '../src/explain';
 import { setLang } from '../src/i18n';
-import { bestCapture, buildReview, classify, prepare, reconcile, regrade, sacrifice, winFor, winWhite } from '../src/review';
+import { bestCapture, buildReview, classify, epd, prepare, reconcile, regrade, sacrifice, winFor, winWhite } from '../src/review';
 import { formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
 import type { Line, Score } from '../src/types';
 import { CLUB, OPERA } from './games';
@@ -66,6 +66,13 @@ describe('classify', () => {
 });
 
 describe('sacrifice', () => {
+  it('is not brilliant when it only keeps a draw that other moves keep too', () => {
+    const fenBefore = '8/8/8/3k4/8/1N6/8/1N2K3 w - - 0 1';
+    const m = { ply: 1, color: 'w' as const, san: 'Nd4', uci: 'b3d4', fenBefore, fenAfter: new Chess(fenBefore).move('Nd4').after, before: cp(0), after: cp(0), best: { uci: 'b3d4', san: 'Nd4' }, loss: 0 };
+    expect(sacrifice(m)).not.toBeNull();
+    expect(classify({ ...m, alt: cp(0) })).toBe('best');
+    expect(classify({ ...m, alt: cp(-500) })).toBe('brilliant');
+  });
   const after = (moves: string) => {
     const chess = new Chess();
     chess.loadPgn(moves);
@@ -159,6 +166,26 @@ describe('games', () => {
     expect(regrade(r)).toBe(true);
     expect(r.moves[2].cls).toBe('excellent');
     expect(regrade(r)).toBe(false);
+  });
+  it('does not hide a blunder behind the opening book', () => {
+    const pgn = '1. f3 e5 2. g4 Qh4# 0-1';
+    const p = prepare(pgn);
+    const evals: Line[][] = [[line(20, 'e2e4')], [line(-30, 'e7e5')], [line(-40, 'd2d4')], [{ score: { type: 'mate', v: -1 }, pv: ['d8h4'], depth: 9 }], p.positions[4] as Line[]];
+    const book = Object.fromEntries(p.moves.map((m) => [epd(m.after), 'Barnes Opening']));
+    const r = buildReview(fromPgn(pgn), p, evals, book, 'w', 1);
+    expect(r.moves.map((m) => m.cls)).toEqual(['book', 'book', 'blunder', 'best']);
+    expect(r.opening).toBe('Barnes Opening');
+    for (const m of r.moves) m.cls = 'book';
+    r.rules = 2;
+    regrade(r);
+    expect(r.moves.map((m) => m.cls)).toEqual(['book', 'book', 'blunder', 'best']);
+  });
+  it('explains a stalemate that threw away the win', () => {
+    const pgn = '[SetUp "1"]\n[FEN "8/k1P5/2K5/8/8/8/8/8 w - - 0 1"]\n\n1. c8=Q *';
+    const p = prepare(pgn);
+    const r = buildReview(fromPgn(pgn), p, [[{ score: { type: 'mate', v: 4 }, pv: ['c7c8r'], depth: 9 }], p.positions[1] as Line[]], {}, 'w', 1);
+    expect(r.moves[0].cls).toBe('blunder');
+    expect(explain(r.moves[0])).toMatch(/draw.*c8=R/);
   });
   it('explains bad input', async () => {
     expect(() => fromPgn('hello')).toThrow();

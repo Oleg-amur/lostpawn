@@ -121,10 +121,13 @@ export function toSan(fen: string, pv: string[], max = 6): string[] {
 // ---------- classification ----------
 
 /** Bump when the rules below change: saved reviews are regraded on load. */
-export const RULES = 2;
+export const RULES = 3;
 
 /** Standing this well without the sacrifice (about +5) means it was not needed. */
 const WON = 86;
+
+/** The book also names traps. A move that loses this much is a blunder there too; dubious gambits lose 5-15. */
+const TRAP = 20;
 
 /** Whether the opponent already wins this piece and no move of it helps. */
 function trapped(fen: string, sq: Square): boolean {
@@ -195,7 +198,9 @@ export function classify(m: Gradable, prev?: { loss: number; uci: string; fenBef
       const mates = mateFor(m.after, m.color) > 0;
       // What was on offer without the sacrifice.
       const without = isBest ? second : before;
-      if (given && without < WON) return 'brilliant';
+      // Holding a draw is only worth it when nothing else held it.
+      const matters = after >= 55 || after - without >= 5;
+      if (given && matters && without < WON) return 'brilliant';
       // Giving up the moved rook or queen to force mate counts however good the rest was.
       if (given && mates && VALUE[given.piece] >= 5 && given.square === m.uci.slice(2, 4)) return 'brilliant';
     }
@@ -219,8 +224,13 @@ export function classify(m: Gradable, prev?: { loss: number; uci: string; fenBef
 /** Brings a saved review up to the current rules. Returns false when it already was. */
 export function regrade(r: Review): boolean {
   if (r.rules === RULES) return false;
+  let bookOpen = true;
   r.moves.forEach((m, i) => {
-    if (m.cls === 'book') return;
+    if (m.cls === 'book') {
+      bookOpen &&= m.loss < TRAP;
+      if (!bookOpen) m.cls = classify(m, r.moves[i - 1]);
+      return;
+    }
     // Early reviews lack the second choice, so praise in them can be withdrawn but not added.
     if (m.alt) m.cls = classify(m, r.moves[i - 1]);
     else if (m.cls === 'brilliant' && !sacrifice(m)) m.cls = m.best?.uci === m.uci ? 'best' : 'excellent';
@@ -387,6 +397,7 @@ export function buildReview(
     const known = book[epd(move.after)];
     bookOpen &&= known !== undefined;
     if (bookOpen && known) opening = known;
+    bookOpen &&= loss < TRAP;
 
     const bestLine = toSan(move.before, lines[0].pv);
     const graded = {

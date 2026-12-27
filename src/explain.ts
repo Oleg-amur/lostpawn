@@ -6,7 +6,8 @@ import type { Review, ReviewedMove } from './types';
 export function explain(m: ReviewedMove): string {
   const e = t.explain;
   const best = m.best?.san;
-  if (m.after.type === 'over') return m.after.v === 0 ? e.draw : e.mate;
+  const wrong = isError(m.cls) || m.cls === 'inaccuracy';
+  if (m.after.type === 'over' && !wrong) return m.after.v === 0 ? e.draw : e.mate;
   switch (m.cls) {
     case 'book':
       return m.opening ? `${m.opening}.` : e.book;
@@ -32,7 +33,8 @@ export function explain(m: ReviewedMove): string {
   const reply = m.replyLine[0];
   const f = findMotifs({ ...m, bestSan: best, reply });
   const parts: string[] = [];
-  if (f.allowedMate) parts.push(e.allowsMate(f.allowedMate, reply ?? '…'));
+  if (m.after.type === 'over') parts.push(e.draw);
+  else if (f.allowedMate) parts.push(e.allowsMate(f.allowedMate, reply ?? '…'));
   else if (f.forked) parts.push(e.forked(reply, f.forked.slice(0, 2)));
   else if (f.lost) parts.push(e.loses(f.lost, reply));
 
