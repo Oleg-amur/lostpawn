@@ -111,6 +111,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
   let engine: Engine | undefined;
   let now: Current | undefined;
   let alive = true;
+  let playing = 0;
   let board: Board | undefined;
 
   /** The line on the board, and how many of its moves are made. */
@@ -154,24 +155,25 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     const missed = session.filter((_, i) => outcomes[i] !== 'clean');
     const more = choose();
     const row: [string, () => void][] = [];
-    const fresh = example ? 0 : waitingIn(all);
+    const fresh = example ? 0 : waitingIn(all.filter((p) => !unsaved.has(p.id)));
+    if (unsaved.size) row.push([t.train.saveAgain, saveAgain]);
     if (example) row.push([t.train.ownGame, home]);
-    if (missed.length) row.push([t.train.retry(missed.length), () => begin(missed)]);
     if (fresh) row.push([t.train.moreFive(fresh), () => begin(more)]);
     if (!session.length) row.push([t.train.anyway, () => begin(choose(true))]);
     if (toReview) row.push([t.train.toReview, toReview]);
     else if (!example) row.push([t.train.toGames, home]);
+    if (missed.length) row.push([t.train.again, () => begin(missed)]);
     const days = example ? 0 : streak();
-    const clean = session.length - missed.length;
+    const solved = outcomes.filter((o) => o !== 'missed').length;
     const text = session.length
       ? example ? t.train.exampleDone : ''
       : t.train.comeBack(formatDate(new Date(nextDay(sources)! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
     panel.replaceChildren(
       session.length ? dots() : '',
-      h('h1', {}, session.length ? t.train.result(clean, session.length) : t.train.doneTitle),
+      h('h1', {}, session.length ? t.train.result(solved, session.length) : t.train.doneTitle),
       text && h('p', {}, text),
-      session.length && !example ? results() : '',
+      session.length ? results() : '',
       days > 1 ? h('p', { class: 'streak' }, t.train.streak(days)) : '',
       h('div', { class: 'row' }, ...row.map(([label, onclick], i) => h('button', { class: `btn${i ? '' : ' primary'}`, onclick }, label))),
     );
@@ -195,7 +197,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
             h('i', { class: outcomes[i] }),
             h('b', {}, numbered(p.move)),
             h('span', {}, p.move.color === 'w' ? game.black : game.white),
-            h('small', {}, t.train.returns(days)),
+            h('small', {}, [t.train.outcome[outcomes[i]], !example && (unsaved.has(p.id) ? t.train.unsaved : t.train.returns(days))].filter(Boolean).join(', ')),
           ),
         );
       }),
@@ -211,6 +213,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
 
   /** Puts the puzzle back on the board, ready for another move. */
   function toStart(c: Current) {
+    clearTimeout(playing);
     const { move, review } = c.p;
     board!.show({
       fen: move.fenBefore,
@@ -223,6 +226,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
 
   /** Shows a line after `at` of its moves; before the first one another move can be tried. */
   function go(c: Current, line: Try, at: number) {
+    clearTimeout(playing);
     shown = { line, at: Math.max(0, Math.min(line.line.length, at)) };
     if (!shown.at) return toStart(c);
     const chess = new Chess(c.p.move.fenBefore);
@@ -231,10 +235,6 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     mark();
   }
 
-  function mark() {
-    const back = panel.querySelector<HTMLElement>('.back');
-    if (back) back.hidden = !shown?.at;
-    for (const b of panel.querySelectorAll<HTMLElement>('.line button')) {
   /** Plays a line move by move from the position of the puzzle. */
   function play(c: Current, x: Try) {
     const next = (at: number) => {
@@ -245,6 +245,10 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     next(0);
   }
 
+  function mark() {
+    const back = panel.querySelector<HTMLElement>('.back');
+    if (back) back.hidden = !shown?.at;
+    for (const b of panel.querySelectorAll<HTMLElement>('.line button')) {
       const on = shown && shown.at > 0 && b.dataset.at === `${shown.line.uci} ${shown.at}`;
       if (on) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
@@ -298,7 +302,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
       { class: 'try', 'data-uci': x.uci },
       h('div', { class: 'verdict' }, badge(x.cls), h('b', {}, x.san), h('small', {}, tags.join(', ')), h('span', { class: 'score' }, formatScore(x.after))),
       said.includes(meaning(c, x)) ? null : h('p', {}, meaning(c, x)),
-      h('div', { class: 'line' }, ...x.line.map((san, i) => h('button', { 'data-at': `${x.uci} ${i + 1}`, onclick: () => go(c, x, i + 1) }, san))),
+      h('div', { class: 'line' }, h('button', { class: 'play', 'aria-label': t.train.play, title: t.train.play, onclick: () => play(c, x) }), ...x.line.map((san, i) => h('button', { 'data-at': `${x.uci} ${i + 1}`, onclick: () => go(c, x, i + 1) }, san))),
     );
   }
 
@@ -323,16 +327,26 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     next();
   }
 
+  function save(id: string, clean: boolean) {
+    if (record(id, clean)) return unsaved.delete(id);
+    if (!unsaved.size) toast(t.errors.progress, 10_000);
+    unsaved.set(id, clean);
+  }
+
+  function saveAgain() {
+    const again = [...unsaved];
+    unsaved.clear();
+    for (const [id, clean] of again) save(id, clean);
+    summary();
+  }
+
   /** The puzzle is over: its best move and the one from the game join the list. */
   function finish(c: Current, state: 'solved' | 'shown') {
     // On a phone the header gives its place to the explanation.
     if (matchMedia('(max-width: 860px)').matches) scrollTo(0, el.offsetTop);
     c.state = state;
     c.turn++;
-    if (!example && !record(c.p.id, state === 'solved' && !c.wrong && !c.hinted) && !unsaved) {
-      unsaved = true;
-      toast(t.errors.progress, 10_000);
-    }
+    if (!example) save(c.p.id, state === 'solved' && !c.wrong && !c.hinted);
     add(c, bestTry(c.p));
     add(c, gameTry(c.p));
   }
@@ -375,7 +389,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     if (!good && c.state === 'open') c.wrong++;
     const { san } = tried;
     const text = good
-      ? uci === best.uci ? t.train.right(san) : t.train.alsoGood(san, best.san)
+      ? `${uci === best.uci ? t.train.right(san) : t.train.alsoGood(san, best.san)} ${meaning(c, tried)}`
       : c.state !== 'open' ? t.train.weaker(san, best.san)
       : uci === p.move.uci ? t.train.same
       : c.wrong > 1 ? t.train.wrongHint(san) : t.train.wrong(san);
@@ -440,6 +454,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     el,
     destroy: () => {
       alive = false;
+      clearTimeout(playing);
       now = undefined;
       document.removeEventListener('keydown', onKey);
       engine?.dispose();

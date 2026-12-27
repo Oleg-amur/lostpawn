@@ -85,6 +85,9 @@ try {
   await page.hover('.plot', { position: { x: 200, y: 60 } });
   await page.waitForSelector('.tip:not([hidden])');
   await shot('stats');
+  // A finger puts the game under the chart instead of opening it.
+  await page.locator('.plot').evaluate((el) => el.dispatchEvent(new PointerEvent('click', { pointerType: 'touch', clientX: 400, clientY: 300, bubbles: true })));
+  await page.waitForSelector('.chosen >> text=Open the game');
   const openings = await page.locator('.openings tbody tr').allTextContents();
   console.log(openings.join(' | '));
   assert.ok(openings.length && openings.every((x) => /%[+-]?\d+\.\d$/.test(x)), 'openings end with the evaluation after them');
@@ -92,6 +95,7 @@ try {
   await page.click('.brilliants button');
   await page.waitForSelector('text=Brilliant');
   await page.click('nav >> text=Statistics');
+  await page.click('text=All kinds of mistakes');
   await page.click('button.bar');
   await page.waitForSelector('.feedback, .empty');
   await page.click('nav >> text=Games');

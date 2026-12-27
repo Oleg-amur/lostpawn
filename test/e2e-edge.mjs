@@ -84,6 +84,7 @@ async function rareCases() {
   await page.waitForSelector('text=Based on reviewed games: 2 of 2');
   assert.match(await page.textContent('.results h2'), /2 games/);
   await page.click('button.bar');
+  await page.click('text=All kinds of mistakes');
   await page.waitForSelector('.train, .empty');
 
   // A backup moves everything to another browser.

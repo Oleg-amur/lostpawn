@@ -1,5 +1,6 @@
 import type { PieceSymbol } from 'chess.js';
 import type { Ending } from '../results';
+import type { Motif } from '../stats';
 import type { Cls, Color } from '../types';
 
 const piece: Record<PieceSymbol, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -346,7 +347,7 @@ export const en = {
     fewGames: (n: number) => `${plural(n, 'game', 'games')} reviewed. Conclusions become reliable from about ten.`,
     even: 'No phase or time on the clock stands out for mistakes.',
     worst: (where: string, rate: string, average: string) => `Most mistakes happen ${where}: ${rate} per 100 moves, against ${average} on average.`,
-    motifsTitle: 'What goes wrong',
+    motifsTitle: 'All kinds of mistakes',
     motifsNote: 'Select a row to retry those positions.',
     noMistakes: 'No mistakes yet.',
     motifs: {
@@ -355,6 +356,20 @@ export const en = {
       forked: 'Walked into a double attack',
       missedMate: 'Missed mate',
       missedCapture: 'Missed free material',
+    restNote: (n: number) => `${plural(n, 'more mistake', 'more mistakes')} only made the position worse, with no material lost.`,
+    forExample: 'For example:',
+    /** One question to ask at the board against each kind of mistake. */
+    habits: {
+      allowedMate: 'Before a move, look at every check your opponent will have.',
+      lostPiece: 'Before a move, ask what your opponent can take after it.',
+      forked: 'Before a move, look for one enemy piece that could attack two of yours.',
+      missedMate: 'Look at every check first, even those that seem to lose a piece.',
+      missedCapture: 'After each move of your opponent, check what it left unprotected.',
+      missedFork: 'Look for a move that attacks two pieces at once, knight moves above all.',
+      lostPawn: 'Before a move, count the attackers and defenders of your pawns.',
+      lostLater: 'After choosing a move, picture your opponent’s best answer and your next move.',
+      missedLater: 'When a capture or a check is possible, look one move further than it.',
+    } as Record<Exclude<Motif, 'other'>, string>,
       missedFork: 'Missed a double attack',
       lostPawn: 'Lost a pawn',
       lostLater: 'Material lost a few moves later',
