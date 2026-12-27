@@ -91,26 +91,40 @@ try {
   await page.keyboard.press('ArrowRight');
   assert.equal(await page.getAttribute('.moves button[aria-current="true"]', 'data-ply'), '11');
 
-  // Training: a wrong try, then the answer.
+  // Training: every tried move is kept with where it leads.
   await page.click('nav >> text=Training');
   await page.waitForSelector('.feedback');
   await shot('train');
+  const tries = () => page.locator('.try').evaluateAll((els) => els.map((x) => x.dataset.uci));
+  const current = () => page.locator('.try [aria-current]').getAttribute('data-at');
   await moveOnBoard('a2', 'a3');
   await page.waitForSelector('.feedback.bad');
-  console.log('wrong try:', await page.textContent('.feedback'));
+  console.log('wrong try:', await page.textContent('.feedback'), await page.textContent('.try'));
   await shot('train-wrong');
-  await page.click('text=Show the answer');
-  await page.waitForSelector('.train .btn.primary');
-  // The answer comes with lines: click a move or walk with the arrows.
-  console.log('answer:', await page.textContent('.feedback'));
-  await shot('train-answer');
-  const current = () => page.locator('.lines [aria-current]').allTextContents();
-  const firstLine = await page.locator('.line').first().locator('button').allTextContents();
-  assert.deepEqual(await current(), [firstLine[0]]);
+  assert.deepEqual(await tries(), ['a2a3']);
+  assert.doesNotMatch(await page.textContent('.tries'), /engine’s choice/);
+  // The board is back at once: the arrow walks the refutation, another move can be made.
   await page.keyboard.press('ArrowRight');
-  assert.deepEqual(await current(), [firstLine[1]]);
-  await page.locator('.line').last().locator('button').nth(1).click();
-  assert.equal((await current()).length, 1);
+  assert.equal(await current(), 'a2a3 1');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.locator('.try [aria-current]').count(), 0);
+  await moveOnBoard('g2', 'g4');
+  await page.waitForSelector('text=That is the move from the game');
+  await page.click('text=Show the answer');
+  await page.waitForSelector('text=The answer is');
+  const [best] = await tries();
+  assert.equal(await current(), `${best} 1`);
+  assert.equal((await tries()).length, 3);
+  await page.locator('.try').last().locator('.line button').nth(1).click();
+  assert.match(await current(), / 2$/);
+  // The puzzle stays open for more moves after the answer.
+  await page.click('text=Try another move');
+  await moveOnBoard('h2', 'h3');
+  await page.waitForSelector('.try[data-uci="h2h3"]');
+  await page.click('text=Other strong moves');
+  await page.waitForSelector('text=/more strong moves? below|no other strong moves/');
+  console.log('tries:', (await page.locator('.try').allTextContents()).join('\n  '));
+  await shot('train-answer');
   await page.click('.train .btn.primary');
 
   // Paste a PGN.

@@ -1,6 +1,7 @@
+import type { Square } from 'chess.js';
 import { t } from './i18n';
-import { findMotifs, formatScore, isError, lineGain, mateFor, numbered, sacrifice, threat } from './review';
-import type { Review, ReviewedMove, Score } from './types';
+import { findMotifs, forkTargets, formatScore, isError, lineGain, mateFor, numbered, sacrifice, threat } from './review';
+import type { Color, Review, ReviewedMove, Score } from './types';
 
 /** One or two sentences about a move, built from engine facts in the current language. */
 export function explain(m: ReviewedMove): string {
@@ -61,7 +62,46 @@ function reasons(m: ReviewedMove): string[] {
   if (out.length) return out;
   const next = threat(m.fenBefore, m.best!.uci);
   if (next) return [e.threatens(m.best!.san, next.piece, next.san)];
-  return better.gain === played.gain ? [e.positional] : [];
+  return better.even && played.even ? [e.positional] : [];
+}
+
+/**
+ * Where a move leads, without a word about better ones, so it can be shown before a puzzle is solved.
+ * `line` starts with the move itself; `owed` is what the opponent is ahead by in an exchange that
+ * the move before it was part of, in pawns.
+ */
+export function leadsTo(m: { color: Color; uci: string; fenBefore: string; fenAfter: string; before: Score; after: Score; loss: number; line: string[]; owed: number }): string {
+  const e = t.explain;
+  if (m.after.type === 'over') return m.after.v === 0 ? e.draw : e.mate;
+  const [san, reply] = m.line;
+  const parts: string[] = [];
+  const { gain, line, even } = lineGain(m.fenBefore, m.line, m.color);
+  const by = line.length > 1 ? line.at(-1)! : '';
+  // Taking back what was just taken wins nothing.
+  const won = Math.max(0, gain - m.owed);
+  const f = findMotifs({ ...m, reply });
+  const mate = mateFor(m.after, m.color);
+  const mated = mateFor(m.after, m.color === 'w' ? 'b' : 'w');
+
+  if (mate) parts.push(e.forcesMate(mate));
+  else if (mated) parts.push(reply ? e.allowsMate(mated, reply) : e.getsMated(mated));
+  else if (m.loss >= 5) {
+    if (f.forked) parts.push(e.forked(reply, f.forked.slice(0, 2)));
+    else if (f.lost) parts.push(e.loses(f.lost, reply));
+    else if (gain < 0) parts.push(e.losesBy(-gain, by));
+    else if (even && !m.owed) parts.push(e.holds);
+  } else {
+    if (won) parts.push(e.winsBy(won, by));
+    else if (gain > 0) parts.push(e.takesBack);
+    else if (gain < 0) parts.push(e.losesBy(-gain, by), e.worthIt);
+    const fork = forkTargets(m.fenAfter, m.uci.slice(2, 4) as Square, m.color);
+    const next = threat(m.fenBefore, m.uci);
+    if (fork.length) parts.push(e.forks(fork.slice(0, 2)));
+    else if (next) parts.push(e.threatens(san, next.piece, next.san));
+    if (!parts.length && even) parts.push(e.holds);
+  }
+  parts.push(m.loss >= 5 ? e.scores(standing(m.before), standing(m.after)) : e.outcome(standing(m.after)));
+  return parts.join(' ');
 }
 
 /** A score in words, with the number after it. */

@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import { parseInfo } from '../src/engine';
-import { chatPrompt, explain } from '../src/explain';
+import { chatPrompt, explain, leadsTo } from '../src/explain';
 import { setLang } from '../src/i18n';
 import { bestCapture, buildReview, classify, epd, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
 import { formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
@@ -170,7 +170,7 @@ describe('games', () => {
     setLang('en');
     const fenBefore = 'r2q1rk1/pp3pb1/2pp2pp/2nPp3/2P2P2/4B2P/PP2B1P1/R2Q1RK1 b - - 0 16';
     expect(lineGain(fenBefore, ['exf4', 'Bxf4', 'Bxb2', 'Rb1', 'a6'], 'b').gain).toBe(0); // Rxb2 is next.
-    expect(lineGain(fenBefore, ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2', 'Rb1'], 'b')).toEqual({ gain: 1, line: ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2'] });
+    expect(lineGain(fenBefore, ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2', 'Rb1'], 'b')).toMatchObject({ gain: 1, line: ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2'] });
     // The bishop could take more, but that is not on the board, and the engine calls it even.
     expect(lineGain(fenBefore, ['cxd5', 'Qxd5', 'exf4', 'Bxf4', 'Qb6', 'Bxd6', 'Rad8'], 'b').gain).toBe(-1);
     // Bxb2 leaves h6 hanging, so the pawn is not won yet.
@@ -186,6 +186,27 @@ describe('games', () => {
     expect(explain({ ...m, bestLine: ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2', 'Rb1'] })).toBe(
       'exf4 was stronger. exf4 Bxf4 Qb6 Kh2 Qxb2 wins a pawn. Evaluation: Black is clearly better (-1.6) → about equal (-0.2).',
     );
+  });
+  it('says where a tried move leads without naming a better one', () => {
+    setLang('en');
+    const say = (fenBefore: string, uci: string, line: string[], v: number, loss: number, owed = 0, type: Score['type'] = 'cp') => {
+      const chess = new Chess(fenBefore);
+      const { color } = chess.move(uci);
+      return leadsTo({ color, uci, fenBefore, fenAfter: chess.fen(), before: { type: 'cp', v: 0 }, after: { type, v }, loss, line, owed });
+    };
+    const club = 'r2q1rk1/pp3pb1/2pp2pp/2nPp3/2P2P2/4B2P/PP2B1P1/R2Q1RK1 b - - 0 16';
+    expect(say(club, 'e5f4', ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2', 'Rb1'], -160, 0)).toBe(
+      'Wins a pawn, by Qxb2. exf4 threatens to take the bishop: fxe3. Then: Black is clearly better (-1.6).',
+    );
+    expect(say(club, 'c6d5', ['cxd5', 'Qxd5', 'exf4', 'Bxf4', 'Qb6', 'Bxd6', 'Rad8'], -20, 12)).toBe('Gives up a pawn, by Bxd6. Evaluation: about equal (0.0) → about equal (-0.2).');
+    // White can still take on e5, so nothing is said about material.
+    expect(say(club, 'g8h7', ['Kh7', 'fxe5'], 100, 25)).toBe('Evaluation: about equal (0.0) → White is slightly better (+1.0).');
+    expect(say('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', 'e2e3', ['e3', 'Ke7'], 100, 25)).toMatch(/^Material stays as it is\. Evaluation/);
+    // Taking a knight wins it, unless the opponent has just taken one.
+    const knight = '4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1';
+    expect(say(knight, 'd1d5', ['Rxd5'], 500, 0)).toMatch(/^Wins material worth 3 pawns\./);
+    expect(say(knight, 'd1d5', ['Rxd5'], 500, 0, 3)).toMatch(/^Takes the material back\./);
+    expect(say('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', 'a1a8', ['Ra8#'], 1, 0, 0, 'over')).toBe('Checkmate.');
   });
   it('withdraws undeserved praise from saved reviews', () => {
     const p = prepare(CLUB);

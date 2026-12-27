@@ -93,7 +93,7 @@ export function bestCapture(fen: string): { gain: number; move?: Move } {
 }
 
 /** Pieces the just-moved piece attacks profitably at once, when there are at least two. */
-function forkTargets(fen: string, from: Square, by: Color): PieceSymbol[] {
+export function forkTargets(fen: string, from: Square, by: Color): PieceSymbol[] {
   const chess = new Chess(fen);
   const attacker = chess.get(from);
   if (!attacker) return [];
@@ -120,9 +120,9 @@ function material(chess: Chess, c: Color): number {
 /**
  * Material `c` wins (or loses, below zero) by the end of a line, in pawns, and the moves it takes.
  * Only what is off the board counts, and only as far as the next capture does not undo it: a line
- * can stop in the middle of an exchange.
+ * can stop in the middle of an exchange. `even` means no exchange is open and nothing was won or lost.
  */
-export function lineGain(fen: string, sans: string[], c: Color): { gain: number; line: string[] } {
+export function lineGain(fen: string, sans: string[], c: Color): { gain: number; line: string[]; even: boolean } {
   const chess = new Chess(fen);
   const start = material(chess, c);
   const raw: number[] = [];
@@ -130,7 +130,7 @@ export function lineGain(fen: string, sans: string[], c: Color): { gain: number;
     chess.move(san);
     raw.push(material(chess, c) - start);
   }
-  if (!raw.length) return { gain: 0, line: [] };
+  if (!raw.length) return { gain: 0, line: [], even: false };
   const open = bestCapture(chess.fen()).gain;
   const last = raw.at(-1)!;
   const next = last + (chess.turn() === c ? open : -open);
@@ -138,7 +138,7 @@ export function lineGain(fen: string, sans: string[], c: Color): { gain: number;
   // The point from which the material on the board stays won or lost.
   let end = raw.length;
   while (end > 1 && (gain > 0 ? raw[end - 2] >= gain : raw[end - 2] <= gain)) end--;
-  return { gain, line: sans.slice(0, end) };
+  return { gain, line: sans.slice(0, end), even: !last && !open };
 }
 
 /** What a move threatens to win next, unless that could be taken already. */
@@ -271,12 +271,21 @@ export function classify(m: Gradable, prev?: { loss: number; uci: string; fenBef
     return isBest ? 'best' : 'excellent';
   }
 
-  if (m.loss < 5) return 'good';
-  if (m.loss < 10) return 'inaccuracy';
   // Miss: the opponent has just slipped and the chance went by, but nothing was lost.
-  if (prev && prev.loss >= 10 && after >= 45) return 'miss';
-  return m.loss < 20 ? 'mistake' : 'blunder';
+  if (m.loss >= 10 && prev && prev.loss >= 10 && after >= 45) return 'miss';
+  return byLoss(m.loss);
 }
+
+/** The grade a move gets for its loss alone. */
+export function byLoss(loss: number): Cls {
+  return loss < 2 ? 'excellent' : loss < 5 ? 'good' : loss < 10 ? 'inaccuracy' : loss < 20 ? 'mistake' : 'blunder';
+}
+
+/** What a move captured, in pawns. */
+export const captured = (m: { fenBefore: string; uci: string }) => {
+  const taken = new Chess(m.fenBefore).move(m.uci).captured;
+  return taken ? VALUE[taken] : 0;
+};
 
 /** Brings a saved review up to the current rules. Returns false when it already was. */
 export function regrade(r: Review): boolean {

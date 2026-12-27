@@ -43,6 +43,7 @@ export class Engine {
   private onFail: (e: Error) => void = () => {};
   private timer?: ReturnType<typeof setTimeout>;
   private chain: Promise<unknown>;
+  private width = 2;
 
   constructor() {
     this.chain = download().then(() => this.start());
@@ -79,8 +80,8 @@ export class Engine {
     }).finally(() => clearTimeout(this.timer));
   }
 
-  /** Searches one position. Calls are queued, so results never mix. */
-  analyse(pos: Position, nodes: number, onUpdate?: (lines: Line[]) => void): Promise<Line[]> {
+  /** Searches one position for its `width` best moves. Calls are queued, so results never mix. */
+  analyse(pos: Position, nodes: number, onUpdate?: (lines: Line[]) => void, width = 2): Promise<Line[]> {
     const run = this.chain.then(
       () =>
         new Promise<Line[]>((resolve, reject) => {
@@ -95,6 +96,8 @@ export class Engine {
             if (index === 1) onUpdate?.(lines.filter(Boolean));
           };
           const moves = pos.moves.length ? ` moves ${pos.moves.join(' ')}` : '';
+          if (width !== this.width) this.send(`setoption name MultiPV value ${width}`);
+          this.width = width;
           this.send(`position fen ${pos.startFen}${moves}`);
           this.send(`go nodes ${nodes}`);
         }),

@@ -71,7 +71,9 @@ async function rareCases() {
   await page.waitForSelector('text=That is the move from the game');
   await promote('Rook');
   await page.waitForSelector('.feedback.ok');
-  assert.match(await page.textContent('.feedback'), /Yes, c8=R[^]*In the game: 1\.c8=Q/);
+  assert.match(await page.textContent('.feedback'), /Yes, c8=R/);
+  assert.match(await page.textContent('.try[data-uci="c7c8r"]'), /engine’s choice/);
+  assert.match(await page.textContent('.try[data-uci="c7c8q"]'), /played in the game.*ends in a draw/);
 
   // Statistics agree with each other when no username is known.
   await page.click('nav >> text=Statistics');

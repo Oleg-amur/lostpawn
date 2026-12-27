@@ -285,9 +285,11 @@ td .disc { display: inline-block; margin-right: .25rem; }
 .train .board { width: round(down, 100%, 8px); }
 .train .right { padding-top: 1rem; }
 .train h1 { margin: 0; }
-.feedback { white-space: pre-line; padding: .75rem 1rem; border-radius: 8px; background: var(--panel); }
-.train .lines { display: grid; gap: .375rem; }
-.train .line small { width: 4.5rem; }
+.feedback { padding: .75rem 1rem; border-radius: 8px; background: var(--panel); }
+.tries { display: grid; gap: .5rem; }
+.try { display: grid; gap: .375rem; padding: .75rem 1rem; border-radius: 8px; background: var(--panel); }
+.try small { color: var(--muted); }
+.try .line { margin-left: -.375rem; }
 .line [aria-current] { background: var(--line); }
 .feedback.ok { background: #24402a; }
 .feedback.bad { background: #47271f; }
