@@ -92,24 +92,26 @@ export function bestCapture(fen: string): { gain: number; move?: Move } {
   return best;
 }
 
-/** Pieces the just-moved piece attacks profitably at once, when there are at least two. */
-export function forkTargets(fen: string, from: Square, by: Color): PieceSymbol[] {
+/** Pieces the just-moved piece attacks profitably at once, when there are at least two, the most valuable first. */
+export function forked(fen: string, from: Square, by: Color): { type: PieceSymbol; square: Square }[] {
   const chess = new Chess(fen);
   const attacker = chess.get(from);
   if (!attacker) return [];
-  const targets: PieceSymbol[] = [];
+  const targets: { type: PieceSymbol; square: Square }[] = [];
   for (const row of chess.board()) {
     for (const p of row) {
       if (!p || p.color === by || p.type === 'p') continue;
       if (!chess.attackers(p.square, by as ChessColor).includes(from)) continue;
       const defended = chess.attackers(p.square, p.color).length > 0;
-      if (p.type === 'k' || VALUE[p.type] > VALUE[attacker.type] || !defended) targets.push(p.type);
+      if (p.type === 'k' || VALUE[p.type] > VALUE[attacker.type] || !defended) targets.push({ type: p.type, square: p.square });
     }
   }
   // A fork by a piece that can simply be taken is not a fork.
   if (exchange(chess, from) > 0) return [];
-  return targets.length > 1 ? targets.sort((a, b) => VALUE[b] - VALUE[a]) : [];
+  return targets.length > 1 ? targets.sort((a, b) => VALUE[b.type] - VALUE[a.type]) : [];
 }
+
+export const forkTargets = (fen: string, from: Square, by: Color): PieceSymbol[] => forked(fen, from, by).map((p) => p.type);
 
 function material(chess: Chess, c: Color): number {
   let sum = 0;

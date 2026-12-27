@@ -1,7 +1,7 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { t } from './i18n';
 import { openingName } from './openings';
-import { findMotifs, forkTargets, formatScore, isError, lineGain, lineGap, mateFor, numbered, sacrifice, threat } from './review';
+import { findMotifs, forked, forkTargets, formatScore, isError, lineGain, lineGap, mateFor, numbered, sacrifice, threat } from './review';
 import type { Color, Review, ReviewedMove, Score } from './types';
 
 /** One or two sentences about a move, built from engine facts in the current language. `scored` adds the numbers. */
@@ -84,10 +84,19 @@ export function proof(m: ReviewedMove): { played: Point; better: Point } {
   const opp: Color = m.color === 'w' ? 'b' : 'w';
   const all = 12;
   const wrong = isError(m.cls) || m.cls === 'inaccuracy';
-  // A double attack makes its point with the capture that follows, when the line goes that far.
-  const fork = (line: string[], at: number) => (line[at + 1]?.includes('x') ? at + 2 : at);
-  const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? fork(m.replyLine, 1) : loses ? loses.line.length - 1 : 1;
-  const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? fork(m.bestLine, 1) : wins ? wins.line.length : 1;
+  // A double attack makes its point when one of the attacked pieces is taken. If the opponent gives up
+  // something else instead, the line stops at the attack itself.
+  const fork = (fen: string, line: string[]) => {
+    const chess = new Chess(fen);
+    const attack = chess.move(line[0]);
+    if (line.length < 3) return 1;
+    const targets = forked(chess.fen(), attack.to as Square, attack.color).map((p) => p.square);
+    const answer = chess.move(line[1]);
+    const taken = chess.move(line[2]);
+    return taken.captured && taken.to !== answer.to && targets.includes(taken.to) ? 3 : 1;
+  };
+  const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? fork(m.fenAfter, m.replyLine) : loses ? loses.line.length - 1 : 1;
+  const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? fork(m.fenBefore, m.bestLine) : wins ? wins.line.length : 1;
   return {
     played: point([m.san, ...m.replyLine], 1 + Math.max(1, played), wrong && !!(f.lost || f.forked || loses)),
     better: point(m.bestLine, better, !!(f.missedCapture || f.missedFork || wins)),

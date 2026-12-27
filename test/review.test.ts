@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import { parseInfo } from '../src/engine';
-import { chatPrompt, explain, leadsTo } from '../src/explain';
+import { chatPrompt, explain, leadsTo, proof } from '../src/explain';
 import { movesText, reviewPgn } from '../src/export';
 import { setLang } from '../src/i18n';
 import { bestCapture, buildReview, classify, epd, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
@@ -196,6 +196,17 @@ describe('games', () => {
     expect(explain({ ...m, bestLine: ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2', 'Rb1'] })).toBe(
       'exf4 was stronger. exf4 wins a pawn a few moves later: 18...Qxb2. Evaluation: Black is clearly better (-1.6) → about equal (-0.2).',
     );
+  });
+  it('ends a line about a double attack on a piece that was attacked, or on the attack', () => {
+    // Qb3+ attacks the king on g8 and the bishop on b2.
+    const until = (...replyLine: string[]) =>
+      proof({
+        color: 'b', san: 'Bxb2', uci: 'g7b2', cls: 'blunder', best: { uci: 'c8g4', san: 'Bxg4' }, bestLine: ['Bxg4'], replyLine, before: cp(-570), after: cp(-190),
+        fenBefore: 'r1b3k1/ppp3bp/2np2p1/8/4P1Pq/4BP1n/PP4K1/RN1Q1R2 b - - 1 16', fenAfter: 'r1b3k1/ppp4p/2np2p1/8/4P1Pq/4BP1n/Pb4K1/RN1Q1R2 w - - 0 17',
+      } as unknown as ReviewedMove).played;
+    expect(until('Qb3+', 'Be6', 'Qxb2')).toEqual({ until: 4, real: true });
+    // The bishop that blocks the check is another one.
+    expect(until('Qb3+', 'Be6', 'Qxe6+')).toEqual({ until: 2, real: true });
   });
   it('says what the answer to a mistake attacks, or that nothing is lost at once', () => {
     const said = (moves: string[], best: string[], reply: string[], before: number, after: number, cls: 'mistake' | 'blunder') => {
