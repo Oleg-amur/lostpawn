@@ -132,16 +132,18 @@ const allSources = (): Source[] => {
 async function showExample() {
   try {
     const [review] = readReviews(await (await fetch('example.json', { signal: AbortSignal.timeout(20_000) })).json());
-    showReview(review, 0, true);
+    // It opens on the queen sacrifice shown on the first page.
+    showReview(review, review.moves.find((m) => m.cls === 'brilliant')?.ply, true);
   } catch {
     toast(t.errors.generic);
   }
 }
 
 /** All puzzles, those of the given games, or only one kind of mistake in them. */
-function showTrain(games?: Source[], motif?: Motif) {
+function showTrain(games?: Source[], motif?: Motif, from?: { back: () => void; example: boolean }) {
   const only = motif && { label: t.stats.motifs[motif], test: (m: ReviewedMove) => motifOf(m) === motif };
-  show(trainView(games ?? allSources(), (r, ply) => showReview(r, ply, !reviews.has(r.game.id)), showHome, !!games, only), 'train', () => showTrain(games, motif));
+  const openReview = (r: Review, ply: number) => showReview(r, ply, from?.example);
+  show(trainView(games ?? allSources(), { openReview, home: showHome, chosen: !!games, only, ...from }), 'train', () => showTrain(games, motif, from));
 }
 
 function showStats() {
@@ -165,7 +167,7 @@ function showReview(r: Review, ply = 0, example = false) {
       changed: () => void (example || keep(r)),
       example,
       moved: (to) => (ply = to),
-      train: () => showTrain([{ review: r, side: r.side }]),
+      train: () => showTrain([{ review: r, side: r.side }], undefined, { back: () => showReview(r, 0, example), example }),
     }),
     undefined,
     () => showReview(r, ply, example),

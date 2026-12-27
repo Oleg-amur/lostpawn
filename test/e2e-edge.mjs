@@ -183,16 +183,24 @@ async function cancelWhileTheBookLoads() {
 async function example() {
   const { page, errors, shot } = await open();
   await page.goto(`http://localhost:${port}/`);
-  await page.click('text=Or look at an example');
-  await page.waitForSelector('.moments button');
-  await page.click('text=Go through key moments');
-  await page.waitForSelector('text=/^Moment 1 of/');
+  await page.click('text=Try an example');
+  // It opens on the queen sacrifice; its puzzles are for trying out only.
+  await page.waitForSelector('text=/^Moment 5 of 5/');
+  assert.match(await page.textContent('.verdict'), /Qf6\+.*Brilliant/);
   await shot('example');
+  await page.click('.coach >> text=Retry mistakes');
+  for (let n = await page.locator('.dots li').count(); n; n--) {
+    await page.click('text=Show the answer');
+    await page.click('.train .btn.primary');
+  }
+  await shot('example-end');
+  await page.click('text=Review your own game');
+  await page.waitForSelector('.welcome');
   await page.click('nav >> text=Statistics');
   await page.waitForSelector('.intro');
   await page.click('.intro .btn');
   await page.waitForSelector('.welcome');
-  assert.equal(await page.evaluate(() => localStorage.getItem('zevok:progress')), null);
+  assert.deepEqual(await page.evaluate(() => ['progress', 'days'].map((k) => localStorage.getItem(`zevok:${k}`))), [null, null]);
   assert.deepEqual(errors, []);
 }
 
@@ -208,6 +216,18 @@ async function repetition() {
     await page.click('text=Show the answer');
     await page.click('.train .btn.primary');
   }
+  // Going over them again the same day changes nothing in the schedule.
+  const saved = () => page.evaluate(() => localStorage.getItem('zevok:progress'));
+  const before = await saved();
+  await page.waitForSelector('.outcomes >> text=returns tomorrow');
+  await page.click('.train .btn.primary');
+  for (let i = 0; i < count; i++) {
+    await page.click('text=Show the answer');
+    await page.click('.train .btn.primary');
+  }
+  assert.equal(await saved(), before);
+  await page.click('text=Back to the review');
+  await page.waitForSelector('.summary');
   await page.click('nav >> text=Training');
   await page.waitForSelector('text=Done for today');
   await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
@@ -216,8 +236,44 @@ async function repetition() {
   assert.equal(await page.locator('.dots li').count(), count);
 }
 
+/** A check that is still running must not overwrite the answer the user asked for. */
+async function answerDuringCheck() {
+  const { page, paste } = await open();
+  await page.goto(`http://localhost:${port}/`);
+  await paste(MATE);
+  await page.waitForSelector('.summary');
+  let release;
+  const held = new Promise((r) => (release = r));
+  await page.route('**/stockfish.wasm', async (r) => { await held; await r.continue(); });
+  await page.click('text=Retry mistakes');
+  await page.waitForTimeout(700);
+  const box = await page.locator('cg-board').boundingBox();
+  const click = (file, rank) => page.mouse.click(box.x + ((file + 0.5) * box.width) / 8, box.y + ((8.5 - rank) * box.height) / 8);
+  await click(0, 2);
+  await click(0, 3);
+  await page.waitForSelector('text=Checking a3');
+  await page.click('text=Show the answer');
+  const answer = await page.textContent('.feedback');
+  assert.match(answer, /^The answer is/);
+  release();
+  await page.waitForTimeout(3000);
+  assert.equal(await page.textContent('.feedback'), answer);
+}
+
+/** Without a date a game is in no recent period, and the page says where it is. */
+async function undated() {
+  const { page, paste } = await open();
+  await page.goto(`http://localhost:${port}/`);
+  await paste('1. e4 *');
+  await page.waitForSelector('.summary');
+  assert.equal(await page.locator('text=Go through key moments').count(), 0);
+  await page.click('nav >> text=Statistics');
+  await page.click('.link:has-text("All time")');
+  await page.waitForSelector('text=Based on reviewed games: 1 of 1');
+}
+
 try {
-  await Promise.all([example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
+  await Promise.all([answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
   console.log('ok');
 } finally {
   await browser.close();

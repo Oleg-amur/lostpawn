@@ -33,7 +33,7 @@ A piece does not count as given up when taking it loses as much elsewhere, when 
 
 ## Training
 
-Puzzles are your own mistakes, unless the position was already lost, in sessions of five. One solved at the first try returns after 3, 7, 21, 60 and then every 180 days; a missed one returns the next day. The intervals are in `src/progress.ts`.
+Puzzles are your own mistakes, unless the position was already lost, in sessions of five. One solved at the first try returns after 3, 7, 21, 60 and then every 180 days; a missed one returns the next day. Repeating a puzzle before its day is practice and does not move the schedule. The intervals are in `src/progress.ts`.
 
 `public/example.json` is the game offered on the first visit: a backup with one review, loaded without saving it.
 
