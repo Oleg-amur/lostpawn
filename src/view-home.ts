@@ -1,11 +1,13 @@
+import { archive, loadOlder, refresh } from './archive';
+import { modeFilter, savedMode } from './filter';
 import type { View } from './main';
-import { formatTimeControl, listGames, listMonths, openInput } from './sources';
+import { formatTimeControl, modeOf, openInput } from './sources';
+import { sideOf } from './stats';
 import { getItem, setItem } from './store';
 import type { Game, Review } from './types';
-import { h } from './ui';
+import { badge, h } from './ui';
 
-// Survives switching tabs, so coming back does not hit chess.com again.
-let cache: { nick: string; months: string[]; games: Game[] } | undefined;
+const PAGE = 50;
 
 export function homeView(reviews: Map<string, Review>, open: (g: Game) => void): View {
   const nick = h('input', {
@@ -16,10 +18,15 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
     autocapitalize: 'none',
     spellcheck: 'false',
   });
-  const load = h('button', { class: 'btn primary' }, 'Показать партии');
+  const load = h('button', { class: 'btn primary' }, archive ? 'Обновить' : 'Показать партии');
+  nick.addEventListener('input', () => {
+    load.textContent = nick.value.trim().toLowerCase() === archive?.nick ? 'Обновить' : 'Показать партии';
+  });
+  const filter = h('div');
   const list = h('div', { class: 'games' });
   const status = h('p', { class: 'muted', role: 'status' });
-  const more = h('button', { class: 'btn', hidden: true, onclick: () => void nextMonth() }, 'Более ранние');
+  const more = h('button', { class: 'btn', hidden: true, onclick: () => void showMore() }, 'Показать ещё');
+  let shown = PAGE;
 
   const input = h('textarea', { id: 'pgn', rows: 4, placeholder: '1. e4 e5 2. Nf3 …  или  https://www.chess.com/game/live/…', spellcheck: 'false' });
   input.addEventListener('keydown', (e) => {
@@ -30,22 +37,43 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
 
   const message = (e: unknown) => (e instanceof Error ? e.message : 'Что-то пошло не так.');
 
-  function draw() {
-    const mine = cache?.nick.toLowerCase() ?? getItem('nick').toLowerCase();
-    const games = cache?.games ?? [...reviews.values()].sort((a, b) => b.savedAt - a.savedAt).map((r) => r.game);
-    list.replaceChildren(...games.map((g) => row(g, mine)));
-    more.hidden = !cache?.months.length;
-    if (cache && !games.length) status.textContent = 'Обычных партий пока не видно. Попробуй более ранние.';
-    else status.textContent = !cache && games.length ? 'Уже разобранные на этом устройстве:' : '';
+  /** Loaded games plus reviewed ones that came from elsewhere, such as a pasted PGN. */
+  function allGames(): Game[] {
+    const loaded = archive?.games ?? [];
+    const ids = new Set(loaded.map((g) => g.id));
+    const extra = [...reviews.values()].map((r) => r.game).filter((g) => !ids.has(g.id));
+    return [...loaded, ...extra].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   }
 
-  function row(g: Game, mine: string) {
+  function draw() {
+    const all = allGames();
+    const mode = savedMode();
+    const games = mode ? all.filter((g) => modeOf(g.timeControl) === mode) : all;
+    filter.replaceChildren(
+      ...(all.length
+        ? [
+            modeFilter(all.map((g) => modeOf(g.timeControl)), () => {
+              shown = PAGE;
+              draw();
+            }),
+          ]
+        : []),
+    );
+    list.replaceChildren(...games.slice(0, shown).map(row));
+    more.hidden = games.length <= shown && !archive?.older.length;
+    status.textContent = all.length && !games.length ? 'В этом режиме партий пока не видно. Попробуй показать ещё.' : '';
+  }
+
+  function row(g: Game) {
+    const mine = archive?.nick ?? getItem('nick').toLowerCase();
     const black = g.black.toLowerCase() === mine;
     const isMine = black || g.white.toLowerCase() === mine;
     const won = g.result === (black ? '0-1' : '1-0');
     const outcome = g.result === '½-½' ? 'draw' : !isMine ? 'none' : won ? 'win' : 'loss';
     const label = { draw: 'Ничья', none: g.result, win: 'Победа', loss: 'Поражение' }[outcome];
     const r = reviews.get(g.id);
+    const mySide = r && (sideOf(r, mine) ?? r.side);
+    const brilliant = r?.moves.some((m) => m.color === mySide && m.cls === 'brilliant');
     const date = g.date ? new Date(g.date) : undefined;
     const side = (name: string, elo: number | undefined, color: string) =>
       h('span', { class: 'player' }, h('i', { class: `disc ${color}` }), h('b', {}, name), elo ? h('small', {}, elo) : null);
@@ -61,46 +89,44 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
           .filter(Boolean)
           .join(' · '),
       ),
-      h('span', { class: 'acc' }, r ? `${r.accuracy[r.side].toFixed(0)}%` : 'Разобрать'),
+      h('span', { class: 'acc' }, brilliant ? badge('brilliant') : null, r ? `${r.accuracy[mySide!].toFixed(0)}%` : 'Разобрать'),
     );
   }
 
-  async function nextMonth() {
-    if (!cache) return;
-    const target = cache;
-    more.disabled = true;
-    more.textContent = 'Загружаю…';
-    try {
-      const month = target.months[0];
-      const games = month ? await listGames(month) : [];
-      target.months.shift();
-      target.games.push(...games);
-      if (cache === target) draw();
-    } catch (e) {
-      status.textContent = message(e);
-    } finally {
+  async function showMore() {
+    shown += PAGE;
+    draw();
+    // Everything on hand is visible: fetch the month before.
+    if (list.childElementCount < shown && archive?.older.length) {
+      more.disabled = true;
+      more.textContent = 'Загружаю…';
+      try {
+        await loadOlder();
+        draw();
+      } catch (e) {
+        status.textContent = message(e);
+      }
       more.disabled = false;
-      more.textContent = 'Более ранние';
+      more.textContent = 'Показать ещё';
     }
   }
 
   async function search() {
     const name = nick.value.trim();
     if (!name) return nick.focus();
-    setItem('nick', name);
     load.disabled = true;
     status.textContent = 'Загружаю партии…';
+    let error = '';
     try {
-      cache = { nick: name, months: await listMonths(name), games: [] };
-      list.replaceChildren();
-      await nextMonth();
+      await refresh(name);
+      setItem('nick', name);
+      load.textContent = 'Обновить';
     } catch (e) {
-      cache = undefined;
-      draw();
-      status.textContent = message(e);
-    } finally {
-      load.disabled = false;
+      error = message(e);
     }
+    load.disabled = false;
+    draw();
+    if (error) status.textContent = error;
   }
 
   async function openPasted() {
@@ -117,6 +143,7 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
 
   draw();
   return {
+    refresh: draw,
     el: h(
       'section',
       { class: 'home' },
@@ -143,8 +170,9 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
         inputStatus,
         openBtn,
       ),
-      status,
+      filter,
       list,
+      status,
       more,
     ),
   };

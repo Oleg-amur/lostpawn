@@ -23,8 +23,13 @@ export function puzzlesFrom(reviews: Review[]): Puzzle[] {
     );
 }
 
-export function trainView(reviews: Review[], openReview: (r: Review, ply: number) => void, home: () => void): View {
-  const all = puzzlesFrom(reviews);
+export function trainView(
+  reviews: Review[],
+  openReview: (r: Review, ply: number) => void,
+  home: () => void,
+  only?: { label: string; test: (m: ReviewedMove) => boolean },
+): View {
+  const all = puzzlesFrom(reviews).filter((p) => !only || only.test(p.move));
   let solved = new Set<string>();
   try {
     solved = new Set(JSON.parse(getItem('solved') || '[]'));
@@ -36,8 +41,8 @@ export function trainView(reviews: Review[], openReview: (r: Review, ply: number
       el: h(
         'section',
         { class: 'empty' },
-        h('h1', {}, 'Здесь будут твои ошибки'),
-        h('p', {}, 'Разбери партию, и каждый твой зевок станет задачей: та же позиция, но ход можно выбрать заново.'),
+        h('h1', {}, only ? 'Таких задач нет' : 'Здесь будут твои ошибки'),
+        h('p', {}, only ? 'Эти ошибки были в уже проигранных позициях, их перерешивать нет смысла.' : 'Разбери партию, и каждый твой зевок станет задачей: та же позиция, но ход можно выбрать заново.'),
         h('button', { class: 'btn primary', onclick: home }, 'Выбрать партию'),
       ),
     };
@@ -102,7 +107,7 @@ export function trainView(reviews: Review[], openReview: (r: Review, ply: number
   function draw(p: Puzzle, text: string, kind: string, buttons: HTMLElement[]) {
     const { game } = p.review;
     panel.replaceChildren(
-      h('p', { class: 'muted' }, `Осталось ${queue.length} из ${all.length}`),
+      h('p', { class: 'muted' }, `${only ? `${only.label}. ` : ''}Осталось ${queue.length} из ${all.length}`),
       h('h1', {}, p.move.color === 'w' ? 'Ход белых' : 'Ход чёрных'),
       h('p', { class: `feedback ${kind}`, role: 'status' }, text),
       h('div', { class: 'row' }, ...buttons),

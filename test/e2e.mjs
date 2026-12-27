@@ -10,6 +10,7 @@ const port = Number(process.env.PORT ?? 4179);
 const server = await preview({ preview: { port, strictPort: true } });
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+page.setDefaultTimeout(8000);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));

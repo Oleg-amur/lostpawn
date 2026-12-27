@@ -9,6 +9,7 @@
   --ink: #17201d;
   --red: #e5533d;
   --green: #7dbb58;
+  --series: #1fb8a6;
   --sq-light: #dde2d2;
   --sq-dark: #6d8c7c;
   color-scheme: dark;
@@ -104,6 +105,54 @@ input, textarea {
 
 .loading progress { width: 100%; height: .5rem; accent-color: var(--bone); margin-bottom: .75rem; }
 .loading .row, .empty .btn { margin-top: 1.25rem; }
+
+/* filter */
+.filter { display: flex; flex-wrap: wrap; gap: .25rem; }
+.filter button { padding: .375rem .75rem; border-radius: 6px; color: var(--muted); }
+.filter button:hover { color: var(--text); }
+.filter button[aria-pressed='true'] { background: var(--raised); color: var(--text); }
+.filter small { margin-left: .375rem; }
+.running { margin-left: auto; color: var(--muted); font-size: .875rem; }
+.running:hover { color: var(--text); }
+.game .acc .badge { margin-right: .375rem; }
+
+/* statistics */
+.stats { max-width: 60rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+.stats h2 { font-size: 1.125rem; margin: 2.5rem 0 .25rem; }
+.stats h3 { font-size: .9375rem; font-weight: 500; margin: 1.25rem 0 .5rem; }
+.stats section > .muted, .bars > .muted, .brilliants > .muted { font-size: .875rem; }
+.batch { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; padding: 1rem 0; margin: 1rem 0 1.5rem; border-block: 1px solid var(--line); }
+.batch progress { flex: 1 1 12rem; height: .5rem; accent-color: var(--bone); }
+.insight { font-size: 1.25rem; line-height: 1.35; font-weight: 600; max-width: 40rem; text-wrap: balance; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; margin-top: 1.5rem; }
+.tiles div { display: grid; align-content: start; }
+.tiles b { font-size: 1.75rem; line-height: 1.25; font-weight: 600; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 3rem; }
+.cols > *, .bars { min-width: 0; }
+.bar { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: .75rem; align-items: center; width: 100%; text-align: left; font-size: .9375rem; padding: .25rem 0; }
+.bar .track { display: flex; align-items: center; gap: .5rem; padding-right: 2.5rem; }
+.bar i { flex: none; height: .875rem; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--series); }
+.bar b { font-weight: 500; white-space: nowrap; }
+.bar:hover i { filter: brightness(1.15); }
+button.bar:hover span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+.brilliants button { display: flex; align-items: center; gap: .5rem; padding: .375rem 0; width: 100%; text-align: left; }
+.brilliants button:hover b { text-decoration: underline; }
+.brilliants small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plot { position: relative; height: 11rem; margin: 1rem .5rem .5rem 2.75rem; cursor: pointer; }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot polyline { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.plot .tick { position: absolute; left: 0; right: 0; height: 1px; background: var(--line); }
+.plot .tick small { position: absolute; right: 100%; margin-right: .5rem; translate: 0 -50%; font-size: .75rem; }
+.plot .dot { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--series); opacity: .55; }
+.plot .cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+.tip { position: absolute; top: 0; margin-left: .5rem; display: grid; padding: .5rem .75rem; border-radius: 6px; background: var(--raised); white-space: nowrap; pointer-events: none; z-index: 1; font-size: .875rem; }
+.tip.left { translate: calc(-100% - 1rem); }
+.tablebox { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin-top: .5rem; }
+th { text-align: left; font-weight: 400; font-size: .8125rem; color: var(--muted); }
+th, td { padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--line); }
+th:not(:first-child), td:not(:first-child) { text-align: right; width: 6rem; }
+td .disc { display: inline-block; margin-right: .25rem; }
 
 /* review */
 .review {
@@ -253,6 +302,13 @@ dialog textarea { margin: .5rem 0; }
   .game { grid-template-columns: minmax(0, 1fr) auto; row-gap: .125rem; }
   .game .outcome, .game .acc { text-align: right; }
   .moves { height: auto; max-height: 16rem; }
+  .top { flex-wrap: wrap; }
+  .top nav button { padding: .375rem .5rem; }
+  .stats { padding: 1.5rem 1rem 3rem; }
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .bar { grid-template-columns: 9.5rem minmax(0, 1fr); }
+  th:not(:first-child), td:not(:first-child) { width: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .evalbar::before { transition: none; }

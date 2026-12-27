@@ -174,7 +174,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
 
   function summary() {
     const count = (c: Color, cls: Cls) => r.moves.filter((m) => m.color === c && m.cls === cls).length;
-    const rows = (Object.keys(CLS) as Cls[]).filter((cls) => cls !== 'forced' && (count('w', cls) || count('b', cls)));
+    const rows = (Object.keys(CLS) as Cls[]).filter((cls) => cls === 'brilliant' || (cls !== 'forced' && (count('w', cls) || count('b', cls))));
     const jump = (c: Color, cls: Cls) => {
       const n = count(c, cls);
       const first = r.moves.find((m) => m.color === c && m.cls === cls);

@@ -1,19 +1,29 @@
+import type { Archive } from './archive';
 import type { Review } from './types';
 
-// Reviews live in IndexedDB on this device. If storage is blocked, the app still works without memory.
+// Reviews and loaded game lists live in IndexedDB on this device. If storage is blocked, the app still works without memory.
 let db: Promise<IDBDatabase> | undefined;
 
 function open(): Promise<IDBDatabase> {
   return (db ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open('zevok', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('reviews', { keyPath: 'game.id' });
-    req.onsuccess = () => resolve(req.result);
+    const req = indexedDB.open('zevok', 2);
+    req.onupgradeneeded = (e) => {
+      if (e.oldVersion < 1) req.result.createObjectStore('reviews', { keyPath: 'game.id' });
+      if (e.oldVersion < 2) req.result.createObjectStore('archives', { keyPath: 'nick' });
+    };
+    req.onsuccess = () => {
+      // Let a newer version in another tab upgrade the storage.
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   }));
 }
 
-async function run<T>(mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const store = (await open()).transaction('reviews', mode).objectStore('reviews');
+type Store = 'reviews' | 'archives';
+
+async function run<T>(name: Store, mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const store = (await open()).transaction(name, mode).objectStore(name);
   return new Promise((resolve, reject) => {
     const req = op(store);
     req.onsuccess = () => resolve(req.result);
@@ -21,8 +31,12 @@ async function run<T>(mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRe
   });
 }
 
-export const saveReview = (r: Review) => run('readwrite', (s) => s.put(r)).catch(() => undefined);
-export const loadReviews = (): Promise<Review[]> => run('readonly', (s) => s.getAll()).catch(() => []);
+export const saveReview = (r: Review) => run('reviews', 'readwrite', (s) => s.put(r)).catch(() => undefined);
+export const loadReviews = (): Promise<Review[]> => run('reviews', 'readonly', (s) => s.getAll()).catch(() => []);
+
+export const saveArchive = (a: Archive) => run('archives', 'readwrite', (s) => s.put(a)).catch(() => undefined);
+export const loadArchive = (nick: string): Promise<Archive | undefined> =>
+  run('archives', 'readonly', (s) => s.get(nick)).catch(() => undefined);
 
 export function getItem(key: string): string {
   try {

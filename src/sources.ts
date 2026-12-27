@@ -114,15 +114,33 @@ export async function openInput(input: string, user: string): Promise<Game> {
   throw new Error(`Не нашёл эту партию у ${user} за последние 6 месяцев с играми. Вставь её PGN.`);
 }
 
+export type Mode = 'bullet' | 'blitz' | 'rapid' | 'daily';
+export const MODES: Record<Mode, string> = { bullet: 'Пуля', blitz: 'Блиц', rapid: 'Рапид', daily: 'Дневные' };
+
+/** Base time and increment in seconds; null for daily and unknown controls. */
+export function parseClock(tc?: string): { base: number; inc: number } | null {
+  const live = /^(\d+)(?:\+(\d+))?$/.exec(tc ?? '');
+  return live ? { base: Number(live[1]), inc: Number(live[2] ?? 0) } : null;
+}
+
+/** Chess.com rule: a game is expected to last base + 40 increments. */
+export function modeOf(tc?: string): Mode | undefined {
+  if (tc?.startsWith('1/')) return 'daily';
+  const clock = parseClock(tc);
+  if (!clock) return undefined;
+  const length = clock.base + 40 * clock.inc;
+  return length < 180 ? 'bullet' : length < 600 ? 'blitz' : 'rapid';
+}
+
 /** "600" → "10 мин", "180+2" → "3+2", "1/86400" → "1 дн./ход". */
 export function formatTimeControl(tc?: string): string {
   if (!tc) return '';
   const daily = /^1\/(\d+)$/.exec(tc);
   if (daily) return `${Math.round(Number(daily[1]) / 86400)} дн./ход`;
-  const live = /^(\d+)(?:\+(\d+))?$/.exec(tc);
-  if (!live) return '';
-  const base = Number(live[1]);
+  const clock = parseClock(tc);
+  if (!clock) return '';
+  const { base, inc } = clock;
   const min = base < 60 ? `${base} сек` : `${+(base / 60).toFixed(1)}`;
-  if (live[2] && live[2] !== '0') return `${min}+${live[2]}`;
+  if (inc) return `${min}+${inc}`;
   return base < 60 ? min : `${min} мин`;
 }
