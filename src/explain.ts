@@ -48,11 +48,40 @@ export function why(m: ReviewedMove): string {
 
   if (best) {
     if (f.missedMate) parts.push(e.missedMate(f.missedMate, best));
-    else if (f.missedCapture) parts.push(e.missedCapture(f.missedCapture, best));
+    else if (f.missedCapture) parts.push(e.missedCapture(f.missedCapture, best), ...(takenBack(m) ? [e.takenBack(m.san, reply)] : []));
     else if (f.missedFork) parts.push(e.missedFork(best, f.missedFork.slice(0, 2)));
     else parts.push(e.stronger(best), ...(parts.length ? [] : reasons(m)));
   }
   return parts.join(' ');
+}
+
+/** The move took something and the answer takes it back, so nothing is won. */
+function takenBack(m: ReviewedMove): boolean {
+  if (!m.san.includes('x') || !m.replyLine.length) return false;
+  const answer = new Chess(m.fenAfter).move(m.replyLine[0]);
+  return !!answer.captured && answer.to === m.uci.slice(2, 4) && lineGain(m.fenBefore, [m.san, ...m.replyLine], m.color).gain <= 0;
+}
+
+/** A pawn of `by` that promotes in a line or gets one step from it and stays there: the move and its number in the line. */
+function runner(fen: string, line: string[], by: Color): { at: number; promotes: boolean } | null {
+  const chess = new Chess(fen);
+  let found: { at: number; promotes: boolean; square: string } | null = null;
+  line.forEach((san, i) => {
+    const m = chess.move(san);
+    if (m.color !== by) {
+      if (found?.square === m.to) found = null;
+    } else if (found?.square === m.from && !m.promotion) found = { ...found, square: m.to };
+    else if (m.piece === 'p' && (m.promotion || /[27]/.test(m.to[1])) && !found?.promotes && m.from[1] !== (by === 'w' ? '2' : '7')) found = { at: i + 1, promotes: !!m.promotion, square: m.to };
+  });
+  return found;
+}
+
+/** A pawn that gets through in one of the two lines only. */
+function runners(m: ReviewedMove): { theirs: ReturnType<typeof runner>; mine: ReturnType<typeof runner> } {
+  const played = [m.san, ...m.replyLine];
+  const opp: Color = m.color === 'w' ? 'b' : 'w';
+  const only = (by: Color, line: string[], other: string[]) => (runner(m.fenBefore, other, by) ? null : runner(m.fenBefore, line, by));
+  return { theirs: only(opp, played, m.bestLine), mine: only(m.color, m.bestLine, played) };
 }
 
 /** What the opponent's best answer attacks, when the mistake loses nothing at once. */
@@ -73,7 +102,8 @@ function point(line: string[], until: number, real: boolean): Point {
 export function concrete(m: ReviewedMove): boolean {
   const { wins, loses } = lineGap(m);
   const found = Object.keys(findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] })).length;
-  return !!(found || wins || loses || answerThreat(m) || (m.best && threat(m.fenBefore, m.best.uci)));
+  const { theirs, mine } = runners(m);
+  return !!(found || wins || loses || theirs || mine || answerThreat(m) || (m.best && threat(m.fenBefore, m.best.uci)));
 }
 
 /** How many moves of each line it takes to see the point, both from the position before the move; `real` when there is one: a capture or a mate. */
@@ -81,6 +111,9 @@ export type Point = { until: number; real: boolean };
 export function proof(m: ReviewedMove): { played: Point; better: Point } {
   const f = findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] });
   const { wins, loses } = lineGap(m);
+  const quiet = !Object.keys(f).length && !wins && !loses && !answerThreat(m);
+  const { theirs, mine } = quiet ? runners(m) : { theirs: null, mine: null };
+  const back = !!f.missedCapture && takenBack(m);
   const opp: Color = m.color === 'w' ? 'b' : 'w';
   const all = 12;
   const wrong = isError(m.cls) || m.cls === 'inaccuracy';
@@ -95,11 +128,11 @@ export function proof(m: ReviewedMove): { played: Point; better: Point } {
     const taken = chess.move(line[2]);
     return taken.captured && taken.to !== answer.to && targets.includes(taken.to) ? 3 : 1;
   };
-  const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? fork(m.fenAfter, m.replyLine) : loses ? loses.line.length - 1 : 1;
-  const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? fork(m.fenBefore, m.bestLine) : wins ? wins.line.length : 1;
+  const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? fork(m.fenAfter, m.replyLine) : loses ? loses.line.length - 1 : theirs ? theirs.at - 1 : 1;
+  const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? fork(m.fenBefore, m.bestLine) : wins ? wins.line.length : mine ? mine.at : 1;
   return {
-    played: point([m.san, ...m.replyLine], 1 + Math.max(1, played), wrong && !!(f.lost || f.forked || loses)),
-    better: point(m.bestLine, better, !!(f.missedCapture || f.missedFork || wins)),
+    played: point([m.san, ...m.replyLine], 1 + Math.max(1, played), wrong && !!(f.lost || f.forked || loses || theirs || back)),
+    better: point(m.bestLine, better, !!(f.missedCapture || f.missedFork || wins || mine)),
   };
 }
 
@@ -129,7 +162,10 @@ function reasons(m: ReviewedMove): string[] {
   const attack = answerThreat(m);
   if (attack) return [e.answerThreatens(attack.answer, attack.piece, attack.san)];
   const next = threat(m.fenBefore, m.best!.uci);
+  const { theirs, mine } = runners(m);
+  if (theirs) return [e.theirPawn(m.san, endOf(m.fenBefore, [m.san, ...m.replyLine].slice(0, theirs.at)), theirs.promotes)];
   if (next) return [e.threatens(m.best!.san, next.piece, next.san)];
+  if (mine) return [e.ownPawn(m.best!.san, endOf(m.fenBefore, m.bestLine.slice(0, mine.at)), mine.promotes)];
   // Saves the reader from looking for a tactic that is not there.
   if (m.replyLine.length < 2 || loses) return [];
   return [m.cls === 'blunder' ? e.unseen : e.quiet];
@@ -182,6 +218,12 @@ function level(s: Score): { side: Color; size: number } {
 function standing(s: Score, scored = true): string {
   const { side, size } = level(s);
   return t.explain.standing(side, size) + (scored ? ` (${formatScore(s)})` : '');
+}
+
+/** Whether the same side stands as much better after the move as before: worth saying even when the lines explain the rest. */
+export function sameSide({ before, after }: ReviewedMove): boolean {
+  const [a, b] = [level(before), level(after)];
+  return !!a.size && a.size === b.size && a.side === b.side;
 }
 
 /** How a move changed the evaluation; the same words are not said twice. */

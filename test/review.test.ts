@@ -228,6 +228,27 @@ describe('games', () => {
     expect(say('mistake')).toMatch(/No material is lost at once: .* Evaluation: Black is still clearly better, -1\.6 → -2\.9\.$/);
     expect(say('blunder')).not.toMatch(/No material/);
   });
+  it('shows a pawn that gets through, and a capture that is taken back', () => {
+    setLang('en');
+    const move = (fenBefore: string, san: string, best: string[], reply: string[], before: number, after: number) => {
+      const chess = new Chess(fenBefore);
+      const bestMove = new Chess(fenBefore).move(best[0]);
+      const m = chess.move(san);
+      return {
+        ply: 116, color: m.color, san: m.san, uci: m.lan, fenBefore, fenAfter: m.after, before: cp(before), after: cp(after),
+        best: { uci: bestMove.lan, san: bestMove.san }, bestLine: best, replyLine: reply, loss: 40, cls: 'blunder', accuracy: 30,
+      } as unknown as ReviewedMove;
+    };
+    const king = move('8/R6K/5k1P/7r/8/8/8/8 b - - 2 58', 'Kg5', ['Rh1', 'Ra6+'], ['Ra5+', 'Kg4', 'Rxh5', 'Kxh5', 'Kg7', 'Kg5', 'h7'], 0, 900);
+    expect(explain(king)).toMatch(/After Kg5 the opponent’s pawn gets one step from promotion: 62\.h7\./);
+    expect(proof(king).played).toEqual({ until: 8, real: true });
+    // The pawn is taken there: it did not get through.
+    expect(explain({ ...king, replyLine: ['Ra5+', 'Kg4', 'Rxh5', 'Kxh5'] })).not.toContain('promotion');
+    // White takes on f6 and the knight takes back; the queen was there for free.
+    const back = move('4k1n1/8/5p2/6P1/8/2q5/3P4/4K3 w - - 0 10', 'gxf6', ['dxc3', 'fxg5'], ['Nxf6', 'dxc3'], 900, 0);
+    expect(explain(back)).not.toContain('takes back');
+    expect(explain({ ...back, replyLine: ['Nxf6'] })).toContain('gxf6 wins nothing: Nxf6 takes back.');
+  });
   it('says where a tried move leads without naming a better one', () => {
     setLang('en');
     const say = (fenBefore: string, uci: string, line: string[], v: number, loss: number, owed = 0, type: Score['type'] = 'cp') => {

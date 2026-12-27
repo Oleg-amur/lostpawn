@@ -1,7 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { answerThreat, chatPrompt, concrete, explain, proof, shift, why, type Point } from './explain';
+import { answerThreat, chatPrompt, concrete, explain, proof, sameSide, shift, why, type Point } from './explain';
 import { movesText, reviewPgn } from './export';
 import { t } from './i18n';
 import type { View } from './main';
@@ -204,7 +204,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       m.replyLine.length ? replay('played', t.game.played, points.played) : '',
       better ? replay('better', t.game.better, points.better) : '',
       // The numbers stand next to the lines.
-      m.replyLine.length && (isError(m.cls) || m.cls === 'inaccuracy') ? h('p', { class: 'muted' }, shift(m.before, m.after, false)) : '',
+      m.replyLine.length && (isError(m.cls) || m.cls === 'inaccuracy') && (!concrete(m) || sameSide(m)) ? h('p', { class: 'muted' }, shift(m.before, m.after, false)) : '',
       h('button', { class: 'link undo', hidden: true, onclick: () => go(ply) }, t.game.undo(numbered(m))),
       onward(),
       actions.example ? exampleNote() : '',
