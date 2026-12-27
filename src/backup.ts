@@ -12,17 +12,17 @@ export function writeBackup(reviews: Iterable<Review>): string {
   return JSON.stringify(backup);
 }
 
-/** Reads a backup file and adds its training progress. Throws before changing anything when the file is something else. */
-export function readBackup(text: string): Review[] {
+/** Reads a backup file and adds its training progress. Throws before changing anything when the file is something else. `saved` tells whether the progress is stored. */
+export function readBackup(text: string): { reviews: Review[]; saved: boolean } {
   const data = JSON.parse(text) as Backup;
   const reviews = readReviews(data);
   const old = Array.isArray(data.solved) ? data.solved.filter((id) => typeof id === 'string') : [];
   const progress = Object.entries(data.progress ?? {}).filter(([, e]) => Number.isInteger(e?.level) && Number.isInteger(e.due));
-  mergeProgress(
+  const saved = mergeProgress(
     { ...Object.fromEntries(old.map((id) => [id, { level: 1, due: today() + 3 }])), ...Object.fromEntries(progress) },
     Array.isArray(data.days) ? data.days.filter(Number.isInteger) : [],
   );
-  return reviews;
+  return { reviews, saved };
 }
 
 /** The checked reviews of a backup, brought up to the current rules. */

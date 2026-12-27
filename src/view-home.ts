@@ -10,7 +10,8 @@ import { sideOf } from './stats';
 import { getItem, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { Board } from './board';
-import { streak } from './progress';
+import { saveProgress, streak } from './progress';
+import type { Waiting } from './view-train';
 import { badge, h, toast } from './ui';
 
 const PAGE = 50;
@@ -18,11 +19,14 @@ const PAGE = 50;
 type Actions = {
   /** `played` is the side the user named, or null for a game of other people. */
   open: (g: Game, played?: Color | null) => void;
-  add: (reviews: Review[]) => number;
+  /** Takes reviews from a backup and returns those that are new here. */
+  add: (reviews: Review[]) => Review[];
+  /** Stores them and returns those the browser refused. */
+  store: (reviews: Review[]) => Promise<Review[]>;
   example: () => void;
   train: () => void;
-  /** Puzzles to repeat today and new ones. */
-  waiting: number;
+  /** The next training session. */
+  waiting: Waiting;
   /** Day the next puzzle returns, when nothing waits today. */
   next?: number;
 };
@@ -33,7 +37,7 @@ const TEASER = { fen: 'r3kb1r/p1p2ppp/1pn1b3/4p1NQ/2P1q3/8/PP1P1PPP/RNB2RK1 w kq
 /** What was pasted, kept until its review is there: cancelling or a failure must not lose it. */
 let draft = { text: '', id: '' };
 
-export function homeView(reviews: Map<string, Review>, { open, add, example, train, waiting, next }: Actions): View {
+export function homeView(reviews: Map<string, Review>, { open, add, store, example, train, waiting, next }: Actions): View {
   if (reviews.has(draft.id)) draft = { text: '', id: '' };
   const nick = h('input', {
     id: 'nick',
@@ -194,12 +198,28 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     const picked = file.files?.[0];
     if (!picked) return;
     try {
-      toast(t.backup.done(add(readBackup(await picked.text()))));
+      const { reviews: found, saved } = readBackup(await picked.text());
+      const added = add(found);
       draw();
+      await report(added.length, await store(added), saved);
     } catch {
       toast(t.backup.bad);
     }
     file.value = '';
+  }
+
+  /** What the file brought and what of it is really on this device. */
+  const restored = h('div', { role: 'status' });
+  async function report(count: number, refused: Review[], saved: boolean) {
+    const done = t.backup.done(count);
+    if (!refused.length && saved) {
+      restored.replaceChildren();
+      return toast(done);
+    }
+    restored.replaceChildren(
+      h('p', { class: 'error' }, `${done} ${t.backup.refused(refused.length, saved)}`),
+      h('button', { class: 'btn', onclick: async () => report(count, await store(refused), saveProgress()) }, t.backup.again),
+    );
   }
 
   const search_ = h(
@@ -232,6 +252,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     h('p', { class: 'muted' }, t.backup.text),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: saveBackup }, t.backup.save), h('button', { class: 'btn', onclick: () => file.click() }, t.backup.load)),
     file,
+    restored,
   );
 
   /** The first visit: what this is, one field, and an example for those who only want to look. */
@@ -269,15 +290,16 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
   /** What to do today; nothing to show until there are own mistakes. */
   function todayCard() {
     const days = streak();
-    if (!waiting && next === undefined) return '';
-    if (!waiting) {
+    const count = waiting.due + waiting.fresh;
+    if (!count && next === undefined) return '';
+    if (!count) {
       const date = formatDate(new Date(next! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' });
       return h('p', { class: 'today muted' }, [t.train.comeBack(date), days > 1 && t.train.streak(days)].filter(Boolean).join(' '));
     }
     return h(
       'div',
       { class: 'today' },
-      h('div', {}, h('b', {}, t.home.today(Math.min(waiting, 5))), h('span', { class: 'muted' }, days > 1 ? t.train.streak(days) : t.home.todayNote)),
+      h('div', {}, h('b', {}, t.home.today(count)), h('span', { class: 'muted' }, [waiting.due ? t.home.todayMix(waiting.due, waiting.fresh) : t.home.todayNote, days > 1 && `${t.train.streak(days)}.`].filter(Boolean).join(' '))),
       h('button', { class: 'btn primary', onclick: train }, t.home.trainNow),
     );
   }

@@ -33,6 +33,18 @@ export function loadProgress(): Progress {
   return progress;
 }
 
+/** Puzzles whose outcome is not in the browser's storage yet. */
+export const unsaved = new Set<string>();
+
+function save(progress: Progress, changed: string[]): boolean {
+  if (setItem('progress', JSON.stringify(progress))) unsaved.clear();
+  else for (const id of changed) unsaved.add(id);
+  return !unsaved.size;
+}
+
+/** Tries again to store what the browser refused. */
+export const saveProgress = () => setItem('days', getItem('days')) && save(loadProgress(), []);
+
 /**
  * Notes the outcome: solved at once waits longer every time, anything else returns tomorrow.
  * Solving it again before its day is practice and moves nothing. Returns whether it was saved.

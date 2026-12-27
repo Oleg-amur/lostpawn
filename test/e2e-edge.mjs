@@ -112,8 +112,13 @@ async function rareCases() {
   await other.page.reload();
   await other.page.click('text=Backup');
   assert.equal(await other.page.locator('.game').count(), 0);
+  // A browser that refuses to store them says so, and saving can be tried again.
+  await other.page.evaluate(() => { window.put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = () => { throw new Error('full'); }; });
   await load(json);
-  await other.page.waitForSelector('text=Loaded: 2 reviews');
+  await other.page.waitForSelector('text=2 reviews could not be saved');
+  await other.page.evaluate(() => (IDBObjectStore.prototype.put = window.put));
+  await other.page.click('text=Save again');
+  await other.page.waitForSelector('.toast >> text=Loaded: 2 reviews');
   await load(json);
   await other.page.waitForSelector('text=Loaded: 0 reviews');
   await other.page.reload();
@@ -359,6 +364,10 @@ async function hint() {
   await page.waitForSelector('.outcomes >> text=returns tomorrow');
 }
 
+  // What was refused is still known in this tab: nothing counts as new again, and it can be saved later.
+  assert.equal(await page.locator('.right >> text=/new position/').count(), 0);
+  await page.click('nav >> text=Training');
+  await page.waitForSelector('text=Done for today');
 try {
   await Promise.all([silentEngine(), whoseGame(), hint(), answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
   console.log('ok');

@@ -104,8 +104,8 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     };
   }
 
-  /** Outcomes the browser refused to store: puzzle and whether it was solved cleanly. */
-  const unsaved = new Map<string, boolean>();
+  /** Those of the session that came back today: what was remembered since the last time. */
+  let returned = new Set<Puzzle>();
   let session: Puzzle[] = [];
   let outcomes: Outcome[] = [];
   let engine: Engine | undefined;

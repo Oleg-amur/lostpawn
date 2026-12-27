@@ -48,6 +48,7 @@ export const en = {
     ],
     today: (n: number) => `Today: ${plural(n, 'position', 'positions')} from your games`,
     todayNote: 'You went wrong there. Find a better move.',
+    todayMix: (due: number, fresh: number) => (fresh ? `${due} to remember and ${fresh} new.` : 'You have solved or seen them before. Do you still remember?'),
     trainNow: 'Train',
     title: 'Find where it went wrong',
     nick: 'Chess.com username',
@@ -214,6 +215,9 @@ export const en = {
     load: 'Load from a file',
     done: (n: number) => `Loaded: ${plural(n, 'review', 'reviews')}.`,
     bad: 'This file is not a Lost Pawn backup.',
+    refused: (n: number, progress: boolean) =>
+      `${[n && plural(n, 'review', 'reviews'), !progress && 'training progress'].filter(Boolean).join(' and ')} could not be saved and will be gone when this tab is closed.`,
+    again: 'Save again',
   },
   promotion: { title: 'Promote to', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' },
   train: {

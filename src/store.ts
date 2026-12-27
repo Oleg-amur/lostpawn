@@ -42,7 +42,11 @@ export const saveArchive = (a: Archive) => run('archives', 'readwrite', (s) => s
 export const loadArchive = (nick: string): Promise<Archive | undefined> =>
   run('archives', 'readonly', (s) => s.get(nick)).catch(() => undefined);
 
+/** What the browser refused to store: it still counts until the tab is closed. */
+const memory = new Map<string, string>();
+
 export function getItem(key: string): string {
+  if (memory.has(key)) return memory.get(key)!;
   try {
     return localStorage.getItem(`zevok:${key}`) ?? '';
   } catch {
@@ -54,9 +58,11 @@ export function getItem(key: string): string {
 export function setItem(key: string, value: string): boolean {
   try {
     localStorage.setItem(`zevok:${key}`, value);
+    memory.delete(key);
     return true;
   } catch {
     // Private mode or no space: the value just won't survive a reload.
+    memory.set(key, value);
     return false;
   }
 }
