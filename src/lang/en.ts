@@ -145,6 +145,8 @@ export const en = {
     evaluation: 'Evaluation',
     played: 'Played',
     ideas: { theirThreat: 'Allowed a threat', theirPawn: 'Let a pawn through', ownThreat: 'Missed a threat', ownPawn: 'Missed a pawn breakthrough' },
+    /** When only the evaluation tells what happened. */
+    drifts: { gone: 'Advantage lost', behind: 'Ended up worse', smaller: 'Advantage shrank', worse: 'Got even worse' },
     undo: (move: string) => `Back to ${move}`,
     wholeLine: 'Show the whole line',
     playedNone: 'I did not play',
@@ -200,7 +202,7 @@ export const en = {
     lineLoses: (line: string[], n: number, end: string) => (line.length > 3 ? `After ${line[0]} it costs ${pawns(n)}: ${end}.` : `After ${line.join(' ')} it costs ${pawns(n)}.`),
     threatens: (san: string, p: PieceSymbol, next: string) => `${san} threatens to take the ${piece[p]}: ${next}.`,
     answerThreatens: (answer: string, p: PieceSymbol, next: string) => `The answer ${answer} threatens to take the ${piece[p]}: ${next}.`,
-    quiet: 'No material is lost at once: the position simply becomes worse.',
+    quiet: 'Material does not explain it: in the lines shown only the engine’s evaluation tells the difference.',
     still: (standing: string, scores: string) => `Evaluation: ${standing.replace(' is ', ' is still ')}${scores}.`,
     forcesMate: (n: number) => `Forces mate in ${n}.`,
     getsMated: (n: number) => `Gets mated in ${n}.`,
@@ -212,7 +214,6 @@ export const en = {
     outcome: (standing: string) => `Then: ${standing}.`,
     standing: (side: Color, level: number) =>
       level ? `${side === 'w' ? 'White' : 'Black'} is ${['', 'slightly better', 'clearly better', 'winning'][level]}` : 'about equal',
-    unseen: 'The line shown here wins nothing yet: only the engine’s evaluation tells the difference.',
   },
   backup: {
     title: 'Backup',

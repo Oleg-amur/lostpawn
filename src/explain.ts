@@ -7,11 +7,11 @@ import type { Color, Review, ReviewedMove, Score } from './types';
 /** One or two sentences about a move, built from engine facts in the current language. `scored` adds the numbers. */
 export function explain(m: ReviewedMove, scored = true): string {
   const wrong = m.after.type !== 'over' && (isError(m.cls) || m.cls === 'inaccuracy');
-  return [why(m), (wrong || isError(m.cls)) && shift(m.before, m.after, scored)].filter(Boolean).join(' ');
+  return [why(m, scored), (wrong || isError(m.cls)) && !vague(m) && shift(m.before, m.after, scored)].filter(Boolean).join(' ');
 }
 
 /** The reason alone, without the change of the evaluation. */
-export function why(m: ReviewedMove): string {
+export function why(m: ReviewedMove, scored = false): string {
   const e = t.explain;
   const best = m.best?.san;
   const wrong = isError(m.cls) || m.cls === 'inaccuracy';
@@ -41,6 +41,8 @@ export function why(m: ReviewedMove): string {
   const reply = m.replyLine[0];
   const f = findMotifs({ ...m, bestSan: best, reply });
   const parts: string[] = [];
+  // Without a tactic to name, what changed comes first.
+  if (vague(m)) parts.push(shift(m.before, m.after, scored));
   if (m.after.type === 'over') parts.push(e.draw);
   else if (f.allowedMate) parts.push(e.allowsMate(f.allowedMate, reply ?? '…'));
   else if (f.forked) parts.push(e.forked(reply, f.forked.slice(0, 2)));
@@ -50,7 +52,7 @@ export function why(m: ReviewedMove): string {
     if (f.missedMate) parts.push(e.missedMate(f.missedMate, best));
     else if (f.missedCapture) parts.push(e.missedCapture(f.missedCapture, best), ...(takenBack(m) ? [e.takenBack(m.san, reply)] : []));
     else if (f.missedFork) parts.push(e.missedFork(best, f.missedFork.slice(0, 2)));
-    else parts.push(e.stronger(best), ...(parts.length ? [] : reasons(m)));
+    else parts.push(e.stronger(best), ...(parts.length && !vague(m) ? [] : reasons(m)));
   }
   return parts.join(' ');
 }
@@ -176,7 +178,7 @@ function reasons(m: ReviewedMove): string[] {
   if (mine) return [e.ownPawn(m.best!.san, endOf(m.fenBefore, m.bestLine.slice(0, mine.at)), mine.promotes)];
   // Saves the reader from looking for a tactic that is not there.
   if (m.replyLine.length < 2 || loses) return [];
-  return [m.cls === 'blunder' ? e.unseen : e.quiet];
+  return [e.quiet];
 }
 
 /**
@@ -229,6 +231,15 @@ function standing(s: Score, scored = true): string {
 }
 
 /** Whether the same side stands as much better after the move as before: worth saying even when the lines explain the rest. */
+/** A mistake that only the evaluation shows. */
+const vague = (m: ReviewedMove) => m.after.type !== 'over' && (isError(m.cls) || m.cls === 'inaccuracy') && !concrete(m);
+
+/** What a mistake did to the standing of the side that made it. */
+export function drift({ before, after, color }: ReviewedMove): 'gone' | 'behind' | 'smaller' | 'worse' {
+  const [a, b] = [before, after].map(level).map((x) => (x.side === color ? x.size : -x.size));
+  return b < 0 ? (a < 0 ? 'worse' : 'behind') : a > 0 && b > 0 ? 'smaller' : 'gone';
+}
+
 export function sameSide({ before, after }: ReviewedMove): boolean {
   const [a, b] = [level(before), level(after)];
   return !!a.size && a.size === b.size && a.side === b.side;

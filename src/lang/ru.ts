@@ -141,6 +141,8 @@ export const ru: Messages = {
     evaluation: 'Оценка',
     played: 'В партии',
     ideas: { theirThreat: 'Допущена угроза', theirPawn: 'Пешка соперника прорвалась', ownThreat: 'Не создана угроза', ownPawn: 'Не проведена пешка' },
+    /** When only the evaluation tells what happened. */
+    drifts: { gone: 'Преимущество упущено', behind: 'Позиция стала хуже', smaller: 'Преимущество уменьшилось', worse: 'Стало ещё хуже' },
     undo: (move) => `Вернуться к ходу ${move}`,
     wholeLine: 'Показать весь вариант',
     playedNone: 'Чужая партия',
@@ -195,7 +197,7 @@ export const ru: Messages = {
     lineLoses: (line, n, end) => (line.length > 3 ? `${line[0]} теряет ${pawns(n)} через несколько ходов: ${end}.` : `Вариант ${line.join(' ')} теряет ${pawns(n)}.`),
     threatens: (san, p, next) => `${san} грозит забрать ${piece[p]}: ${next}.`,
     answerThreatens: (answer, p, next) => `Ответ ${answer} грозит забрать ${piece[p]}: ${next}.`,
-    quiet: 'Материал сразу не теряется: просто становится хуже позиция.',
+    quiet: 'Материалом это не объяснить: в показанных вариантах разницу видно только по оценке движка.',
     still: (standing, scores) => `Оценка: по-прежнему ${standing}${scores}.`,
     forcesMate: (n) => `Форсирует мат в ${n}.`,
     getsMated: (n) => `Получает мат в ${n}.`,
@@ -207,7 +209,6 @@ export const ru: Messages = {
     outcome: (standing) => `Итог: ${standing}.`,
     standing: (side, level) =>
       level === 3 ? `у ${side === 'w' ? 'белых' : 'чёрных'} выигранная позиция` : level ? `${side === 'w' ? 'белым' : 'чёрным'} ${level === 1 ? 'чуть' : 'заметно'} лучше` : 'примерно равно',
-    unseen: 'В показанном варианте материал ещё не теряется: разницу видно только по оценке движка.',
   },
   backup: {
     title: 'Резервная копия',

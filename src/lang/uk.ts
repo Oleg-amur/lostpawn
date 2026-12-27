@@ -141,6 +141,8 @@ export const uk: Messages = {
     evaluation: 'Оцінка',
     played: 'У партії',
     ideas: { theirThreat: 'Допущено загрозу', theirPawn: 'Пішак суперника прорвався', ownThreat: 'Не створено загрозу', ownPawn: 'Не проведено пішака' },
+    /** When only the evaluation tells what happened. */
+    drifts: { gone: 'Перевагу втрачено', behind: 'Позиція стала гіршою', smaller: 'Перевага зменшилася', worse: 'Стало ще гірше' },
     undo: (move) => `Повернутися до ходу ${move}`,
     wholeLine: 'Показати весь варіант',
     playedNone: 'Чужа партія',
@@ -195,7 +197,7 @@ export const uk: Messages = {
     lineLoses: (line, n, end) => (line.length > 3 ? `${line[0]} втрачає ${pawns(n)} за кілька ходів: ${end}.` : `Варіант ${line.join(' ')} втрачає ${pawns(n)}.`),
     threatens: (san, p, next) => `${san} загрожує забрати ${piece[p]}: ${next}.`,
     answerThreatens: (answer, p, next) => `Відповідь ${answer} загрожує забрати ${piece[p]}: ${next}.`,
-    quiet: 'Матеріал одразу не втрачається: просто гіршає позиція.',
+    quiet: 'Матеріалом цього не пояснити: у показаних варіантах різницю видно лише за оцінкою рушія.',
     still: (standing, scores) => `Оцінка: як і раніше ${standing}${scores}.`,
     forcesMate: (n) => `Форсує мат у ${n}.`,
     getsMated: (n) => `Отримує мат у ${n}.`,
@@ -207,7 +209,6 @@ export const uk: Messages = {
     outcome: (standing) => `Підсумок: ${standing}.`,
     standing: (side, level) =>
       level === 3 ? `у ${side === 'w' ? 'білих' : 'чорних'} виграна позиція` : level ? `${side === 'w' ? 'білим' : 'чорним'} ${level === 1 ? 'трохи' : 'помітно'} краще` : 'приблизно рівно',
-    unseen: 'У показаному варіанті матеріал ще не втрачається: різницю видно лише за оцінкою рушія.',
   },
   backup: {
     title: 'Резервна копія',

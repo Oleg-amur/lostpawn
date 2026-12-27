@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import { parseInfo } from '../src/engine';
-import { chatPrompt, explain, leadsTo, proof } from '../src/explain';
+import { chatPrompt, drift, explain, leadsTo, proof } from '../src/explain';
 import { movesText, reviewPgn } from '../src/export';
 import { setLang } from '../src/i18n';
 import { bestCapture, buildReview, classify, epd, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
@@ -225,8 +225,9 @@ describe('games', () => {
     );
     const quiet = [['e4', 'e5', 'h4'], ['Nf3', 'Nc6'], ['Nc6', 'd3'], -160, -290] as const;
     const say = (cls: 'mistake' | 'blunder') => said([...quiet[0]], [...quiet[1]], [...quiet[2]], quiet[3], quiet[4], cls);
-    expect(say('mistake')).toMatch(/No material is lost at once: .* Evaluation: Black is still clearly better, -1\.6 → -2\.9\.$/);
-    expect(say('blunder')).not.toMatch(/No material/);
+    const drifted = (color: 'w' | 'b', before: number, after: number) => drift({ color, before: cp(before), after: cp(after) } as ReviewedMove);
+    expect([drifted('w', 230, 0), drifted('w', 230, -80), drifted('w', 410, 100), drifted('w', -80, -400), drifted('b', -170, 0)]).toEqual(['gone', 'behind', 'smaller', 'worse', 'gone']);
+    expect(say('mistake')).toMatch(/^Evaluation: Black is still clearly better, -1\.6 → -2\.9\. Nf3 was stronger\. Material does not explain it/);
   });
   it('shows a pawn that gets through, and a capture that is taken back', () => {
     setLang('en');
