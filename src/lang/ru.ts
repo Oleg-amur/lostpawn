@@ -4,6 +4,9 @@ import type { Messages } from '../i18n';
 const piece: Record<PieceSymbol, string> = { p: 'пешку', n: 'коня', b: 'слона', r: 'ладью', q: 'ферзя', k: 'короля' };
 const both = (ps: PieceSymbol[]) => ps.map((p) => piece[p]).join(' и ');
 
+const rules = new Intl.PluralRules('ru');
+const forms: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'партия', few: 'партии' };
+
 export const ru: Messages = {
   nav: { home: 'Партии', train: 'Тренировка', stats: 'Статистика', logo: 'на главную', language: 'Язык' },
   cls: {
@@ -135,13 +138,44 @@ export const ru: Messages = {
     wrong: (san) => `${san} не помогает. Попробуй ещё.`,
     wrongHint: (san) => `${san} не помогает. Подсказка на доске.`,
   },
+  results: {
+    title: 'Результаты',
+    quality: 'Качество игры',
+    qualityNote: (n, total) => `По разобранным партиям: ${n} из ${total}.`,
+    none: 'За этот период партий нет.',
+    won: 'Победы',
+    drawn: 'Ничьи',
+    lost: 'Поражения',
+    endings: 'Чем закончились партии',
+    reason: 'Причина',
+    byColor: 'По цвету',
+    asWhite: 'Белые',
+    asBlack: 'Чёрные',
+    points: (share) => `${share} очков`,
+    rating: 'Рейтинг',
+    loading: (n) => `Загружаю более ранние партии, осталось месяцев: ${n}…`,
+    flagged: (notWorse, games) => `Из разобранных партий, проигранных по времени (${games}), позиция была не хуже, чем у соперника, в ${notWorse}.`,
+    ending: {
+      checkmate: 'Мат',
+      resignation: 'Сдача',
+      time: 'Время вышло',
+      abandoned: 'Выход из партии',
+      agreement: 'Согласие',
+      repetition: 'Повторение ходов',
+      stalemate: 'Пат',
+      insufficient: 'Недостаточно фигур',
+      fifty: 'Правило 50 ходов',
+      other: 'Другое',
+    },
+  },
   stats: {
+    period: { label: 'Период', week: '7 дней', month: '30 дней', quarter: '90 дней', year: '12 месяцев', all: 'Всё время' },
     title: 'Статистика',
     needGames: 'Сначала загрузи свои партии по нику.',
     toGames: 'К партиям',
     more: (mode) => `Разобрать ещё${mode ? ` (${mode.toLowerCase()})` : ''}`,
     howMany: 'Сколько партий',
-    games: (n) => `${n} партий`,
+    games: (n) => `${n} ${forms[rules.select(n)] ?? 'партий'}`,
     start: 'Начать',
     looking: 'Ищу партии…',
     stop: 'Остановить',
@@ -153,8 +187,6 @@ export const ru: Messages = {
     eta: (min) => `, ещё около ${min} мин`,
     keepOpen: 'Вкладку можно свернуть, но не закрывать.',
     empty: 'Здесь пока нет разобранных партий. Запусти разбор, и цифры появятся по ходу дела.',
-    count: 'Партий',
-    score: (w, d, l) => `победы ${w}, ничьи ${d}, поражения ${l}`,
     accuracy: 'Средняя точность',
     perGame: 'Ошибок за партию',
     converted: 'Доведено до победы',

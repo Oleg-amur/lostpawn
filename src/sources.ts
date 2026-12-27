@@ -48,6 +48,8 @@ export function fromApi(g: ApiGame): Game {
     result,
     date: new Date(g.end_time * 1000).toISOString(),
     timeControl: g.time_control,
+    // The winner's own result is just "win"; the other side says why.
+    ending: g.white.result === 'win' ? g.black.result : g.white.result,
     pgn: g.pgn ?? '',
   };
 }

@@ -17,18 +17,22 @@ page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 const shot = (name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
 
 const api = 'https://api.chess.com/pub/player/tester/games';
-const game = (n, day, pgn, time_control, won) => ({
+const game = (n, day, pgn, time_control, won, why = 'resigned') => ({
   url: `https://www.chess.com/game/live/${100000000 + n}`, pgn, end_time: Date.UTC(2026, 11, day) / 1000, time_control, rules: 'chess',
-  white: { username: 'Tester', rating: 812, result: won ? 'win' : 'resigned' }, black: { username: `rival${n}`, rating: 840, result: won ? 'checkmated' : 'win' },
+  white: { username: 'Tester', rating: 812, result: won ? 'win' : why }, black: { username: `rival${n}`, rating: 840, result: won ? 'checkmated' : 'win' },
 });
+// The periods count back from now, so now has to stand still.
+await page.clock.setFixedTime(new Date('2026-12-27T12:00:00Z'));
 const requests = [];
 await page.route('https://api.chess.com/**', (route) => {
   const path = route.request().url().slice(api.length + 1);
   requests.push(path);
-  if (path === 'archives') return route.fulfill({ json: { archives: [`${api}/2026/11`, `${api}/2026/12`] } });
+  if (path === 'archives') return route.fulfill({ json: { archives: [`${api}/2025/10`, `${api}/2026/11`, `${api}/2026/12`] } });
   const games = path === '2026/12'
     ? [game(1, 1, CLUB, '600', false), game(2, 5, OPERA, '180+2', true), game(3, 9, CLUB, '600', false)]
-    : [game(4, -10, OPERA, '600', true), game(5, -12, CLUB, '60', false)];
+    : path === '2026/11'
+      ? [game(4, -10, OPERA, '600', true), game(5, -12, CLUB, '60', false, 'timeout')]
+      : [game(6, -400, CLUB, '600', false, 'timeout')];
   return route.fulfill({ json: { games } });
 });
 
@@ -51,16 +55,33 @@ try {
 
   // Three rapid games exist, one of them in the older month: the batch finds it.
   await page.click('nav >> text=Statistics');
+  // Results need no engine. 90 days reach into November but not into last year.
+  const row = (ending) => page.locator(`[data-ending="${ending}"] td`).allTextContents();
+  const lastRequest = () => requests.at(-1);
+  await page.waitForFunction(() => document.querySelector('.key b')?.textContent === '1');
+  assert.deepEqual(await row('resignation'), ['Resignation', '–', '–', '2']);
+  assert.deepEqual(await row('checkmate'), ['Checkmate', '1', '–', '–']);
+  assert.equal(lastRequest(), '2026/11');
   await page.click('.batch .btn.primary');
   await page.waitForSelector('.running:not([hidden])');
   await shot('stats-running');
-  await page.waitForFunction(() => document.querySelector('.tiles b')?.textContent === '3', null, { timeout: 60_000 });
+  await page.waitForFunction(() => document.body.textContent.includes('Based on reviewed games: 3 of 3'), null, { timeout: 60_000 });
   await page.waitForSelector('.running', { state: 'hidden' });
   await page.click('.filter >> text=All');
   await page.click('.batch .btn.primary');
-  await page.waitForFunction(() => document.querySelector('.tiles b')?.textContent === '5', null, { timeout: 60_000 });
+  await page.waitForFunction(() => document.body.textContent.includes('Based on reviewed games: 5 of 5'), null, { timeout: 60_000 });
   await page.waitForSelector('.running', { state: 'hidden' });
   assert.ok((await page.locator('.brilliants button').count()) >= 2, 'brilliant moves are listed');
+  assert.deepEqual(await row('time'), ['Time ran out', '–', '–', '1']);
+  // A longer period fetches the missing month by itself; a short one hides older games.
+  await page.selectOption('.filters select', 'all');
+  await page.waitForFunction(() => document.querySelector('[data-ending="time"]')?.textContent.endsWith('2'));
+  assert.equal(lastRequest(), '2025/10');
+  await shot('stats-all');
+  await page.selectOption('.filters select', 'month');
+  await page.waitForSelector('text=Based on reviewed games: 3 of 3');
+  await page.selectOption('.filters select', 'quarter');
+  await page.waitForSelector('text=Based on reviewed games: 5 of 5');
   await page.hover('.plot', { position: { x: 200, y: 60 } });
   await page.waitForSelector('.tip:not([hidden])');
   await shot('stats');

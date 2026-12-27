@@ -1,4 +1,5 @@
 import { findMotifs, isError, winFor } from './review';
+import { endingOf, inPeriod } from './results';
 import { modeOf, parseClock, type Mode } from './sources';
 import type { Color, Review, ReviewedMove } from './types';
 
@@ -13,9 +14,6 @@ export type Insight = { kind: 'few' } | { kind: 'even' } | { kind: 'worst'; buck
 
 export type Stats = {
   games: Mine[];
-  won: number;
-  drawn: number;
-  lost: number;
   accuracy: number;
   errorsPerGame: number;
   phases: Bucket[];
@@ -24,6 +22,8 @@ export type Stats = {
   motifs: { motif: Motif; count: number }[];
   /** Games with a winning position at some point, and how many of them were won. */
   winning: { had: number; won: number };
+  /** Games lost on time, and how many of them were not worse on the board. */
+  flagged: { games: number; notWorse: number };
   openings: { name: string; side: Color; games: number; points: number; accuracy: number }[];
   brilliant: { review: Review; move: ReviewedMove }[];
   /** Mistakes per 100 moves over everything. */
@@ -39,11 +39,11 @@ export function sideOf(r: Review, nick: string): Color | null {
 }
 
 /** Reviewed games of this player, oldest first. */
-export function mine(reviews: Iterable<Review>, nick: string, mode: Mode | ''): Mine[] {
+export function mine(reviews: Iterable<Review>, nick: string, mode: Mode | '', since: Date | null = null): Mine[] {
   const out: Mine[] = [];
   for (const review of reviews) {
     const side = sideOf(review, nick.toLowerCase());
-    if (!side || (mode && modeOf(review.game.timeControl) !== mode)) continue;
+    if (!side || !inPeriod(review.game, since) || (mode && modeOf(review.game.timeControl) !== mode)) continue;
     const { result } = review.game;
     const score = result === '½-½' ? 0.5 : result === '1-0' ? (side === 'w' ? 1 : 0) : result === '0-1' ? (side === 'b' ? 1 : 0) : null;
     out.push({ review, side, score });
@@ -83,6 +83,7 @@ export function collect(games: Mine[]): Stats {
   const openings = new Map<string, { name: string; side: Color; games: number; points: number; accuracy: number }>();
   const brilliant: Stats['brilliant'] = [];
   const winning = { had: 0, won: 0 };
+  const flagged = { games: 0, notWorse: 0 };
   const all = { moves: 0, errors: 0 };
 
   for (const { review, side, score } of games) {
@@ -120,6 +121,10 @@ export function collect(games: Mine[]): Stats {
       winning.had++;
       if (score === 1) winning.won++;
     }
+    if (score === 0 && endingOf(review.game) === 'time') {
+      flagged.games++;
+      if (winFor(review.moves.at(-1)!.after, side) >= 50) flagged.notWorse++;
+    }
     if (review.opening) {
       const name = review.opening.split(':')[0];
       const key = `${side}${name}`;
@@ -131,12 +136,8 @@ export function collect(games: Mine[]): Stats {
     }
   }
 
-  const count = (s: number) => games.filter((g) => g.score === s).length;
   return {
     games,
-    won: count(1),
-    drawn: count(0.5),
-    lost: count(0),
     accuracy: games.length ? games.reduce((sum, g) => sum + g.review.accuracy[g.side], 0) / games.length : 0,
     errorsPerGame: games.length ? all.errors / games.length : 0,
     phases,
@@ -144,6 +145,7 @@ export function collect(games: Mine[]): Stats {
     thinking,
     motifs: [...motifs].map(([motif, n]) => ({ motif, count: n })).sort((a, b) => Number(a.motif === 'other') - Number(b.motif === 'other') || b.count - a.count),
     winning,
+    flagged,
     openings: [...openings.values()].sort((a, b) => b.games - a.games).slice(0, 6),
     brilliant: brilliant.reverse(),
     average: rate(all),

@@ -4,6 +4,9 @@ import type { Messages } from '../i18n';
 const piece: Record<PieceSymbol, string> = { p: 'пішака', n: 'коня', b: 'слона', r: 'туру', q: 'ферзя', k: 'короля' };
 const both = (ps: PieceSymbol[]) => ps.map((p) => piece[p]).join(' і ');
 
+const rules = new Intl.PluralRules('uk');
+const forms: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'партія', few: 'партії' };
+
 export const uk: Messages = {
   nav: { home: 'Партії', train: 'Тренування', stats: 'Статистика', logo: 'на головну', language: 'Мова' },
   cls: {
@@ -135,13 +138,44 @@ export const uk: Messages = {
     wrong: (san) => `${san} не допомагає. Спробуй ще.`,
     wrongHint: (san) => `${san} не допомагає. Підказка на дошці.`,
   },
+  results: {
+    title: 'Результати',
+    quality: 'Якість гри',
+    qualityNote: (n, total) => `За розібраними партіями: ${n} з ${total}.`,
+    none: 'За цей період партій немає.',
+    won: 'Перемоги',
+    drawn: 'Нічиї',
+    lost: 'Поразки',
+    endings: 'Чим завершилися партії',
+    reason: 'Причина',
+    byColor: 'За кольором',
+    asWhite: 'Білі',
+    asBlack: 'Чорні',
+    points: (share) => `${share} очок`,
+    rating: 'Рейтинг',
+    loading: (n) => `Завантажую раніші партії, залишилося місяців: ${n}…`,
+    flagged: (notWorse, games) => `Серед розібраних партій, програних за часом (${games}), позиція була не гіршою, ніж у суперника, у ${notWorse}.`,
+    ending: {
+      checkmate: 'Мат',
+      resignation: 'Здача',
+      time: 'Час вийшов',
+      abandoned: 'Вихід із партії',
+      agreement: 'Згода',
+      repetition: 'Повторення ходів',
+      stalemate: 'Пат',
+      insufficient: 'Недостатньо фігур',
+      fifty: 'Правило 50 ходів',
+      other: 'Інше',
+    },
+  },
   stats: {
+    period: { label: 'Період', week: '7 днів', month: '30 днів', quarter: '90 днів', year: '12 місяців', all: 'Увесь час' },
     title: 'Статистика',
     needGames: 'Спочатку завантаж свої партії за ніком.',
     toGames: 'До партій',
     more: (mode) => `Розібрати ще${mode ? ` (${mode.toLowerCase()})` : ''}`,
     howMany: 'Скільки партій',
-    games: (n) => `${n} партій`,
+    games: (n) => `${n} ${forms[rules.select(n)] ?? 'партій'}`,
     start: 'Почати',
     looking: 'Шукаю партії…',
     stop: 'Зупинити',
@@ -153,8 +187,6 @@ export const uk: Messages = {
     eta: (min) => `, ще близько ${min} хв`,
     keepOpen: 'Вкладку можна згорнути, але не закривати.',
     empty: 'Тут поки немає розібраних партій. Запусти розбір, і цифри з’являться у процесі.',
-    count: 'Партій',
-    score: (w, d, l) => `перемоги ${w}, нічиї ${d}, поразки ${l}`,
     accuracy: 'Середня точність',
     perGame: 'Помилок за партію',
     converted: 'Доведено до перемоги',

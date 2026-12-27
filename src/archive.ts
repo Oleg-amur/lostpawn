@@ -34,14 +34,22 @@ export async function refresh(name: string): Promise<void> {
   archive = {
     nick,
     games: [...fresh, ...(known?.games ?? []).filter((g) => !ids.has(g.id))],
-    older: known ? known.older : months.slice(1),
+    // A copy: a month still loading for the old object must not vanish from this one.
+    older: known ? [...known.older] : months.slice(1),
     newest: months[0] ?? newest,
   };
   void saveArchive(archive);
 }
 
+let loading: Promise<boolean> | undefined;
+
 /** Loads one more month back. Returns false when there is nothing older. */
-export async function loadOlder(): Promise<boolean> {
+export function loadOlder(): Promise<boolean> {
+  // Two screens may ask at once; both get the same month.
+  return (loading ??= older().finally(() => (loading = undefined)));
+}
+
+async function older(): Promise<boolean> {
   const target = archive;
   if (!target?.older.length) return false;
   const games = await listGames(target.older[0]);
@@ -49,6 +57,15 @@ export async function loadOlder(): Promise<boolean> {
   target.games.push(...games);
   void saveArchive(target);
   return true;
+}
+
+/** How many months between now and `since` are not loaded yet. */
+export function missingMonths(since: Date | null): number {
+  return (archive?.older ?? []).filter((url) => {
+    const [, year, month] = /(\d{4})\/(\d{2})$/.exec(url) ?? [];
+    // Date.UTC counts months from zero, so this is the first moment after that month.
+    return !since || Date.UTC(Number(year), Number(month), 1) > since.getTime();
+  }).length;
 }
 
 /** The `count` newest games that pass the test, loading older months as needed. */

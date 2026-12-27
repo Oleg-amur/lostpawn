@@ -14,6 +14,8 @@ export type Game = {
   result: string;
   date?: string;
   timeControl?: string;
+  /** How the game ended, as chess.com names it: `timeout`, `resigned`, `agreed`… */
+  ending?: string;
   url?: string;
   pgn: string;
 };

@@ -121,13 +121,33 @@ input, textarea {
 
 /* statistics */
 .stats { max-width: 60rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
-.stats h2 { font-size: 1.125rem; margin: 2.5rem 0 .25rem; }
-.stats h3 { font-size: .9375rem; font-weight: 500; margin: 1.25rem 0 .5rem; }
+.stats h2 { font-size: 1.375rem; margin: 2rem 0 .5rem; }
+.stats h3 { font-size: 1.0625rem; margin: 2rem 0 .25rem; }
+.stats h4 { font-size: .9375rem; font-weight: 500; margin: 1.25rem 0 .5rem; }
+.stats .quality, .stats > section { margin-top: 3rem; }
+.filters { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
+.wdl { display: flex; gap: 2px; height: 1.25rem; }
+.wdl i { border-radius: 3px; min-width: 3px; }
+.wdl.small { height: .875rem; }
+.wdl .won, .key .won { background: var(--green); }
+.wdl .drawn, .key .drawn { background: #84908b; }
+.wdl .lost, .key .lost { background: var(--red); }
+.key { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin-top: .75rem; }
+.key div { display: grid; grid-template-columns: auto auto; column-gap: .5rem; align-items: center; justify-content: start; }
+.key i { width: .75rem; height: .75rem; border-radius: 3px; }
+.key b { font-size: 1.75rem; line-height: 1.25; font-weight: 600; }
+.key span { grid-column: 2; color: var(--muted); font-size: .875rem; }
+.side { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) 7.5rem; gap: .75rem; align-items: center; padding: .25rem 0; font-size: .9375rem; }
+.side small { text-align: right; }
+.ratings { display: grid; grid-template-columns: auto 1fr auto; gap: .25rem 1rem; font-size: .9375rem; }
+.ratings b { font-weight: 600; }
+.cols.top-aligned { align-items: start; }
+.note { font-size: .875rem; margin-top: .75rem; }
 .stats section > .muted, .bars > .muted, .brilliants > .muted { font-size: .875rem; }
 .batch { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; padding: 1rem 0; margin: 1rem 0 1.5rem; border-block: 1px solid var(--line); }
 .batch progress { flex: 1 1 12rem; height: .5rem; accent-color: var(--bone); }
 .insight { font-size: 1.25rem; line-height: 1.35; font-weight: 600; max-width: 40rem; text-wrap: balance; }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; margin-top: 1.5rem; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-top: 1.5rem; }
 .tiles div { display: grid; align-content: start; }
 .tiles b { font-size: 1.75rem; line-height: 1.25; font-weight: 600; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 3rem; }

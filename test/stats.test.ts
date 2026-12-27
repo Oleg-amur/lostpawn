@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { Batch } from '../src/batch';
 import { buildReview, prepare } from '../src/review';
 import { fromPgn, modeOf } from '../src/sources';
+import { endingOf, inPeriod, share, since, tally } from '../src/results';
 import { collect, mine, phaseOf } from '../src/stats';
 import type { Game, Line } from '../src/types';
 import { CLUB } from './games';
@@ -32,14 +33,14 @@ it('collects errors of the right player only', () => {
   expect(mine(reviews, 'stranger', '')).toHaveLength(0);
   expect(mine(reviews, 'Tester', 'blitz')).toHaveLength(0);
   const s = collect(mine(reviews, 'Tester', 'rapid'));
-  expect(s).toMatchObject({ won: 0, lost: 1, errorsPerGame: 1 });
+  expect(s).toMatchObject({ errorsPerGame: 1, flagged: { games: 0, notWorse: 0 } });
   expect(s.motifs).toEqual([{ motif: 'forked', count: 1 }]);
   expect(s.phases[0]).toMatchObject({ moves: 7, errors: 1 });
   // 9:20 → 9:01 is 19 seconds of thought, with most of the clock left.
   expect(s.thinking[2].errors).toBe(1);
   expect(s.clock[0].errors).toBe(1);
   const rival = collect(mine(reviews, 'rival', ''));
-  expect(rival).toMatchObject({ won: 1, errorsPerGame: 0, winning: { had: 1, won: 1 } });
+  expect(rival).toMatchObject({ errorsPerGame: 0, winning: { had: 1, won: 1 } });
 });
 
 it('runs a batch, survives a pause and a bad game', async () => {
@@ -64,4 +65,32 @@ it('runs a batch, survives a pause and a bad game', async () => {
   await run;
   expect(log).toEqual(['a', 'a', 'bad', 'b']);
   expect(batch).toMatchObject({ done: 2, failed: 1, running: false });
+});
+
+it('reads how a game ended from the API code, the header or the moves', () => {
+  const pgn = (termination: string) => ({ pgn: `[Termination "${termination}"]\n\n1. e4 *` }) as Game;
+  expect(endingOf({ ending: 'timeout', pgn: '' } as Game)).toBe('time');
+  expect(
+    ['rival won on time', 'rival won by resignation', 'x won - game abandoned', 'Game drawn by timeout vs insufficient material', 'Game drawn by 50-move rule', 'Time forfeit', 'Normal'].map((x) => endingOf(pgn(x))),
+  ).toEqual(['time', 'resignation', 'abandoned', 'insufficient', 'fifty', 'time', 'other']);
+  // A # inside a comment or header is not a mate.
+  expect(endingOf({ pgn: '[Event "Game #5"]\n\n1. f3 e5 2. g4 {#} Qh4# 0-1' } as Game)).toBe('checkmate');
+  expect(endingOf({ pgn: '[Event "Game #5"]\n\n1. f3 {#} e5 0-1' } as Game)).toBe('other');
+});
+
+it('counts results by ending, colour and rating', () => {
+  const g = (day: number, white: string, result: string, ending: string, elo: number, timeControl = '600') =>
+    ({ id: `${day}`, white, black: white === 'Me' ? 'x' : 'ME', whiteElo: elo, blackElo: elo, result, ending, date: new Date(Date.UTC(2026, 0, day)).toISOString(), timeControl, pgn: '' }) as Game;
+  const games = [g(9, 'Me', '1-0', 'checkmated', 1030), g(1, 'Me', '0-1', 'timeout', 1000), g(5, 'x', '1-0', 'timeout', 990), g(7, 'x', '½-½', 'agreed', 700, '60')];
+  const r = tally(games, 'me');
+  expect(r.all).toEqual({ won: 1, drawn: 1, lost: 2 });
+  expect(share(r.all)).toBe(37.5);
+  expect(r.byColor.w).toEqual({ won: 1, drawn: 0, lost: 1 });
+  expect(r.endings.find((e) => e.ending === 'time')?.tally).toEqual({ won: 0, drawn: 0, lost: 2 });
+  expect(r.ratings).toEqual([{ mode: 'bullet', from: 700, to: 700 }, { mode: 'rapid', from: 1000, to: 1030 }]);
+
+  const from = since('week', Date.UTC(2026, 0, 10));
+  expect(games.filter((x) => inPeriod(x, from)).map((x) => x.id)).toEqual(['9', '5', '7']);
+  expect(inPeriod({ pgn: '' } as Game, from)).toBe(false);
+  expect(inPeriod({ pgn: '' } as Game, since('all'))).toBe(true);
 });

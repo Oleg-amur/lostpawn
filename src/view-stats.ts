@@ -1,14 +1,16 @@
-import { archive, newestGames } from './archive';
+import { archive, loadOlder, missingMonths, newestGames, refresh } from './archive';
 import type { Batch } from './batch';
-import { modeFilter, savedMode } from './filter';
+import { modeFilter, periodFilter, savedMode, savedPeriod } from './filter';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { numbered } from './review';
+import { inPeriod, playerSide, since } from './results';
 import { modeOf } from './sources';
 import { collect, mine, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
 import { getItem } from './store';
 import type { Game, Review } from './types';
 import { badge, h, svg } from './ui';
+import { resultsSection } from './view-results';
 
 type Actions = {
   open: (r: Review, ply?: number) => void;
@@ -16,26 +18,63 @@ type Actions = {
   home: () => void;
 };
 
+/** When this player's list was last checked for new games, so opening the page twice does not ask twice. */
+let checked = { nick: '', at: 0 };
+const FRESH = 10 * 60_000;
+
 export function statsView(reviews: Map<string, Review>, batch: Batch, actions: Actions): View {
   const el = h('section', { class: 'stats' });
   const control = h('div', { class: 'batch' });
   const body = h('div');
+  const results = h('div');
+  const note = h('p', { class: 'muted' });
+  const status = h('p', { class: 'muted', role: 'status' });
   const filter = h('div');
+  const quality = h('section', {}, h('h2', {}, t.results.quality), note, control, body);
   const amount = h('select', { 'aria-label': t.stats.howMany }, ...[10, 20, 50, 100].map((n) => h('option', { value: n }, t.stats.games(n))));
   amount.value = '20';
   let looking = false;
   let error = '';
+  let filling = false;
+  let alive = true;
 
   const nick = () => archive?.nick ?? getItem('nick').toLowerCase();
 
+  /** Checks for new games, then loads months until the chosen period is covered. */
+  async function fill() {
+    if (filling || !archive) return;
+    filling = true;
+    status.className = 'muted';
+    try {
+      if (checked.nick !== archive.nick || Date.now() - checked.at > FRESH) {
+        status.textContent = t.home.loading;
+        await refresh(archive.nick);
+        checked = { nick: archive.nick, at: Date.now() };
+        draw();
+      }
+      // The period is read every time: it can change while months are loading.
+      for (let left; alive && (left = missingMonths(since(savedPeriod()))); ) {
+        status.textContent = t.results.loading(left);
+        await loadOlder();
+        draw();
+      }
+      status.textContent = '';
+    } catch (e) {
+      status.className = 'error';
+      status.replaceChildren((e as Error).message, ' ', h('button', { class: 'link', onclick: () => void fill() }, t.loading.retry));
+    }
+    filling = false;
+  }
+
   async function start() {
     const mode = savedMode();
+    const from = since(savedPeriod());
     looking = true;
     error = '';
     drawControl();
     let games: Game[] = [];
     try {
-      games = await newestGames((g) => !reviews.has(g.id) && (!mode || modeOf(g.timeControl) === mode), Number(amount.value));
+      games = await newestGames((g) => !reviews.has(g.id) && inPeriod(g, from) && (!mode || modeOf(g.timeControl) === mode), Number(amount.value));
       if (!games.length) error = t.stats.noneLeft;
     } catch (e) {
       error = (e as Error).message;
@@ -75,14 +114,33 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 
   function draw() {
     drawControl();
-    const everyone = mine(reviews.values(), nick(), '');
-    filter.replaceChildren(modeFilter(everyone.map((g) => modeOf(g.review.game.timeControl)), draw));
-    const games = mine(reviews.values(), nick(), savedMode());
+    const mode = savedMode();
+    const from = since(savedPeriod());
+    // Every known game of this player: loaded ones, plus reviewed ones that came from elsewhere.
+    const known = new Map([...reviews.values()].map((r) => [r.game.id, r.game]));
+    for (const g of archive?.games ?? []) known.set(g.id, g);
+    const played = [...known.values()].filter((g) => playerSide(g, nick()) && inPeriod(g, from));
+    const shown = mode ? played.filter((g) => modeOf(g.timeControl) === mode) : played;
+    filter.replaceChildren(
+      h(
+        'div',
+        { class: 'filters' },
+        modeFilter(played.map((g) => modeOf(g.timeControl)), draw),
+        periodFilter(() => {
+          draw();
+          void fill();
+        }),
+      ),
+    );
+
+    const games = mine(reviews.values(), nick(), mode, from);
+    const s = collect(games);
+    results.replaceChildren(resultsSection(shown, nick(), s.flagged));
+    note.textContent = t.results.qualityNote(games.length, Math.max(shown.length, games.length));
     if (!games.length) {
       body.replaceChildren(h('p', { class: 'muted' }, t.stats.empty));
       return;
     }
-    const s = collect(games);
     const buckets = [...s.phases, ...s.clock, ...s.thinking];
     const max = Math.max(...buckets.filter((b) => b.moves >= MIN_MOVES).map(rate), 1);
     body.replaceChildren(
@@ -95,7 +153,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
         h(
           'section',
           {},
-          h('h2', {}, t.stats.rates),
+          h('h3', {}, t.stats.rates),
           h('p', { class: 'muted' }, t.stats.ratesNote),
           bars(t.stats.groups.phases, s.phases, max),
           s.clock.some((b) => b.moves) ? bars(t.stats.groups.clock, s.clock, max) : null,
@@ -107,9 +165,10 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     );
   }
 
-  el.append(h('h1', {}, t.stats.title), filter, control, body);
+  el.append(h('h1', {}, t.stats.title), filter, status, results, quality);
   draw();
-  return { el, refresh: draw };
+  void fill();
+  return { el, refresh: draw, destroy: () => (alive = false) };
 }
 
 /** Below this many moves a rate is mostly luck. */
@@ -127,7 +186,6 @@ function tiles(s: Stats) {
   return h(
     'div',
     { class: 'tiles' },
-    tile(t.stats.count, String(s.games.length), t.stats.score(s.won, s.drawn, s.lost)),
     tile(t.stats.accuracy, `${s.accuracy.toFixed(1)}%`),
     tile(t.stats.perGame, s.errorsPerGame.toFixed(1)),
     tile(t.stats.converted, s.winning.had ? t.stats.ofGames(s.winning.won, s.winning.had) : '–', t.stats.convertedNote),
@@ -138,7 +196,7 @@ function bars(title: string, buckets: Bucket[], max: number) {
   return h(
     'div',
     { class: 'bars' },
-    h('h3', {}, title),
+    h('h4', {}, title),
     ...buckets.map((b) => {
       const enough = b.moves >= MIN_MOVES;
       return h(
@@ -156,7 +214,7 @@ function motifs(s: Stats, train: (m: Motif) => void) {
   return h(
     'div',
     { class: 'bars' },
-    h('h2', {}, t.stats.motifsTitle),
+    h('h3', {}, t.stats.motifsTitle),
     h('p', { class: 'muted' }, s.motifs.length ? t.stats.motifsNote : t.stats.noMistakes),
     ...s.motifs.map(({ motif, count }) =>
       h(
@@ -173,7 +231,7 @@ function brilliants(s: Stats, open: Actions['open']) {
   return h(
     'div',
     { class: 'brilliants' },
-    h('h2', {}, t.stats.brilliant),
+    h('h3', {}, t.stats.brilliant),
     s.brilliant.length
       ? null
       : h('p', { class: 'muted' }, t.stats.noBrilliant),
@@ -194,7 +252,7 @@ function openings(s: Stats) {
   return h(
     'section',
     {},
-    h('h2', {}, t.stats.openings),
+    h('h3', {}, t.stats.openings),
     h(
       'div',
       { class: 'tablebox' },
@@ -287,7 +345,7 @@ function trend(games: Mine[], open: Actions['open']) {
   return h(
     'section',
     { class: 'trend' },
-    h('h2', {}, t.stats.trend),
+    h('h3', {}, t.stats.trend),
     h('p', { class: 'muted' }, t.stats.trendNote),
     area,
   );
