@@ -199,7 +199,7 @@ button.bar:hover span:first-child { text-decoration: underline; text-underline-o
 .brilliants small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plot { position: relative; height: 11rem; margin: 1rem .5rem .5rem 2.75rem; cursor: pointer; }
 .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.plot polyline { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.plot path { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .plot .tick { position: absolute; left: 0; right: 0; height: 1px; background: var(--line); }
 .plot .tick small { position: absolute; right: 100%; margin-right: .5rem; translate: 0 -50%; font-size: .75rem; }
 .plot .dot { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--series); opacity: .55; }

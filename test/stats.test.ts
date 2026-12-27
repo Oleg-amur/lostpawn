@@ -3,7 +3,7 @@ import { Batch } from '../src/batch';
 import { bookMoves, buildReview, epd, prepare, scoreAt, winWhite } from '../src/review';
 import { fromPgn, modeOf } from '../src/sources';
 import { endingOf, inPeriod, playerSide, share, since, tally } from '../src/results';
-import { collect, lastRun, mine, mistakeRate, openingOf, phaseOf, phasesOf } from '../src/stats';
+import { afterGaps, collect, lastRun, mine, mistakeRate, openingOf, phaseOf, phasesOf } from '../src/stats';
 import type { Game, Line } from '../src/types';
 import { CLUB, OPERA } from './games';
 
@@ -60,6 +60,8 @@ it('compares only games in a row, not those picked for a review', () => {
   expect(ids([])).toHaveLength(14);
   // The newest one is not reviewed yet, number 2 is missing: ten in a row are left.
   expect(ids([2, 13])).toEqual(played.slice(3, 13).map((g) => g.id));
+  expect(lastRun(played, reviewed([2, 13])).later).toBe(true);
+  expect([...afterGaps(played, reviewed([0, 6, 9]))]).toEqual(['g1', 'g7', 'g10']);
   const { run, skipped } = lastRun(played, reviewed([6, 9]));
   expect([run.length, skipped]).toEqual([4, 2]);
   expect(collect(reviewed([6, 9]), run).change).toBeUndefined();

@@ -7,7 +7,7 @@ import { openingName } from './openings';
 import { formatScore, numbered, scoreAt } from './review';
 import { inPeriod, playerSide, since } from './results';
 import { modeOf } from './sources';
-import { collect, lastRun, mine, mistakeRate, motifOf, sideOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
+import { afterGaps, collect, lastRun, mine, mistakeRate, motifOf, sideOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
 import { getItem, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { badge, fold, h, svg } from './ui';
@@ -165,12 +165,13 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     filter.hidden = results.hidden = quality.hidden = blank;
 
     const games = mine(reviews.values(), nick(), mode, from);
-    const { run, skipped } = lastRun(shown, games);
+    const { run, skipped, later } = lastRun(shown, games);
     const s = collect(games, run);
     results.replaceChildren(resultsSection(shown, sideIn, s.flagged));
     const undated = from ? mine(reviews.values(), nick(), mode).filter((g) => !g.review.game.date).length : 0;
     note.replaceChildren(t.results.qualityNote(games.length, Math.max(shown.length, games.length)));
     if (skipped && !s.change) note.append(' ', t.stats.skipped(skipped));
+    if (later && s.change) note.append(' ', t.stats.through(shortDate(run.at(-1)!)));
     if (undated && games.length) note.append(' ', t.stats.undated(undated), ' ', h('button', { class: 'link', onclick: allTime }, t.stats.period.all));
     if (!games.length) {
       focus.hidden = true;
@@ -193,7 +194,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     body.replaceChildren(
       tiles(s),
       phaseTiles(s),
-      trend(games, actions.open),
+      trend(games, afterGaps(shown, games), actions.open),
       h('section', {}, brilliants(s, actions.open)),
       openings(s),
       known_
@@ -237,7 +238,7 @@ function focusOn(s: Stats, train: (m: Motif) => void, { open, step }: Actions): 
       'p',
       { class: 'muted' },
       [
-        half && t.stats.lately(half, seen(run.slice(-2 * half, -half)), seen(run.slice(-half))),
+        half && t.stats.lately(half, shortDate(run.at(-1)!), seen(run.slice(-2 * half, -half)), seen(run.slice(-half))),
         half && half < 10 && s.insight.kind !== 'few' && t.stats.smallSample,
         top.count > same.length && t.stats.tooLate(top.count - same.length),
         s.insight.kind !== 'even' && insight(s),
@@ -386,12 +387,16 @@ function openings(s: Stats) {
 }
 
 /** Accuracy by game: dots are games, the line is the average of the last five. A game without a date has no place in time. */
-function trend(all: Mine[], open: Actions['open']) {
+const shortDate = (g: Mine) => formatDate(g.review.game.date, { day: 'numeric', month: 'short' });
+
+/** The line breaks and its average starts anew after a game in `gaps`: some before it are not reviewed. */
+function trend(all: Mine[], gaps: Set<string>, open: Actions['open']) {
   const games = all.filter((g) => g.review.game.date);
   if (games.length < 3) return '';
   const values = games.map((g) => g.review.accuracy[g.side]);
+  const starts = games.map((g, i) => (!i || gaps.has(g.review.game.id) ? i : -1));
   const average = values.map((_, i) => {
-    const w = values.slice(Math.max(0, i - 4), i + 1);
+    const w = values.slice(Math.max(0, i - 4, ...starts.slice(0, i + 1)), i + 1);
     return w.reduce((a, b) => a + b, 0) / w.length;
   });
   const low = Math.min(80, Math.floor(Math.min(...values) / 10) * 10);
@@ -401,8 +406,7 @@ function trend(all: Mine[], open: Actions['open']) {
   const ticks: number[] = [];
   for (let v = 100; v >= low; v -= step) ticks.push(v);
 
-  const line = svg('polyline', { points: average.map((v, i) => `${x(i)},${y(v)}`).join(' ') });
-  const plot = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, line);
+  const plot = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svg('path', { d: average.map((v, i) => `${starts[i] < 0 ? 'L' : 'M'}${x(i)} ${y(v)}`).join('') }));
   const cross = h('i', { class: 'cross', hidden: true });
   const chosen = h('div', { class: 'row chosen' });
   const tip = h('div', { class: 'tip', hidden: true });
@@ -462,9 +466,9 @@ function trend(all: Mine[], open: Actions['open']) {
     'section',
     { class: 'trend' },
     h('h3', {}, t.stats.trend),
-    h('p', { class: 'muted' }, t.stats.trendNote, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
+    h('p', { class: 'muted' }, t.stats.trendNote, starts.some((i) => i > 0) && ` ${t.stats.breaks}`, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
     area,
-    h('div', { class: 'ends' }, ...[games[0], games.at(-1)!].map((g) => h('small', {}, formatDate(g.review.game.date, { day: 'numeric', month: 'short' })))),
+    h('div', { class: 'ends' }, ...[games[0], games.at(-1)!].map((g) => h('small', {}, shortDate(g)))),
     chosen,
   );
 }

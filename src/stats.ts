@@ -263,17 +263,25 @@ const HALF = 5;
 
 /**
  * The latest reviewed games with no unreviewed one between them, oldest first. Comparing across gaps would
- * measure which games were picked for a review. `skipped` counts the gaps that keep the run too short.
+ * measure which games were picked for a review. `skipped` counts the gaps that keep the run too short,
+ * `later` tells that newer games are not reviewed yet.
  */
-export function lastRun(played: Game[], games: Mine[]): { run: Mine[]; skipped: number } {
+export function lastRun(played: Game[], games: Mine[]): { run: Mine[]; skipped: number; later: boolean } {
   const reviewed = new Map(games.map((g) => [g.review.game.id, g]));
   const order = played.filter((g) => g.date).sort((a, b) => b.date!.localeCompare(a.date!));
   const from = order.findIndex((g) => reviewed.has(g.id));
-  if (from < 0) return { run: [], skipped: 0 };
+  if (from < 0) return { run: [], skipped: 0, later: false };
   const gap = order.findIndex((g, i) => i > from && !reviewed.has(g.id));
   const last = order.slice(from, gap < 0 ? undefined : gap);
   const skipped = order.slice(from, from + 2 * HALF).filter((g) => !reviewed.has(g.id)).length;
-  return { run: last.map((g) => reviewed.get(g.id)!).reverse(), skipped };
+  return { run: last.map((g) => reviewed.get(g.id)!).reverse(), skipped, later: from > 0 };
+}
+
+/** Reviewed games with an unreviewed one right before them. */
+export function afterGaps(played: Game[], games: Mine[]): Set<string> {
+  const reviewed = new Set(games.map((g) => g.review.game.id));
+  const order = played.filter((g) => g.date).sort((a, b) => a.date!.localeCompare(b.date!));
+  return new Set(order.filter((g, i) => i && reviewed.has(g.id) && !reviewed.has(order[i - 1].id)).map((g) => g.id));
 }
 
 function change(games: Mine[]): Stats['change'] {

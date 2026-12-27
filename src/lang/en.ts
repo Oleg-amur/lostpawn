@@ -314,7 +314,9 @@ export const en = {
     } as Record<Ending, string>,
   },
   stats: {
-    lately: (n: number, before: string, now: string) => `Per 100 moves: ${now} in the last ${n} games, ${before} in the ${n} before.`,
+    lately: (n: number, to: string, before: string, now: string) => `Per 100 moves: ${now} in the ${n} games up to ${to}, ${before} in the ${n} before.`,
+    through: (date: string) => `Changes are measured up to ${date}: later games are not reviewed yet.`,
+    breaks: 'It breaks where games are not reviewed.',
     intro: 'Load your games and you will see how they end, how accurately you play and which mistake keeps coming back.',
     focus: 'What to work on',
     often: (what: string, n: number, games: number) => `To train first: ${what.toLowerCase()}, ${plural(n, 'time', 'times')} in ${plural(games, 'game', 'games')}.`,
