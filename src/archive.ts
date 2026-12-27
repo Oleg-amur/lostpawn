@@ -19,26 +19,37 @@ export async function restore(nick: string): Promise<void> {
   archive = nick ? await loadArchive(nick.toLowerCase()) : undefined;
 }
 
-/** Gets new games. For a known player only the months since the last visit are requested. */
-export async function refresh(name: string): Promise<void> {
-  const nick = name.toLowerCase();
-  if (archive?.nick !== nick) await restore(nick);
-  const known = archive;
+let wanted: string | undefined;
+
+/**
+ * Gets new games of the current player, or switches to another one when a name is given. For a
+ * known player only the months since the last visit are requested. Returns false when a different
+ * player was picked before the answer came.
+ */
+export async function refresh(name?: string): Promise<boolean> {
+  const nick = name?.toLowerCase() ?? archive?.nick;
+  if (!nick) return false;
+  if (name) wanted = nick;
+  const stored = archive?.nick === nick ? undefined : await loadArchive(nick);
+  const known = () => (archive?.nick === nick ? archive : stored);
   const months = await listMonths(nick);
-  const newest = known?.newest;
+  const newest = known()?.newest;
   // Month URLs end in YYYY/MM, so they sort as text. The last loaded month may have new games.
   const fetchNow = newest ? months.filter((m) => m >= newest) : months.slice(0, 1);
   const fresh: Game[] = [];
   for (const m of fetchNow) fresh.push(...(await listGames(m)));
+  if (name ? wanted !== nick : archive?.nick !== nick) return false;
   const ids = new Set(fresh.map((g) => g.id));
+  const old = known();
   archive = {
     nick,
-    games: [...fresh, ...(known?.games ?? []).filter((g) => !ids.has(g.id))],
+    games: [...fresh, ...(old?.games ?? []).filter((g) => !ids.has(g.id))],
     // A copy: a month still loading for the old object must not vanish from this one.
-    older: known ? [...known.older] : months.slice(1),
+    older: old ? [...old.older] : months.slice(1),
     newest: months[0] ?? newest,
   };
   void saveArchive(archive);
+  return true;
 }
 
 let loading: Promise<boolean> | undefined;
@@ -55,7 +66,8 @@ async function older(): Promise<boolean> {
   const games = await listGames(target.older[0]);
   target.older.shift();
   target.games.push(...games);
-  void saveArchive(target);
+  // A refresh may have replaced the list meanwhile; the newer one is already saved.
+  if (archive === target) void saveArchive(target);
   return true;
 }
 
@@ -68,10 +80,16 @@ export function missingMonths(since: Date | null): number {
   }).length;
 }
 
-/** The `count` newest games that pass the test, loading older months as needed. */
-export async function newestGames(test: (g: Game) => boolean, count: number): Promise<Game[]> {
+/** The `count` newest games that pass the test, loading older months back to `from` as needed. */
+export async function newestGames(test: (g: Game) => boolean, count: number, from: Date | null): Promise<Game[]> {
   for (;;) {
     const found = archive?.games.filter(test) ?? [];
-    if (found.length >= count || !(await loadOlder())) return found.slice(0, count);
+    if (found.length >= count || !missingMonths(from)) return found.slice(0, count);
+    try {
+      await loadOlder();
+    } catch (e) {
+      if (found.length) return found;
+      throw e;
+    }
   }
 }

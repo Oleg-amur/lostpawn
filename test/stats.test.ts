@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { Batch } from '../src/batch';
 import { buildReview, prepare } from '../src/review';
 import { fromPgn, modeOf } from '../src/sources';
-import { endingOf, inPeriod, share, since, tally } from '../src/results';
+import { endingOf, inPeriod, playerSide, share, since, tally } from '../src/results';
 import { collect, mine, phaseOf } from '../src/stats';
 import type { Game, Line } from '../src/types';
 import { CLUB } from './games';
@@ -73,6 +73,10 @@ it('reads how a game ended from the API code, the header or the moves', () => {
   expect(
     ['rival won on time', 'rival won by resignation', 'x won - game abandoned', 'Game drawn by timeout vs insufficient material', 'Game drawn by 50-move rule', 'Time forfeit', 'Normal'].map((x) => endingOf(pgn(x))),
   ).toEqual(['time', 'resignation', 'abandoned', 'insufficient', 'fifty', 'time', 'other']);
+  // Player names may hold the same words.
+  expect(endingOf(pgn('CheckmateFan won by resignation'))).toBe('resignation');
+  expect(endingOf({ pgn: '1. e4 e5 2. Nf3 (2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#) Nc6 1-0' } as Game)).toBe('other');
+  expect(endingOf({ pgn: '1. f3 e5 2. g4 Qh4 0-1' } as Game)).toBe('checkmate');
   // A # inside a comment or header is not a mate.
   expect(endingOf({ pgn: '[Event "Game #5"]\n\n1. f3 e5 2. g4 {#} Qh4# 0-1' } as Game)).toBe('checkmate');
   expect(endingOf({ pgn: '[Event "Game #5"]\n\n1. f3 {#} e5 0-1' } as Game)).toBe('other');
@@ -82,7 +86,7 @@ it('counts results by ending, colour and rating', () => {
   const g = (day: number, white: string, result: string, ending: string, elo: number, timeControl = '600') =>
     ({ id: `${day}`, white, black: white === 'Me' ? 'x' : 'ME', whiteElo: elo, blackElo: elo, result, ending, date: new Date(Date.UTC(2026, 0, day)).toISOString(), timeControl, pgn: '' }) as Game;
   const games = [g(9, 'Me', '1-0', 'checkmated', 1030), g(1, 'Me', '0-1', 'timeout', 1000), g(5, 'x', '1-0', 'timeout', 990), g(7, 'x', '½-½', 'agreed', 700, '60')];
-  const r = tally(games, 'me');
+  const r = tally(games, (x) => playerSide(x, 'me'));
   expect(r.all).toEqual({ won: 1, drawn: 1, lost: 2 });
   expect(share(r.all)).toBe(37.5);
   expect(r.byColor.w).toEqual({ won: 1, drawn: 0, lost: 1 });

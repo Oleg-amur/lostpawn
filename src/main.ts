@@ -9,11 +9,11 @@ import { APP, lang, LANGS, setLang, t, type Lang } from './i18n';
 import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
-import { trainView } from './view-train';
+import { trainView, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, type Motif } from './stats';
 import { getItem, loadReviews, saveReview } from './store';
-import { h } from './ui';
+import { h, toast } from './ui';
 import type { Color, Game, Review, ReviewedMove } from './types';
 
 export type View = { el: HTMLElement; destroy?: () => void; refresh?: () => void };
@@ -63,6 +63,8 @@ function drawRunning() {
 const reviews = new Map<string, Review>();
 const batch = new Batch(
   async (game, signal) => {
+    // Opened by hand while it waited in the queue, perhaps with a deeper search.
+    if (reviews.has(game.id)) return;
     await review(game, sideFor(game), FAST, () => {}, signal);
   },
   () => {
@@ -87,21 +89,33 @@ function showHome() {
   show(homeView(reviews, openGame), 'home', showHome);
 }
 
-function showTrain(motif?: Motif) {
+/** All puzzles, those of the given games, or only one kind of mistake in them. */
+function showTrain(games?: Source[], motif?: Motif) {
   const only = motif && { label: t.stats.motifs[motif], test: (m: ReviewedMove) => motifOf(m) === motif };
-  show(trainView([...reviews.values()], showReview, showHome, only), 'train', () => showTrain(motif));
+  const sources = games ?? [...reviews.values()].map((review) => ({ review, side: review.side }));
+  show(trainView(sources, showReview, showHome, only), 'train', () => showTrain(games, motif));
 }
 
 function showStats() {
-  show(statsView(reviews, batch, { open: showReview, train: showTrain, home: showHome }), 'stats', showStats);
+  show(statsView(reviews, batch, { open: showReview, train: (motif, games) => showTrain(games, motif), home: showHome }), 'stats', showStats);
+}
+
+let warned = false;
+
+/** Stores a review; says so once if the browser refuses. */
+async function keep(r: Review) {
+  if ((await saveReview(r)) || warned) return;
+  warned = true;
+  toast(t.errors.storage, 10_000);
 }
 
 function showReview(r: Review, ply = 0) {
   show(
     gameView(r, ply, {
       deeper: r.nodes < DEEP ? () => analyse(r.game, r.side, DEEP) : undefined,
-      changed: () => void saveReview(r),
-      train: () => showTrain(),
+      changed: () => void keep(r),
+      moved: (to) => (ply = to),
+      train: () => showTrain([{ review: r, side: r.side }]),
     }),
     undefined,
     () => showReview(r, ply),
@@ -133,7 +147,7 @@ async function review(game: Game, side: Color, nodes: number, onProgress: (done:
   ]);
   const result = buildReview(game, prepared, lines, openings, side, nodes);
   reviews.set(game.id, result);
-  void saveReview(result);
+  void keep(result);
   return result;
 }
 

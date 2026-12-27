@@ -72,12 +72,12 @@ export function setEvalBar(bar: HTMLElement, s: Score, flipped: boolean) {
 }
 
 let toastTimer = 0;
-export function toast(text: string) {
+export function toast(text: string, ms = 3500) {
   document.querySelector('.toast')?.remove();
   const el = h('div', { class: 'toast', role: 'status' }, text);
   document.body.append(el);
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.remove(), 3500);
+  toastTimer = window.setTimeout(() => el.remove(), ms);
 }
 
 export async function copy(text: string, done: string) {

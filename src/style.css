@@ -192,7 +192,7 @@ td .disc { display: inline-block; margin-right: .25rem; }
 /* Chessground draws in whole multiples of 8px; a box of the same size keeps the bar aligned. */
 .board { flex: none; width: round(down, calc(100% - 2rem), 8px); aspect-ratio: 1; position: relative; }
 .name { display: flex; align-items: center; gap: .5rem; padding-left: 2rem; min-height: 1.75rem; }
-.name b { font-weight: 600; }
+.name b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name .clock { margin-left: auto; color: var(--muted); }
 .controls { display: flex; gap: .5rem; padding-left: 2rem; }
 .controls .btn { flex: 1; padding: 0; font-size: 1.125rem; font-weight: 600; }
@@ -311,6 +311,11 @@ cg-board square.sq-blunder { background: rgb(229 83 61 / .65); }
 
 .toast { position: fixed; left: 50%; bottom: 1.5rem; translate: -50%; background: var(--bone); color: var(--ink); padding: .625rem 1rem; border-radius: 6px; z-index: 300; }
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; width: min(36rem, 92vw); }
+.promotion { width: fit-content; padding: .5rem; }
+.promotion button { width: 4rem; height: 4rem; font-size: 3rem; line-height: 1; border-radius: 6px; background: var(--sq-dark); }
+.promotion button + button { margin-left: .25rem; }
+.promotion.w button { color: #fff; }
+.promotion.b button { color: #0b0f0d; }
 dialog textarea { margin: .5rem 0; }
 
 @media (max-width: 860px) {

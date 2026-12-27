@@ -6,7 +6,7 @@ import { t } from './i18n';
 import type { View } from './main';
 import { finished, isError, numbered, winFor } from './review';
 import { getItem, setItem } from './store';
-import type { Review, ReviewedMove } from './types';
+import type { Color, Review, ReviewedMove } from './types';
 import { h } from './ui';
 
 type Puzzle = { review: Review; move: ReviewedMove; id: string };
@@ -14,24 +14,27 @@ type Puzzle = { review: Review; move: ReviewedMove; id: string };
 /** Losing up to this much win probability still counts as solving it. */
 const TOLERANCE = 5;
 
-export function puzzlesFrom(reviews: Review[]): Puzzle[] {
-  return reviews
-    .sort((a, b) => b.savedAt - a.savedAt)
-    .flatMap((review) =>
+/** A review and the side whose mistakes to train. */
+export type Source = { review: Review; side: Color };
+
+export function puzzlesFrom(sources: Source[]): Puzzle[] {
+  return [...sources]
+    .sort((a, b) => b.review.savedAt - a.review.savedAt)
+    .flatMap(({ review, side }) =>
       review.moves
         // Lost positions teach little: skip those where even the best move does not help.
-        .filter((m) => m.color === review.side && isError(m.cls) && m.best && winFor(m.before, m.color) >= 25)
+        .filter((m) => m.color === side && isError(m.cls) && m.best && winFor(m.before, m.color) >= 25)
         .map((move) => ({ review, move, id: `${review.game.id}#${move.ply}` })),
     );
 }
 
 export function trainView(
-  reviews: Review[],
+  sources: Source[],
   openReview: (r: Review, ply: number) => void,
   home: () => void,
   only?: { label: string; test: (m: ReviewedMove) => boolean },
 ): View {
-  const all = puzzlesFrom(reviews).filter((p) => !only || only.test(p.move));
+  const all = puzzlesFrom(sources).filter((p) => !only || only.test(p.move));
   let solved = new Set<string>();
   try {
     solved = new Set(JSON.parse(getItem('solved') || '[]'));
@@ -129,10 +132,12 @@ export function trainView(
     draw(p, text, kind, [h('button', { class: 'btn primary', onclick: next }, t.train.next)]);
   }
 
+  const played = (p: Puzzle) => `${t.train.inGame(numbered(p.move))} ${explain(p.move)}`;
+
   function reveal(p: Puzzle) {
     // Shown, not solved: it comes back at the end of the queue.
     queue.push(queue.shift()!);
-    finish(p, p.move.best!.uci, `${p.move.bestLine.join(' ')}. ${explain(p.move)}`, '');
+    finish(p, p.move.best!.uci, `${p.move.bestLine.join(' ')}. ${played(p)}`, '');
   }
 
   function success(p: Puzzle, uci: string, text: string) {
@@ -144,8 +149,7 @@ export function trainView(
 
   async function check(p: Puzzle, uci: string) {
     const best = p.move.best!;
-    // The board always promotes to a queen; trust the engine if it wanted another piece.
-    if (uci.slice(0, 4) === best.uci.slice(0, 4)) return success(p, best.uci, `${t.train.right(best.san)} ${explain(p.move)}`);
+    if (uci === best.uci) return success(p, uci, `${t.train.right(best.san)} ${played(p)}`);
     const chess = new Chess(p.move.fenBefore);
     const san = chess.move(uci).san;
     if (uci !== p.move.uci) {
@@ -160,6 +164,8 @@ export function trainView(
           return success(p, uci, t.train.alsoGood(san, best.san));
         }
       } catch (e) {
+        engine?.dispose();
+        engine = undefined;
         if (alive) ask(p, (e as Error).message, 'bad');
         return;
       }

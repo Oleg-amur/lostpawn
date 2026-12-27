@@ -45,7 +45,8 @@ export const uk: Messages = {
   players: { white: 'Білі', black: 'Чорні' },
   errors: {
     generic: 'Щось пішло не так.',
-    engine: 'Stockfish не запустився. Онови сторінку.',
+    engine: 'Stockfish не завантажився. Перевір інтернет і спробуй ще раз.',
+    storage: 'Браузер не зберіг цей розбір. Можливо, закінчилося місце або ввімкнено приватний режим.',
     noMoves: 'У цій партії немає ходів.',
     offline: 'Chess.com не відповів. Перевір інтернет або встав PGN вручну.',
     noUser: 'Такого ніка на chess.com немає.',
@@ -113,6 +114,7 @@ export const uk: Messages = {
     stronger: (san) => `Сильніше було ${san}.`,
     scores: (a, b) => `Оцінка: ${a} → ${b}.`,
   },
+  promotion: { title: 'Перетворити на', q: 'Ферзь', r: 'Тура', b: 'Слон', n: 'Кінь' },
   train: {
     emptyTitle: 'Тут будуть твої помилки',
     emptyText: 'Розбери партію, і кожна груба помилка стане задачею: та сама позиція, але хід можна вибрати заново.',
@@ -131,6 +133,7 @@ export const uk: Messages = {
     skip: 'Пропустити',
     open: (white, black) => `${white} – ${black}: відкрити в розборі`,
     next: 'Далі',
+    inGame: (move) => `У партії: ${move}.`,
     right: (san) => `Так, ${san}!`,
     alsoGood: (san, best) => `${san} теж добрий. Рушій обрав би ${best}.`,
     checking: (san) => `Перевіряю ${san}…`,

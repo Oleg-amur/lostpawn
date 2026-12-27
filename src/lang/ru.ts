@@ -45,7 +45,8 @@ export const ru: Messages = {
   players: { white: 'Белые', black: 'Чёрные' },
   errors: {
     generic: 'Что-то пошло не так.',
-    engine: 'Stockfish не запустился. Обнови страницу.',
+    engine: 'Stockfish не загрузился. Проверь интернет и попробуй ещё раз.',
+    storage: 'Браузер не сохранил этот разбор. Возможно, кончилось место или включён приватный режим.',
     noMoves: 'В этой партии нет ходов.',
     offline: 'Chess.com не ответил. Проверь интернет или вставь PGN вручную.',
     noUser: 'Такого ника на chess.com нет.',
@@ -113,6 +114,7 @@ export const ru: Messages = {
     stronger: (san) => `Сильнее было ${san}.`,
     scores: (a, b) => `Оценка: ${a} → ${b}.`,
   },
+  promotion: { title: 'Превратить в', q: 'Ферзь', r: 'Ладья', b: 'Слон', n: 'Конь' },
   train: {
     emptyTitle: 'Здесь будут твои ошибки',
     emptyText: 'Разбери партию, и каждый зевок станет задачей: та же позиция, но ход можно выбрать заново.',
@@ -131,6 +133,7 @@ export const ru: Messages = {
     skip: 'Пропустить',
     open: (white, black) => `${white} – ${black}: открыть в разборе`,
     next: 'Дальше',
+    inGame: (move) => `В партии: ${move}.`,
     right: (san) => `Да, ${san}!`,
     alsoGood: (san, best) => `${san} тоже хорош. Движок выбрал бы ${best}.`,
     checking: (san) => `Проверяю ${san}…`,

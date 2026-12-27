@@ -8,13 +8,13 @@ import { inPeriod, playerSide, since } from './results';
 import { modeOf } from './sources';
 import { collect, mine, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
 import { getItem } from './store';
-import type { Game, Review } from './types';
+import type { Color, Game, Review } from './types';
 import { badge, h, svg } from './ui';
 import { resultsSection } from './view-results';
 
 type Actions = {
   open: (r: Review, ply?: number) => void;
-  train: (motif: Motif) => void;
+  train: (motif: Motif, games: Mine[]) => void;
   home: () => void;
 };
 
@@ -40,6 +40,9 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 
   const nick = () => archive?.nick ?? getItem('nick').toLowerCase();
 
+  /** Without a username the side chosen in the review counts. */
+  const sideIn = (g: Game): Color | null => (nick() ? playerSide(g, nick()) : (reviews.get(g.id)?.side ?? null));
+
   /** Checks for new games, then loads months until the chosen period is covered. */
   async function fill() {
     if (filling || !archive) return;
@@ -48,7 +51,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     try {
       if (checked.nick !== archive.nick || Date.now() - checked.at > FRESH) {
         status.textContent = t.home.loading;
-        await refresh(archive.nick);
+        await refresh();
         checked = { nick: archive.nick, at: Date.now() };
         draw();
       }
@@ -74,7 +77,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     drawControl();
     let games: Game[] = [];
     try {
-      games = await newestGames((g) => !reviews.has(g.id) && inPeriod(g, from) && (!mode || modeOf(g.timeControl) === mode), Number(amount.value));
+      games = await newestGames((g) => !reviews.has(g.id) && inPeriod(g, from) && (!mode || modeOf(g.timeControl) === mode), Number(amount.value), from);
       if (!games.length) error = t.stats.noneLeft;
     } catch (e) {
       error = (e as Error).message;
@@ -119,7 +122,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     // Every known game of this player: loaded ones, plus reviewed ones that came from elsewhere.
     const known = new Map([...reviews.values()].map((r) => [r.game.id, r.game]));
     for (const g of archive?.games ?? []) known.set(g.id, g);
-    const played = [...known.values()].filter((g) => playerSide(g, nick()) && inPeriod(g, from));
+    const played = [...known.values()].filter((g) => sideIn(g) && inPeriod(g, from));
     const shown = mode ? played.filter((g) => modeOf(g.timeControl) === mode) : played;
     filter.replaceChildren(
       h(
@@ -135,7 +138,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 
     const games = mine(reviews.values(), nick(), mode, from);
     const s = collect(games);
-    results.replaceChildren(resultsSection(shown, nick(), s.flagged));
+    results.replaceChildren(resultsSection(shown, sideIn, s.flagged));
     note.textContent = t.results.qualityNote(games.length, Math.max(shown.length, games.length));
     if (!games.length) {
       body.replaceChildren(h('p', { class: 'muted' }, t.stats.empty));
@@ -159,7 +162,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
           s.clock.some((b) => b.moves) ? bars(t.stats.groups.clock, s.clock, max) : null,
           s.thinking.some((b) => b.moves) ? bars(t.stats.groups.thinking, s.thinking, max) : null,
         ),
-        h('section', {}, motifs(s, actions.train), brilliants(s, actions.open)),
+        h('section', {}, motifs(s, (motif) => actions.train(motif, games)), brilliants(s, actions.open)),
       ),
       openings(s),
     );
@@ -269,7 +272,7 @@ function openings(s: Stats) {
               {},
               h('td', {}, h('i', { class: `disc ${o.side}`, title: o.side === 'w' ? t.players.white : t.players.black }), ' ', o.name),
               h('td', {}, o.games),
-              h('td', {}, `${((o.points / o.games) * 100).toFixed(0)}%`),
+              h('td', {}, o.scored ? `${((o.points / o.scored) * 100).toFixed(0)}%` : '–'),
               h('td', {}, `${o.accuracy.toFixed(0)}%`),
             ),
           ),

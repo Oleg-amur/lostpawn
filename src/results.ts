@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { MODES, modeOf, type Mode } from './sources';
 import type { Color, Game } from './types';
 
@@ -34,17 +35,17 @@ const CODES: Record<string, Ending> = {
   '50move': 'fifty',
 };
 
-/** For games saved before the code was kept, and for pasted ones: the Termination header. Order matters. */
+/** For games saved before the code was kept, and for pasted ones: the Termination header. Whole phrases, as it also holds a player name. */
 const WORDS: [RegExp, Ending][] = [
-  [/insufficient/i, 'insufficient'],
-  [/on time|time forfeit/i, 'time'],
-  [/checkmate/i, 'checkmate'],
-  [/resign/i, 'resignation'],
-  [/abandon/i, 'abandoned'],
-  [/agree/i, 'agreement'],
-  [/repetition/i, 'repetition'],
-  [/stalemate/i, 'stalemate'],
-  [/50/, 'fifty'],
+  [/insufficient material/i, 'insufficient'],
+  [/ on time|^time forfeit/i, 'time'],
+  [/by checkmate/i, 'checkmate'],
+  [/by resignation/i, 'resignation'],
+  [/game abandoned|^abandoned/i, 'abandoned'],
+  [/by agreement/i, 'agreement'],
+  [/by repetition/i, 'repetition'],
+  [/by stalemate/i, 'stalemate'],
+  [/by 50/i, 'fifty'],
 ];
 
 export function endingOf(g: Game): Ending {
@@ -52,7 +53,13 @@ export function endingOf(g: Game): Ending {
   const header = /\[Termination "([^"]*)"\]/.exec(g.pgn)?.[1] ?? '';
   const found = WORDS.find(([words]) => words.test(header));
   if (found) return found[1];
-  return /#/.test(g.pgn.replace(/\{[^}]*\}|\[[^\]]*\]/g, '')) ? 'checkmate' : 'other';
+  try {
+    const chess = new Chess();
+    chess.loadPgn(g.pgn);
+    return chess.isCheckmate() ? 'checkmate' : chess.isStalemate() ? 'stalemate' : 'other';
+  } catch {
+    return 'other';
+  }
 }
 
 export type Tally = { won: number; drawn: number; lost: number };
@@ -71,14 +78,14 @@ export type Results = {
 const empty = (): Tally => ({ won: 0, drawn: 0, lost: 0 });
 
 /** Win, draw and loss counts. Needs no engine, so it covers every loaded game. */
-export function tally(games: Game[], nick: string): Results {
+export function tally(games: Game[], sideOf: (g: Game) => Color | null): Results {
   const all = empty();
   const byColor = { w: empty(), b: empty() };
   const endings = new Map<Ending, Tally>();
   const ratings = new Map<Mode, { from: number; to: number }>();
 
   for (const g of [...games].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))) {
-    const side = playerSide(g, nick);
+    const side = sideOf(g);
     if (!side) continue;
     const mode = modeOf(g.timeControl);
     const elo = side === 'w' ? g.whiteElo : g.blackElo;

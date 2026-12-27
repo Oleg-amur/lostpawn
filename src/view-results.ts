@@ -1,15 +1,15 @@
 import { t } from './i18n';
 import { share, tally, total, type Tally } from './results';
 import type { Stats } from './stats';
-import type { Game } from './types';
+import type { Color, Game } from './types';
 import { h } from './ui';
 
 const KINDS = ['won', 'drawn', 'lost'] as const;
 const percent = (n: number) => `${n.toFixed(0)}%`;
 
 /** Wins, draws and losses: how many, how they came about, by colour, and what they did to the rating. */
-export function resultsSection(games: Game[], nick: string, flagged: Stats['flagged']): HTMLElement {
-  const r = tally(games, nick);
+export function resultsSection(games: Game[], sideOf: (g: Game) => Color | null, flagged: Stats['flagged']): HTMLElement {
+  const r = tally(games, sideOf);
   const n = total(r.all);
   if (!n) return h('section', {}, h('h2', {}, t.results.title), h('p', { class: 'muted' }, t.results.none));
   return h(

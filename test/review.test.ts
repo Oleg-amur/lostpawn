@@ -136,6 +136,14 @@ describe('games', () => {
     expect(p.clocks[0]).toBe('0:09:58.1');
     expect(p.clocks[1]).toBe('0:09:57');
   });
+  it('tells games from different positions apart', () => {
+    const id = (fen: string, site = '?') => fromPgn(`[Site "${site}"]\n[SetUp "1"]\n[FEN "${fen}"]\n\n1. c8=Q *`).id;
+    const a = '8/k1P5/2K5/8/8/8/8/8 w - - 0 1';
+    const b = '8/2P5/2K5/k7/8/8/8/8 w - - 0 1';
+    expect(id(a)).not.toBe(id(b));
+    expect(id(a, 'https://lichess.org/tournament/abc')).not.toBe(id(b, 'https://lichess.org/tournament/abc'));
+    expect(id(a, 'https://lichess.org/abcdefgh')).toBe('https://lichess.org/abcdefgh');
+  });
   it('knows the result of a finished position without the engine', () => {
     const p = prepare(OPERA);
     expect(p.positions.at(-1)).toEqual([{ score: { type: 'over', v: 1 }, pv: [], depth: 0 }]);

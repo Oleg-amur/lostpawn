@@ -24,15 +24,18 @@ function open(): Promise<IDBDatabase> {
 type Store = 'reviews' | 'archives';
 
 async function run<T>(name: Store, mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const store = (await open()).transaction(name, mode).objectStore(name);
+  const tx = (await open()).transaction(name, mode);
   return new Promise((resolve, reject) => {
-    const req = op(store);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    const req = op(tx.objectStore(name));
+    // Only a completed transaction is on disk: a full disk can still abort it after the request succeeded.
+    tx.oncomplete = () => resolve(req.result);
+    tx.onabort = () => reject(tx.error);
   });
 }
 
-export const saveReview = (r: Review) => run('reviews', 'readwrite', (s) => s.put(r)).catch(() => undefined);
+/** Resolves to false when the review could not be stored. */
+export const saveReview = (r: Review): Promise<boolean> =>
+  run('reviews', 'readwrite', (s) => s.put(r)).then(() => true, () => false);
 export const loadReviews = (): Promise<Review[]> => run('reviews', 'readonly', (s) => s.getAll()).catch(() => []);
 
 export const saveArchive = (a: Archive) => run('archives', 'readwrite', (s) => s.put(a)).catch(() => undefined);

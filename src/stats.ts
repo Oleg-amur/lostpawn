@@ -24,7 +24,8 @@ export type Stats = {
   winning: { had: number; won: number };
   /** Games lost on time, and how many of them were not worse on the board. */
   flagged: { games: number; notWorse: number };
-  openings: { name: string; side: Color; games: number; points: number; accuracy: number }[];
+  /** `scored` leaves out unfinished games. */
+  openings: { name: string; side: Color; games: number; scored: number; points: number; accuracy: number }[];
   brilliant: { review: Review; move: ReviewedMove }[];
   /** Mistakes per 100 moves over everything. */
   average: number;
@@ -58,9 +59,18 @@ export function phaseOf(fen: string): 0 | 1 | 2 {
   return Number(move) <= 10 ? 0 : 1;
 }
 
+/** Working out a motif takes milliseconds and the page is redrawn often. A review never changes its moves. */
+const known = new WeakMap<ReviewedMove, Motif>();
+
 const seconds = (clock: string) => clock.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
 
 export function motifOf(m: ReviewedMove): Motif {
+  const motif = known.get(m) ?? findMotif(m);
+  known.set(m, motif);
+  return motif;
+}
+
+function findMotif(m: ReviewedMove): Motif {
   const f = findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] });
   if (f.allowedMate) return 'allowedMate';
   if (f.lost && f.lost !== 'p') return 'lostPiece';
@@ -80,7 +90,7 @@ export function collect(games: Mine[]): Stats {
   const clock = buckets('plenty', 'half', 'low');
   const thinking = buckets('fast', 'normal', 'slow');
   const motifs = new Map<Motif, number>();
-  const openings = new Map<string, { name: string; side: Color; games: number; points: number; accuracy: number }>();
+  const openings = new Map<string, Stats['openings'][number]>();
   const brilliant: Stats['brilliant'] = [];
   const winning = { had: 0, won: 0 };
   const flagged = { games: 0, notWorse: 0 };
@@ -128,10 +138,13 @@ export function collect(games: Mine[]): Stats {
     if (review.opening) {
       const name = review.opening.split(':')[0];
       const key = `${side}${name}`;
-      const o = openings.get(key) ?? { name, side, games: 0, points: 0, accuracy: 0 };
+      const o = openings.get(key) ?? { name, side, games: 0, scored: 0, points: 0, accuracy: 0 };
       o.accuracy = (o.accuracy * o.games + review.accuracy[side]) / (o.games + 1);
       o.games++;
-      o.points += score ?? 0;
+      if (score !== null) {
+        o.scored++;
+        o.points += score;
+      }
       openings.set(key, o);
     }
   }

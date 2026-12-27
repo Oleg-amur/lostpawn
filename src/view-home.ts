@@ -28,6 +28,7 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
   const status = h('p', { class: 'muted', role: 'status' });
   const more = h('button', { class: 'btn', hidden: true, onclick: () => void showMore() }, t.home.more);
   let shown = PAGE;
+  let alive = true;
 
   const input = h('textarea', { id: 'pgn', rows: 4, placeholder: t.home.pasteHint, spellcheck: 'false' });
   input.addEventListener('keydown', (e) => {
@@ -70,7 +71,7 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
     const black = g.black.toLowerCase() === mine;
     const isMine = black || g.white.toLowerCase() === mine;
     const won = g.result === (black ? '0-1' : '1-0');
-    const outcome = g.result === '½-½' ? 'draw' : !isMine ? 'none' : won ? 'win' : 'loss';
+    const outcome = g.result === '½-½' ? 'draw' : !isMine || g.result === '*' ? 'none' : won ? 'win' : 'loss';
     const label = { draw: t.home.draw, none: g.result, win: t.home.win, loss: t.home.loss }[outcome];
     const r = reviews.get(g.id);
     const mySide = r && (sideOf(r, mine) ?? r.side);
@@ -116,7 +117,7 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
     status.textContent = t.home.loading;
     let error = '';
     try {
-      await refresh(name);
+      if (!(await refresh(name))) return;
       setItem('nick', name);
       load.textContent = t.home.refresh;
     } catch (e) {
@@ -131,7 +132,9 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
     openBtn.disabled = true;
     inputStatus.textContent = '';
     try {
-      open(await openInput(input.value, nick.value.trim()));
+      const game = await openInput(input.value, nick.value.trim());
+      // The user may have gone elsewhere while the link was loading.
+      if (alive) open(game);
     } catch (e) {
       inputStatus.textContent = message(e);
     } finally {
@@ -142,6 +145,7 @@ export function homeView(reviews: Map<string, Review>, open: (g: Game) => void):
   draw();
   return {
     refresh: draw,
+    destroy: () => (alive = false),
     el: h(
       'section',
       { class: 'home' },

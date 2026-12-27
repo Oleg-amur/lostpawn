@@ -48,7 +48,8 @@ export const en = {
   players: { white: 'White', black: 'Black' },
   errors: {
     generic: 'Something went wrong.',
-    engine: 'Stockfish did not start. Reload the page.',
+    engine: 'Stockfish did not load. Check your connection and try again.',
+    storage: 'The browser did not save this review. It may be out of space or in private mode.',
     noMoves: 'This game has no moves.',
     offline: 'Chess.com did not respond. Check your connection or paste the PGN by hand.',
     noUser: 'There is no such username on chess.com.',
@@ -116,6 +117,7 @@ export const en = {
     stronger: (san: string) => `${san} was stronger.`,
     scores: (a: string, b: string) => `Evaluation: ${a} → ${b}.`,
   },
+  promotion: { title: 'Promote to', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' },
   train: {
     emptyTitle: 'Your mistakes will appear here',
     emptyText: 'Review a game and every blunder becomes a puzzle: the same position, another chance to choose.',
@@ -134,6 +136,7 @@ export const en = {
     skip: 'Skip',
     open: (white: string, black: string) => `${white} – ${black}: open the review`,
     next: 'Next',
+    inGame: (move: string) => `In the game: ${move}.`,
     right: (san: string) => `Yes, ${san}!`,
     alsoGood: (san: string, best: string) => `${san} works too. The engine prefers ${best}.`,
     checking: (san: string) => `Checking ${san}…`,

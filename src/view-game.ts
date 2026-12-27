@@ -4,11 +4,13 @@ import { Engine } from './engine';
 import { chatPrompt, explain } from './explain';
 import { t } from './i18n';
 import type { View } from './main';
+import { endingOf } from './results';
 import { finished, formatScore, isError, numbered, toSan, winWhite } from './review';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
+import { puzzlesFrom } from './view-train';
 import { badge, CLS, copy, h, LOUD, setEvalBar, svg } from './ui';
 
-type Actions = { deeper?: () => void; changed: () => void; train: () => void };
+type Actions = { deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void };
 
 /** A side line: `base` is the ply of the game position it starts from. */
 type Variation = { base: number; sans: string[] };
@@ -30,7 +32,6 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   const moves = h('div', { class: 'moves' });
   const { el: graph, setCursor } = drawGraph(r, go);
 
-  const fenAt = (p: number) => (p ? r.moves[p - 1].fenAfter : r.startFen);
   const scoreAt = (p: number): Score => (p ? r.moves[p - 1].after : r.moves[0].before);
 
   // ---------- navigation ----------
@@ -38,6 +39,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   function go(to: number) {
     variation = null;
     ply = Math.max(0, Math.min(r.moves.length, to));
+    actions.moved(ply);
     render();
   }
 
@@ -61,8 +63,10 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     explore(line.base, [...line.sans, chess.move(uci).san]);
   }
 
+  /** Starts from the first move, so that repetitions are counted. */
   function play(v: Variation): Chess {
-    const chess = new Chess(fenAt(v.base));
+    const chess = new Chess(r.startFen);
+    for (const m of r.moves.slice(0, v.base)) chess.move(m.uci);
     for (const san of v.sans) chess.move(san);
     return chess;
   }
@@ -152,13 +156,13 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       return;
     }
     const id = request;
-    engine ??= new Engine();
+    const used = (engine ??= new Engine());
     const uci = chess.history({ verbose: true }).map((m) => m.lan);
-    engine
-      .analyse({ startFen: fenAt(v.base), moves: uci, blackToMove: chess.turn() === 'b' }, LIVE_NODES, ([best]) => {
+    used
+      .analyse({ startFen: r.startFen, moves: uci, blackToMove: chess.turn() === 'b' }, LIVE_NODES, ([best]) => {
         if (id !== request) {
           // A newer position is waiting in the queue.
-          engine?.stop();
+          used.stop();
           return;
         }
         score.textContent = formatScore(best.score);
@@ -170,8 +174,25 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         });
       })
       .catch((e: Error) => {
+        // A failed engine never recovers; the next line gets a new one.
+        used.dispose();
+        if (engine === used) engine = undefined;
         if (id === request) score.textContent = e.message;
       });
+  }
+
+  /** Score, how it ended and who stood better: a loss on time looks different from a lost position. */
+  function outcome() {
+    if (r.game.result === '*') return null;
+    const ending = endingOf(r.game);
+    const last = r.moves.at(-1)!.after;
+    return h(
+      'p',
+      { class: 'outcome' },
+      h('b', {}, r.game.result),
+      ending === 'other' ? '' : ` · ${t.results.ending[ending]}`,
+      last.type === 'over' ? '' : ` · ${t.game.evaluation} ${formatScore(last)}`,
+    );
   }
 
   function summary() {
@@ -182,10 +203,11 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       const first = r.moves.find((m) => m.color === c && m.cls === cls);
       return h('button', { disabled: !first, onclick: () => first && go(first.ply) }, n);
     };
-    const mine = r.moves.filter((m) => m.color === r.side && isError(m.cls)).length;
+    const mine = puzzlesFrom([{ review: r, side: r.side }]).length;
     return h(
       'div',
       { class: 'summary' },
+      outcome(),
       h(
         'div',
         { class: 'accuracy' },
@@ -304,7 +326,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   );
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) || document.querySelector('dialog[open]')) return;
     const act = {
       ArrowLeft: () => step(-1),
       ArrowRight: () => step(1),

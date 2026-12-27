@@ -3,6 +3,7 @@ import type { Api } from 'chessground/api';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { Chess, type Square } from 'chess.js';
+import { t } from './i18n';
 import { boardBadge, h } from './ui';
 import type { Cls, Color } from './types';
 
@@ -34,8 +35,8 @@ export class Board {
         events: {
           after: (from, to) => {
             const chess = new Chess(this.fen);
-            const promo = chess.get(from as Square)?.type === 'p' && /[18]$/.test(to) ? 'q' : '';
-            onMove(from + to + promo);
+            if (chess.get(from as Square)?.type !== 'p' || !/[18]$/.test(to)) return onMove(from + to);
+            void choosePromotion(chess.turn()).then((piece) => (piece ? onMove(from + to + piece) : this.show(this.view)));
           },
         },
       },
@@ -47,12 +48,15 @@ export class Board {
     this.resize.observe(this.el);
   }
 
-  private fen = '';
+  private view: View = { fen: '' };
+  private get fen() {
+    return this.view.fen;
+  }
 
   show(v: View) {
     // The first position should appear in place, not slide in from the starting one.
     const first = !this.fen;
-    this.fen = v.fen;
+    this.view = v;
     const chess = new Chess(v.fen);
     const dests = new Map<Key, Key[]>();
     if (!v.locked) {
@@ -88,4 +92,25 @@ export class Board {
     this.api.setAutoShapes([]);
     this.api.destroy();
   }
+}
+
+const PROMOTIONS = { q: '♛', r: '♜', b: '♝', n: '♞' } as const;
+
+/** Asks which piece the pawn becomes; an empty answer takes the move back. */
+function choosePromotion(color: Color): Promise<string> {
+  return new Promise((resolve) => {
+    const dialog = h(
+      'dialog',
+      { class: `promotion ${color}`, 'aria-label': t.promotion.title },
+      ...(Object.keys(PROMOTIONS) as (keyof typeof PROMOTIONS)[]).map((p) =>
+        h('button', { 'aria-label': t.promotion[p], title: t.promotion[p], onclick: () => dialog.close(p) }, PROMOTIONS[p]),
+      ),
+    );
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      resolve(dialog.returnValue);
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
 }

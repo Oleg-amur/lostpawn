@@ -18,13 +18,39 @@ export function parseInfo(text: string, blackToMove: boolean): (Line & { index: 
   };
 }
 
+let files: Promise<void> | undefined;
+
+/** A worker that cannot download its engine stays silent, so the page fetches the file first and can say what is wrong. */
+const download = () =>
+  (files ??= fetch('engine/stockfish.wasm')
+    .then(async (res) => {
+      if (!res.ok) throw new Error(String(res.status));
+      await res.arrayBuffer();
+    })
+    .catch(() => {
+      files = undefined;
+      throw new Error(t.errors.engine);
+    }));
+
+/** With the file already here, starting takes well under a second. */
+const START_LIMIT = 30_000;
+
 export class Engine {
-  private worker: Worker;
+  private worker?: Worker;
+  private disposed = false;
   private onLine: (line: string) => void = () => {};
   private onFail: (e: Error) => void = () => {};
+  private timer?: ReturnType<typeof setTimeout>;
   private chain: Promise<unknown>;
 
   constructor() {
+    this.chain = download().then(() => this.start());
+    // Failures reach the caller through analyse(); this only silences the bare promise.
+    this.chain.catch(() => {});
+  }
+
+  private async start() {
+    if (this.disposed) return;
     this.worker = new Worker('engine/stockfish.js');
     this.worker.onmessage = (e) => {
       if (typeof e.data === 'string') for (const l of e.data.split('\n')) this.onLine(l);
@@ -33,26 +59,23 @@ export class Engine {
       e.preventDefault();
       this.onFail(new Error(t.errors.engine));
     };
-    this.chain = this.wait('uci', 'uciok')
-      .then(() => {
-        this.send('setoption name MultiPV value 2');
-        this.send('setoption name Hash value 16');
-        return this.wait('isready', 'readyok');
-      });
-    // Failures reach the caller through analyse(); this only silences the bare promise.
-    this.chain.catch(() => {});
+    await this.wait('uci', 'uciok');
+    this.send('setoption name MultiPV value 2');
+    this.send('setoption name Hash value 16');
+    await this.wait('isready', 'readyok');
   }
 
   private send(cmd: string) {
-    this.worker.postMessage(cmd);
+    this.worker?.postMessage(cmd);
   }
 
   private wait(cmd: string, answer: string) {
     return new Promise<void>((resolve, reject) => {
+      this.timer = setTimeout(() => reject(new Error(t.errors.engine)), START_LIMIT);
       this.onFail = reject;
       this.onLine = (l) => l.startsWith(answer) && resolve();
       this.send(cmd);
-    });
+    }).finally(() => clearTimeout(this.timer));
   }
 
   /** Searches one position. Calls are queued, so results never mix. */
@@ -86,7 +109,9 @@ export class Engine {
   }
 
   dispose() {
-    this.worker.terminate();
+    this.disposed = true;
+    clearTimeout(this.timer);
+    this.worker?.terminate();
   }
 }
 
