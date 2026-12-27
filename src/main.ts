@@ -45,7 +45,9 @@ function drawHeader(tab?: Tab) {
         setLang(language.value as Lang);
         drawHeader(tab);
         drawRunning();
+        const y = scrollY;
         if (reopen) redraw(reopen);
+        scrollTo(0, y);
       },
     },
     ...Object.entries(LANGS).map(([code, name]) => h('option', { value: code }, name)),
