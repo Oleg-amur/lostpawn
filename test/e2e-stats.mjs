@@ -62,13 +62,13 @@ try {
   assert.deepEqual(await row('resignation'), ['Resignation', '–', '–', '2']);
   assert.deepEqual(await row('checkmate'), ['Checkmate', '1', '–', '–']);
   assert.equal(lastRequest(), '2026/11');
-  await page.click('.batch .btn.primary');
+  await page.click('.batch .btn');
   await page.waitForSelector('.running:not([hidden])');
   await shot('stats-running');
   await page.waitForFunction(() => document.body.textContent.includes('Based on reviewed games: 3 of 3'), null, { timeout: 60_000 });
   await page.waitForSelector('.running', { state: 'hidden' });
   await page.click('.filter >> text=All');
-  await page.click('.batch .btn.primary');
+  await page.click('.batch .btn');
   await page.waitForFunction(() => document.body.textContent.includes('Based on reviewed games: 5 of 5'), null, { timeout: 60_000 });
   await page.waitForSelector('.running', { state: 'hidden' });
   assert.ok((await page.locator('.brilliants button').count()) >= 2, 'brilliant moves are listed');

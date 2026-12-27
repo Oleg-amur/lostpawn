@@ -175,7 +175,8 @@ figcaption { display: flex; align-items: center; gap: .5rem; margin-top: .75rem;
 .cols.top-aligned { align-items: start; }
 .note { font-size: .875rem; margin-top: .75rem; }
 .stats section > .muted, .bars > .muted, .brilliants > .muted { font-size: .875rem; }
-.batch { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; padding: 1rem 0; margin: 1rem 0 1.5rem; border-block: 1px solid var(--line); }
+.batch { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; padding: 0; margin: .5rem 0 1rem; }
+.coverage { margin-top: .5rem; }
 .batch progress { flex: 1 1 12rem; height: .5rem; accent-color: var(--bone); }
 .focus { margin-top: 1rem; }
 .focus h2 { margin-top: 1rem; }

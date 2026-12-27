@@ -32,12 +32,15 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
   const control = h('div', { class: 'batch' });
   const body = h('div');
   const focus = h('div', { class: 'focus' });
+  const kinds = h('div');
   const results = h('div');
   const note = h('p', { class: 'muted' });
   const status = h('p', { class: 'muted', role: 'status' });
   const intro = h('div', { class: 'intro' });
   const filter = h('div');
-  const quality = h('section', {}, h('h2', {}, t.results.quality), note, control, body);
+  const quality = h('section', {}, h('h2', {}, t.results.quality), body);
+  /** What the advice rests on, and how to add to it. */
+  const coverage = h('div', { class: 'coverage' }, note, control);
   const amount = h('select', { 'aria-label': t.stats.howMany }, ...[10, 20, 50, 100].map((n) => h('option', { value: n }, t.stats.games(n))));
   amount.value = '20';
   let looking = false;
@@ -126,7 +129,8 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     control.replaceChildren(
       h('label', {}, t.stats.more(mode && t.modes[mode])),
       amount,
-      h('button', { class: 'btn primary', disabled: looking, onclick: () => void start() }, looking ? t.stats.looking : t.stats.start),
+      // With advice on the screen practice comes first.
+      h('button', { class: `btn${mine(reviews.values(), nick(), mode, from).length ? '' : ' primary'}`, disabled: looking, onclick: () => void start() }, looking ? t.stats.looking : t.stats.start),
       h('p', { class: 'error', role: 'alert' }, error || (batch.failed ? t.stats.failed(batch.failed) : '')),
     );
   }
@@ -162,7 +166,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     const blank = !archive && !reviews.size;
     intro.hidden = !blank;
     if (blank) intro.replaceChildren(h('p', {}, t.stats.intro), h('button', { class: 'btn primary', onclick: actions.home }, t.stats.toGames));
-    filter.hidden = results.hidden = quality.hidden = blank;
+    filter.hidden = coverage.hidden = results.hidden = quality.hidden = blank;
 
     const games = mine(reviews.values(), nick(), mode, from);
     const { run, skipped, later } = lastRun(shown, games);
@@ -174,12 +178,12 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     if (later && s.change) note.append(' ', t.stats.through(shortDate(run.at(-1)!)));
     if (undated && games.length) note.append(' ', t.stats.undated(undated), ' ', h('button', { class: 'link', onclick: allTime }, t.stats.period.all));
     if (!games.length) {
-      focus.hidden = true;
+      focus.hidden = kinds.hidden = true;
       body.replaceChildren(h('p', { class: 'muted' }, t.stats.empty));
       // Nothing in the period but something outside it: only the way there.
       const elsewhere = from ? mine(reviews.values(), nick(), mode).length : 0;
       if (elsewhere && !shown.length) {
-        results.hidden = quality.hidden = true;
+        coverage.hidden = results.hidden = quality.hidden = true;
         intro.hidden = false;
         intro.replaceChildren(h('p', {}, t.stats.elsewhere(elsewhere)), h('button', { class: 'btn primary', onclick: allTime }, t.stats.period.all));
       }
@@ -188,8 +192,9 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     const buckets = [...s.clock, ...s.thinking];
     const max = Math.max(...buckets.filter((b) => b.moves >= MIN_MOVES).map(rate), 1);
     const train = (motif: Motif) => actions.train(motif, games);
-    focus.replaceChildren(...focusOn(s, train, actions), motifs(s, train));
-    focus.hidden = false;
+    focus.replaceChildren(...focusOn(s, train, actions));
+    kinds.replaceChildren(motifs(s, train));
+    focus.hidden = kinds.hidden = false;
     const known_ = [...s.clock, ...s.thinking].some((b) => b.moves);
     body.replaceChildren(
       tiles(s),
@@ -208,7 +213,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     );
   }
 
-  el.append(h('h1', {}, t.stats.title), filter, status, intro, focus, results, quality);
+  el.append(h('h1', {}, t.stats.title), filter, status, intro, focus, coverage, kinds, results, quality);
   draw();
   void fill();
   return { el, refresh: draw, destroy: () => (alive = false) };
