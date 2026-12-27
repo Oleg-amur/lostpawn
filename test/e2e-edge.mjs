@@ -256,11 +256,24 @@ async function repetition() {
   await page.reload();
   await page.click('.today .btn');
   assert.equal(await page.locator('.dots li').count(), count);
-  for (let i = 0; i < count; i++) {
+  // One of them is solved at once: that is what was remembered.
+  const best = await page.evaluate(() => new Promise((ok) => {
+    const db = indexedDB.open('zevok');
+    db.onsuccess = () => (db.result.transaction('reviews').objectStore('reviews').getAll().onsuccess = (e) => ok(e.target.result[0].moves.map((m) => m.best?.uci)));
+  }));
+  await page.waitForTimeout(700);
+  const task = await page.textContent('.feedback');
+  const uci = best[(Number(task.match(/(\d+)\./)[1]) - 1) * 2];
+  const box = await page.locator('cg-board').boundingBox();
+  for (const sq of [uci.slice(0, 2), uci.slice(2, 4)])
+    await page.mouse.click(box.x + ((sq.charCodeAt(0) - 96.5) * box.width) / 8, box.y + ((8.5 - Number(sq[1])) * box.height) / 8);
+  await page.waitForSelector('text=/^Yes, /');
+  await page.click('.train .btn.primary');
+  for (let i = 1; i < count; i++) {
     await page.click('text=Show the answer');
     await page.click('.train .btn.primary');
   }
-  await page.waitForSelector(`text=You remembered 0 of ${count}`);
+  await page.waitForSelector(`text=You remembered 1 of ${count}`);
 }
 
 /** A check that is still running must not overwrite the answer the user asked for. */

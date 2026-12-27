@@ -168,13 +168,13 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     const solved = outcomes.filter((o) => o !== 'missed').length;
     const kept = session.filter((p, i) => returned.has(p) && outcomes[i] === 'clean').length;
     const text = session.length
-      ? example ? t.train.exampleDone : returned.size ? t.train.kept(kept, returned.size) : ''
+      ? example ? t.train.exampleDone : kept ? t.train.kept(kept, returned.size) : ''
       : t.train.comeBack(formatDate(new Date(nextDay(sources)! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
     panel.replaceChildren(
       session.length ? dots() : '',
       h('h1', {}, session.length ? t.train.result(solved, session.length) : t.train.doneTitle),
-      text && h('p', { class: returned.size ? 'insight' : '' }, text),
+      text && h('p', { class: kept ? 'insight' : '' }, text),
       session.length ? results() : '',
       days > 1 ? h('p', { class: 'streak' }, t.train.streak(days)) : '',
       h('div', { class: 'row' }, ...row.map(([label, onclick], i) => h('button', { class: `btn${i ? '' : ' primary'}`, onclick }, label))),
