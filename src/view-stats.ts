@@ -3,14 +3,16 @@ import type { Batch } from './batch';
 import { modeFilter, periodFilter, savedMode, savedPeriod } from './filter';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
-import { formatScore, numbered, scoreAt } from './review';
+import { openingName } from './openings';
+import { formatScore, isError, numbered, scoreAt } from './review';
 import { inPeriod, playerSide, since } from './results';
 import { modeOf } from './sources';
-import { collect, mine, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
+import { collect, mine, motifOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
 import { getItem } from './store';
 import type { Color, Game, Review } from './types';
-import { badge, h, svg } from './ui';
+import { badge, fold, h, svg } from './ui';
 import { resultsSection } from './view-results';
+import { puzzlesFrom } from './view-train';
 
 type Actions = {
   open: (r: Review, ply?: number) => void;
@@ -26,9 +28,11 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
   const el = h('section', { class: 'stats' });
   const control = h('div', { class: 'batch' });
   const body = h('div');
+  const focus = h('div', { class: 'focus' });
   const results = h('div');
   const note = h('p', { class: 'muted' });
   const status = h('p', { class: 'muted', role: 'status' });
+  const intro = h('div', { class: 'intro' }, h('p', {}, t.stats.intro), h('button', { class: 'btn primary', onclick: actions.home }, t.stats.toGames));
   const filter = h('div');
   const quality = h('section', {}, h('h2', {}, t.results.quality), note, control, body);
   const amount = h('select', { 'aria-label': t.stats.howMany }, ...[10, 20, 50, 100].map((n) => h('option', { value: n }, t.stats.games(n))));
@@ -108,6 +112,13 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       return;
     }
     const mode = savedMode();
+    // Nothing left to review in what is loaded, and nothing older to fetch: no point in offering.
+    const from = since(savedPeriod());
+    const left = archive.games.some((g) => !reviews.has(g.id) && inPeriod(g, from) && (!mode || modeOf(g.timeControl) === mode));
+    if (!left && (from || !archive.older.length) && !looking && !error && !batch.failed) {
+      control.replaceChildren();
+      return;
+    }
     control.replaceChildren(
       h('label', {}, t.stats.more(mode && t.modes[mode])),
       amount,
@@ -137,40 +148,43 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       ),
     );
 
+    // Before the first game there is nothing to count: one sentence and one button.
+    const blank = !archive && !reviews.size;
+    intro.hidden = !blank;
+    filter.hidden = results.hidden = quality.hidden = blank;
+
     const games = mine(reviews.values(), nick(), mode, from);
     const s = collect(games);
     results.replaceChildren(resultsSection(shown, sideIn, s.flagged));
     note.textContent = t.results.qualityNote(games.length, Math.max(shown.length, games.length));
     if (!games.length) {
+      focus.hidden = true;
       body.replaceChildren(h('p', { class: 'muted' }, t.stats.empty));
       return;
     }
-    const buckets = [...s.phases, ...s.clock, ...s.thinking];
+    const buckets = [...s.clock, ...s.thinking];
     const max = Math.max(...buckets.filter((b) => b.moves >= MIN_MOVES).map(rate), 1);
+    focus.replaceChildren(...focusOn(s, (motif) => actions.train(motif, games)));
+    focus.hidden = false;
+    const known_ = [...s.clock, ...s.thinking].some((b) => b.moves);
     body.replaceChildren(
-      h('p', { class: 'insight' }, insight(s)),
       tiles(s),
       phaseTiles(s),
       trend(games, actions.open),
-      h(
-        'div',
-        { class: 'cols' },
-        h(
-          'section',
-          {},
-          h('h3', {}, t.stats.rates),
-          h('p', { class: 'muted' }, t.stats.ratesNote),
-          bars(t.stats.groups.phases, s.phases, max),
-          s.clock.some((b) => b.moves) ? bars(t.stats.groups.clock, s.clock, max) : null,
-          s.thinking.some((b) => b.moves) ? bars(t.stats.groups.thinking, s.thinking, max) : null,
-        ),
-        h('section', {}, motifs(s, (motif) => actions.train(motif, games)), brilliants(s, actions.open)),
-      ),
+      h('div', { class: 'cols' }, h('section', {}, motifs(s, (motif) => actions.train(motif, games))), h('section', {}, brilliants(s, actions.open))),
       openings(s),
+      known_
+        ? fold(
+            'clock',
+            t.stats.clockTitle,
+            h('p', { class: 'muted' }, t.stats.ratesNote),
+            h('div', { class: 'cols' }, bars(t.stats.groups.clock, s.clock, max), bars(t.stats.groups.thinking, s.thinking, max)),
+          )
+        : '',
     );
   }
 
-  el.append(h('h1', {}, t.stats.title), filter, status, results, quality);
+  el.append(h('h1', {}, t.stats.title), intro, filter, status, focus, results, quality);
   draw();
   void fill();
   return { el, refresh: draw, destroy: () => (alive = false) };
@@ -179,6 +193,26 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 /** Below this many moves a rate is mostly luck. */
 const MIN_MOVES = 20;
 
+/** The one thing to do next: the most frequent mistake that can be trained, and whether there is less of it lately. */
+function focusOn(s: Stats, train: (m: Motif) => void): HTMLElement[] {
+  const ready = new Map<Motif, number>();
+  for (const { move } of puzzlesFrom(s.games)) ready.set(motifOf(move), (ready.get(motifOf(move)) ?? 0) + 1);
+  const top = s.motifs.find((m) => m.motif !== 'other' && ready.has(m.motif));
+  if (!top || s.insight.kind === 'few') return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
+  const seen = (games: Mine[]) => games.reduce((n, { review, side }) => n + review.moves.filter((m) => m.color === side && isError(m.cls) && motifOf(m) === top.motif).length, 0);
+  const half = s.change?.games;
+  return [
+    h('h2', {}, t.stats.focus),
+    h('p', { class: 'insight' }, t.stats.often(t.stats.motifs[top.motif], top.count, s.games.length)),
+    h(
+      'p',
+      { class: 'muted' },
+      [half && t.stats.lately(half, seen(s.games.slice(-2 * half, -half)), seen(s.games.slice(-half))), s.insight.kind === 'worst' && insight(s)].filter(Boolean).join(' '),
+    ),
+    h('button', { class: 'btn primary', onclick: () => train(top.motif) }, `${t.stats.trainThis}: ${ready.get(top.motif)}`),
+  ];
+}
+
 function insight(s: Stats): string {
   const i = s.insight;
   if (i.kind === 'few') return t.stats.fewGames(s.games.length);
@@ -186,7 +220,15 @@ function insight(s: Stats): string {
   return t.stats.worst(t.stats.where[i.bucket.spot], rate(i.bucket).toFixed(0), s.average.toFixed(0));
 }
 
-const tile = (label: string, value: string, note = '') => h('div', {}, h('small', {}, label), h('b', {}, value), h('small', {}, note));
+const tile = (label: string, value: string, note: string | HTMLElement = '') =>
+  h('div', {}, h('small', {}, label), h('b', {}, value), note instanceof HTMLElement ? note : h('small', {}, note));
+
+/** "+4.1 against the 7 games before"; `good` is the direction that means improvement. */
+function change(by: number, games: number, good: 1 | -1) {
+  const text = `${by > 0 ? '+' : by < 0 ? '−' : ''}${Math.abs(by).toFixed(1)}`;
+  const tone = Math.abs(by) < 0.05 ? '' : by * good > 0 ? 'up' : 'down';
+  return h('small', {}, h('span', { class: tone }, text), ` ${t.stats.against2(games)}`);
+}
 
 function phaseTiles(s: Stats) {
   return h(
@@ -205,8 +247,8 @@ function tiles(s: Stats) {
   return h(
     'div',
     { class: 'tiles' },
-    tile(t.stats.accuracy, `${s.accuracy.toFixed(1)}%`),
-    tile(t.stats.perGame, s.errorsPerGame.toFixed(1)),
+    tile(t.stats.accuracy, `${s.accuracy.toFixed(1)}%`, s.change && change(s.change.accuracy, s.change.games, 1)),
+    tile(t.stats.perGame, s.errorsPerGame.toFixed(1), s.change && change(s.change.errors, s.change.games, -1)),
     tile(t.stats.converted, s.winning.had ? t.stats.ofGames(s.winning.won, s.winning.had) : '–', t.stats.convertedNote),
   );
 }
@@ -267,7 +309,8 @@ function brilliants(s: Stats, open: Actions['open']) {
 }
 
 function openings(s: Stats) {
-  if (!s.openings.length) return '';
+  const shown = s.openings.filter((o) => o.games > 1);
+  if (!shown.length) return '';
   return h(
     'section',
     {},
@@ -283,11 +326,11 @@ function openings(s: Stats) {
         h(
           'tbody',
           {},
-          ...s.openings.map((o) =>
+          ...shown.map((o) =>
             h(
               'tr',
               {},
-              h('td', {}, h('i', { class: `disc ${o.side}`, title: o.side === 'w' ? t.players.white : t.players.black }), ' ', o.name),
+              h('td', {}, h('i', { class: `disc ${o.side}`, title: o.side === 'w' ? t.players.white : t.players.black }), ' ', openingName(o.name)),
               h('td', {}, o.games),
               h('td', {}, o.scored ? `${((o.points / o.scored) * 100).toFixed(0)}%` : '–'),
               h('td', {}, `${o.accuracy.toFixed(0)}%`),

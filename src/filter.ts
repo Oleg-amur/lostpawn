@@ -50,6 +50,9 @@ export function modeFilter(modes: (Mode | undefined)[], changed: () => void) {
     'div',
     { class: 'filter', role: 'group', 'aria-label': t.modeFilter },
     option('', t.modes.all, modes.length),
-    ...MODES.map((m) => option(m, t.modes[m], modes.filter((x) => x === m).length)),
+    // Modes without games are left out, unless one of them is the current choice.
+    ...MODES.map((m) => [m, modes.filter((x) => x === m).length] as const)
+      .filter(([m, n]) => n || m === current)
+      .map(([m, n]) => option(m, t.modes[m], n)),
   );
 }

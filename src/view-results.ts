@@ -2,7 +2,7 @@ import { t } from './i18n';
 import { share, tally, total, type Tally } from './results';
 import type { Stats } from './stats';
 import type { Color, Game } from './types';
-import { h } from './ui';
+import { fold, h } from './ui';
 
 const KINDS = ['won', 'drawn', 'lost'] as const;
 const percent = (n: number) => `${n.toFixed(0)}%`;
@@ -22,7 +22,10 @@ export function resultsSection(games: Game[], sideOf: (g: Game) => Color | null,
       { class: 'key' },
       ...KINDS.map((k) => h('div', { class: `k-${k}` }, h('i', { class: k }), h('b', {}, r.all[k]), h('span', {}, `${t.results[k]}, ${percent((r.all[k] / n) * 100)}`))),
     ),
-    h(
+    fold(
+      'results',
+      t.results.more,
+      h(
       'div',
       { class: 'cols top-aligned' },
       h(
@@ -63,6 +66,7 @@ export function resultsSection(games: Game[], sideOf: (g: Game) => Color | null,
             h('b', {}, to === from ? '0' : `${to > from ? '+' : '−'}${Math.abs(to - from)}`),
           ]),
         ),
+      ),
       ),
     ),
   );
