@@ -364,15 +364,16 @@ async function hint() {
   assert.equal(await page.locator('text=returns tomorrow').count(), 0);
   await page.click('text=Save the results again');
   await page.waitForSelector('.outcomes >> text=not saved');
-  await page.evaluate(() => (Storage.prototype.setItem = window.setItem));
-  await page.click('text=Save the results again');
-  await page.waitForSelector('.outcomes >> text=returns tomorrow');
-}
-
   // What was refused is still known in this tab: nothing counts as new again, and it can be saved later.
   assert.equal(await page.locator('.right >> text=/new position/').count(), 0);
   await page.click('nav >> text=Training');
   await page.waitForSelector('text=Done for today');
+  await page.evaluate(() => (Storage.prototype.setItem = window.setItem));
+  await page.click('text=Save the results again');
+  await page.waitForSelector('text=Save the results again', { state: 'detached' });
+  assert.match(await page.evaluate(() => localStorage.getItem('zevok:progress')), /"level":0/);
+}
+
 try {
   await Promise.all([silentEngine(), whoseGame(), hint(), answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
   console.log('ok');

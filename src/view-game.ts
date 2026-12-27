@@ -81,8 +81,13 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     for (const san of sansOf(kind).slice(0, at)) chess.move(san);
     shownFen = chess.fen();
     board.show({ fen: shownFen, last: at ? chess.history({ verbose: true }).at(-1)!.lan : undefined });
-    setEvalBar(bar, kind === 'better' ? m.before : m.after, flipped);
-    for (const b of coach.querySelectorAll<HTMLElement>('[data-at]')) b.setAttribute('aria-current', String(b.dataset.at === `${kind} ${at}`));
+    setEvalBar(bar, kind === 'better' || !at ? m.before : m.after, flipped);
+    for (const b of coach.querySelectorAll<HTMLElement>('[data-at]')) {
+      const on = b.dataset.at === `${kind} ${at}`;
+      b.setAttribute('aria-current', String(on));
+      // On a phone the line may be wider than its place.
+      if (on) b.parentElement!.scrollLeft = b.offsetLeft - b.parentElement!.offsetLeft;
+    }
     coach.querySelector<HTMLElement>('.undo')!.hidden = false;
     for (const row of coach.querySelectorAll<HTMLElement>('[data-kind]')) row.classList.toggle('on', row.dataset.kind === kind);
     // The board has left the game, so no move of the list is the current one.
@@ -228,10 +233,11 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const move = (san: string, i: number) => h('button', { 'data-at': `${kind} ${i + 1}`, onclick: () => showDemo(kind, i + 1) }, san);
     const rest = h(
       'button',
-      { 'aria-label': t.game.wholeLine, title: t.game.wholeLine, onclick: () => rest.replaceWith(...sans.slice(until).map((san, i) => move(san, until + i))) },
+      { class: 'rest', 'aria-label': t.game.wholeLine, title: t.game.wholeLine, onclick: () => (list.append(...sans.slice(until).map((san, i) => move(san, until + i))), list.classList.add('all'), rest.remove()) },
       '…',
     );
-    return h('div', { class: 'line', 'data-kind': kind }, h('button', { class: 'play', onclick: () => playDemo(kind, until) }, label), h('span', { class: 'sans' }, ...sans.slice(0, until).map(move), until < sans.length ? rest : null), h('span', { class: 'score' }, formatScore(kind === 'better' ? r.moves[ply - 1].before : r.moves[ply - 1].after)));
+    const list = h('span', { class: 'sans' }, ...sans.slice(0, until).map(move));
+    return h('div', { class: 'line', 'data-kind': kind }, h('button', { class: 'play', onclick: () => playDemo(kind, until) }, label), list, until < sans.length ? rest : h('i'), h('span', { class: 'score' }, formatScore(kind === 'better' ? r.moves[ply - 1].before : r.moves[ply - 1].after)));
   }
 
   /** Engine line whose moves can be clicked to see them on the board. */
