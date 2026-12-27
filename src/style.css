@@ -265,8 +265,8 @@ td .disc { display: inline-block; margin-right: .25rem; }
 
 .coach { background: var(--panel); border-radius: 8px; padding: 1rem; min-height: 11.5rem; display: grid; gap: .625rem; align-content: start; }
 .coach > .btn { justify-self: start; }
-.line .play { text-align: left; background: var(--raised); padding: .25rem .625rem; margin-right: .25rem; }
-.line .play::before { content: '▶'; font-size: .6875rem; margin-right: .375rem; }
+.play { text-align: left; border-radius: 4px; background: var(--raised); padding: .25rem .625rem; margin-right: .25rem; }
+.play::before { content: '▶'; font-size: .6875rem; margin-right: .375rem; }
 .verdict { display: flex; align-items: center; gap: .5rem; }
 .verdict b { font-size: 1.125rem; }
 .score { margin-left: auto; font-weight: 600; }
@@ -420,6 +420,7 @@ dialog textarea { margin: .5rem 0; }
   .stage { justify-content: center; }
   .line button { min-height: 2.25rem; min-width: 1.75rem; }
   .line .sans { gap: 0; }
+  .play { min-height: 2.25rem; }
   .train { gap: .5rem; }
   /* What to press next is always at the bottom of the screen. */
   .review > .way:not(:empty) { display: flex; gap: .5rem; position: sticky; bottom: 0; z-index: 100; margin: 0 -.5rem; padding: .5rem; background: var(--bg); border-top: 1px solid var(--line); }
@@ -451,15 +452,14 @@ dialog textarea { margin: .5rem 0; }
   .top { gap: .5rem; }
   .top .end { gap: 0; }
   .lang { width: 6.5rem; padding-inline: .5rem; }
-  .line[data-kind] { grid-template-columns: auto minmax(0, 1fr) auto; }
-  /* The move itself is named right above. */
-  [data-kind='played'] .sans > :first-child:not(:only-child) { display: none; }
 }
 /* On a short phone the board is smaller, the text comes right under it and the graph after that. */
 @media (max-width: 860px) and (max-height: 700px) {
   .board { width: round(down, min(100% - 1.375rem, 100svh - 20rem), 8px); }
   .train .board { width: round(down, min(100%, 100svh - 22rem), 8px); }
   .game-review:not(.at-summary) .graphbox { order: 1; }
+  /* Both lines fit on the first screen without the names. */
+  .game-review:not(.at-summary) .name { display: none; }
   .game-review:not(.at-summary) .right > :not(.graphbox, .coach, .return) { order: 2; }
 }
 /* A phone on its side: the board as tall as the screen on the left, the text scrolls on the right. */
@@ -491,8 +491,8 @@ dialog textarea { margin: .5rem 0; }
   .lang { width: 6rem; padding-inline: .25rem; }
   .controls .btn { width: 2.25rem; }
   .verdict { flex-wrap: wrap; }
-  .line[data-kind] { grid-template-columns: minmax(0, 1fr) auto; }
-  .line .sans { grid-area: 2 / 1 / auto / span 2; }
+  .verdict small { font-size: .75rem; }
+  .try .verdict { flex-wrap: nowrap; }
   .accuracy { gap: .375rem; }
   .accuracy b { font-size: 1.125rem; }
 }
@@ -516,8 +516,32 @@ dialog textarea { margin: .5rem 0; }
 .return { align-self: start; }
 .way { display: none; }
 .btn + .muted { margin-top: .5rem; }
+.lines { display: grid; gap: .5rem; }
 .line.on { box-shadow: inset 0 0 0 1px var(--muted); }
 .play:empty::before { margin: 0; }
 .chosen { margin-top: .75rem; min-height: 2.5rem; justify-content: space-between; }
 .chosen:empty { display: none; }
 p.today { display: block; }
+/* Little room: the two buttons that play the lines stand side by side, the moves go under them. */
+@media (max-width: 860px), (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .lines { display: grid; grid-template-columns: 1fr 1fr auto; gap: .25rem; align-items: baseline; }
+  .lines .line[data-kind] { display: contents; }
+  .lines .play { grid-row: 1; margin: 0; text-align: center; }
+  .lines [data-kind='better'] .play { grid-column: 2 / span 2; }
+  .lines .sans { grid-column: 1 / span 2; }
+  .lines .line.on .play { box-shadow: inset 0 0 0 1px var(--muted); }
+  .try { padding: .5rem .75rem; }
+  .feedback { padding: .5rem .75rem; }
+  .train .right { gap: .5rem; }
+  .tries { gap: .25rem; }
+}
+@media (max-width: 860px) and (max-height: 700px), (max-height: 500px) and (min-aspect-ratio: 1/1) and (max-width: 700px) {
+  .game-review .coach > p, .feedback, .try p { font-size: .9375rem; line-height: 1.4; }
+  .game-review:not(.at-summary) .coach { padding: .5rem .75rem; }
+  .try { padding: .125rem .75rem; gap: .125rem; }
+  /* The moves of a line come up when it is played. */
+  .train:has(.right .advance) .try:not(.playing) .line { display: none; }
+  /* With the answer open the comparison needs the room. */
+  .train:has(.right .advance) .session { display: none; }
+  .train:not(.over) .right { padding-top: 0; }
+}

@@ -204,8 +204,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         at < 0 ? '' : h('small', {}, t.game.moment(at + 1, moments.length)),
       ),
       h('p', {}, m.replyLine.length ? why(m) : explain(m)),
-      m.replyLine.length ? replay('played', t.game.played, points.played) : '',
-      better ? replay('better', t.game.better, points.better) : '',
+      h('div', { class: 'lines' }, m.replyLine.length ? replay('played', t.game.played, points.played) : '', better ? replay('better', t.game.better, points.better) : ''),
       // The numbers stand next to the lines.
       m.replyLine.length && (isError(m.cls) || m.cls === 'inaccuracy') && (!concrete(m) || sameSide(m)) ? h('p', { class: 'muted' }, shift(m.before, m.after, false)) : '',
       h('button', { class: 'link undo', hidden: true, onclick: () => go(ply) }, t.game.undo(numbered(m))),

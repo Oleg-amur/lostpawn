@@ -323,6 +323,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       if (on) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
     }
+    for (const x of panel.querySelectorAll<HTMLElement>('.try')) x.classList.toggle('playing', !!shown && shown.at > 1 && x.dataset.uci === shown.line.uci);
   }
 
   function draw(c: Current, text: string, kind = '') {
@@ -374,9 +375,9 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     return h(
       'article',
       { class: 'try', 'data-uci': x.uci },
-      h('div', { class: 'verdict' }, badge(x.cls), h('b', {}, x.san), h('small', {}, tags.join(', ')), h('span', { class: 'score' }, formatScore(x.after))),
+      h('div', { class: 'verdict' }, badge(x.cls), h('b', {}, x.san), h('small', {}, tags.join(', ')), h('span', { class: 'score' }, formatScore(x.after)), h('button', { class: 'play', 'aria-label': t.train.play, title: t.train.play, onclick: () => play(c, x) })),
       said.includes(meaning(c, x)) ? null : h('p', {}, meaning(c, x)),
-      h('div', { class: 'line' }, h('button', { class: 'play', 'aria-label': t.train.play, title: t.train.play, onclick: () => play(c, x) }), lineRow(x.line, point(c, x), x.uci, (at) => go(c, x, at))),
+      h('div', { class: 'line' }, lineRow(x.line, point(c, x), x.uci, (at) => go(c, x, at))),
     );
   }
 
