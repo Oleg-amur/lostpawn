@@ -230,7 +230,7 @@ export const uk: Messages = {
     noneText: 'Ці помилки були у вже програних позиціях, розв’язувати їх заново немає сенсу.',
     pick: 'Вибрати партію',
     doneTitle: 'На сьогодні все',
-    daily: 'Набір на сьогодні',
+    anyGame: 'З усіх партій',
     step: (n, total) => `Позиція ${n} з ${total}`,
     result: (solved, total) => `Розв’язано: ${solved} з ${total}`,
     outcome: { clean: 'без допомоги', helped: 'з підказкою або не одразу', missed: 'показано відповідь' },

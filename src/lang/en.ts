@@ -235,7 +235,7 @@ export const en = {
     noneText: 'These mistakes happened in positions that were already lost, so there is nothing to retry.',
     pick: 'Choose a game',
     doneTitle: 'Done for today',
-    daily: 'Today’s set',
+    anyGame: 'From all games',
     step: (n: number, total: number) => `Position ${n} of ${total}`,
     result: (solved: number, total: number) => `Solved: ${solved} of ${total}`,
     outcome: { clean: 'on your own', helped: 'with help', missed: 'answer shown' },

@@ -15,7 +15,6 @@ import { setSound, soundOn } from './sound';
 import { newSession, nextDay, packSession, stepOf, trainView, unfinished, unpackSession, waiting, type Session, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, sideOf, type Motif } from './stats';
-import { today } from './progress';
 import { getItem, loadReviews, saveReview, setItem } from './store';
 import { h, svg, toast } from './ui';
 import type { Color, Game, Review, ReviewedMove } from './types';
@@ -153,11 +152,10 @@ type TrainSet = {
   from?: 'review' | 'stats';
   example?: boolean;
   session: Session;
-  day: number;
   nick: string;
 };
 
-/** Unfinished sets of today, the last one used first. They survive a reload. */
+/** Unfinished sets, the last one used first. They wait until they are finished, also over days. */
 let sets: TrainSet[] = [];
 const MAX_SETS = 5;
 
@@ -165,22 +163,22 @@ const MAX_SETS = 5;
 const fits = (s: TrainSet) =>
   s.session.puzzles.every((p) => {
     const r = reviews.get(p.review.game.id);
-    return r && p.move.color === (s.from === 'review' ? r.side : sideOf(r, s.nick.toLowerCase()));
+    return r && r.own !== false && p.move.color === (s.from === 'review' ? r.side : sideOf(r, s.nick.toLowerCase()));
   });
-const goesOn = (s: TrainSet) => s.day === today() && s.nick === getItem('nick') && unfinished(s.session) && fits(s);
+const goesOn = (s: TrainSet) => s.nick === getItem('nick') && unfinished(s.session) && fits(s);
 const openSet = (key?: string) => sets.find((s) => goesOn(s) && (!key || s.key === key));
 const stepIn = (set?: TrainSet) => set && stepOf(set.session).toLowerCase();
 /** What a set is about and where it stopped: "Lost a piece, position 2 of 5". */
 function nameOf(set?: TrainSet) {
   if (!set) return undefined;
   const game = set.from === 'review' && set.games?.[0]?.review.game;
-  return `${game ? `${game.white} – ${game.black}` : set.motif ? t.stats.motifs[set.motif] : t.train.daily}, ${stepIn(set)}`;
+  return `${game ? `${game.white} – ${game.black}` : set.motif ? t.stats.motifs[set.motif] : t.train.anyGame}, ${stepIn(set)}`;
 }
 
 /** Called whenever a set changes: begun ones are kept, finished ones forgotten. */
 function keepSet(set: TrainSet) {
   if (set.example) return;
-  sets = sets.filter((s) => s.key !== set.key && goesOn(s));
+  sets = sets.filter((s) => s.nick !== set.nick || (s.key !== set.key && goesOn(s)));
   if (goesOn(set)) sets = [set, ...sets].slice(0, MAX_SETS);
   setItem('sets', JSON.stringify(sets.map(({ games, session, ...rest }) => ({ ...rest, games: games?.map((g) => [g.review.game.id, g.side]), session: packSession(session) }))));
 }
@@ -214,13 +212,13 @@ function trainGame(r: Review, example = false) {
   showTrain((!example && openSet(key)) || newSet(key, { games: [{ review: r, side: r.side }], from: 'review', example }));
 }
 const openTrain = () => showTrain(openSet() ?? newSet('all'));
-const newSet = (key: string, rest: Partial<TrainSet> = {}): TrainSet => ({ key, session: newSession(), day: today(), nick: getItem('nick'), ...rest });
+const newSet = (key: string, rest: Partial<TrainSet> = {}): TrainSet => ({ key, session: newSession(), nick: getItem('nick'), ...rest });
 
 function showTrain(set: TrainSet) {
   const { games, motif, from, example, session } = set;
   const resume = () => {
     if (example || fits(set)) showTrain(set);
-    else if (from === 'review') trainGame(games![0].review);
+    else if (from === 'review') back.review();
     else openTrain();
   };
   const back = { review: () => showReview(games![0].review, 0, example), stats: showStats };

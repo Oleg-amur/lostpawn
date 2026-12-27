@@ -9,7 +9,7 @@ import { loadProgress, progressSaved, record, saveProgress, sortOut, streak, tod
 import { motifOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { badge, h, toast, lineRow, uncover } from './ui';
-import { keyMoments } from './story';
+import { keyMoments, storyOf } from './story';
 
 export type Puzzle = { review: Review; move: ReviewedMove; id: string };
 
@@ -516,12 +516,15 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
   };
   document.addEventListener('keydown', onKey);
 
-  /** After a walk through one game its key moments come first, in the same order. */
+  /** After a walk through one game its key moments come first, and before them the one that decided it or else cost the most. */
   function first(): Puzzle[] {
     if (from !== 'review') return choose();
-    const moments = new Set(keyMoments(sources[0].review));
+    const { review } = sources[0];
+    const moments = new Set(keyMoments(review));
     const seen = all.filter((p) => moments.has(p.move));
-    return [...seen, ...choose(true).filter((p) => !seen.includes(p))].slice(0, SESSION);
+    const decisive = storyOf(review)?.move;
+    const main = seen.find((p) => p.move === decisive) ?? [...seen].sort((a, b) => b.move.loss - a.move.loss)[0];
+    return [...new Set([...(main ? [main] : []), ...seen, ...choose(true)])].slice(0, SESSION);
   }
 
   if (session.puzzles.length) next();

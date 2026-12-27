@@ -230,7 +230,7 @@ export const ru: Messages = {
     noneText: 'Эти ошибки были в уже проигранных позициях, перерешивать их нет смысла.',
     pick: 'Выбрать партию',
     doneTitle: 'На сегодня всё',
-    daily: 'Набор на сегодня',
+    anyGame: 'Из всех партий',
     step: (n, total) => `Позиция ${n} из ${total}`,
     result: (solved, total) => `Решено: ${solved} из ${total}`,
     outcome: { clean: 'без помощи', helped: 'с подсказкой или не сразу', missed: 'показан ответ' },

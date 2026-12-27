@@ -418,8 +418,25 @@ async function hint() {
   await page.click('nav >> text=Games');
   await page.waitForSelector('.game');
   assert.equal(await goOn.count(), 0);
+  // The same for a game of other people, and the way back leads to the review.
   await page.locator('.game').first().click();
   await page.selectOption('.right select', 'w');
+  await page.click('.summary >> text=/^Continue: position 1 of/');
+  await page.click('text=/open the review$/');
+  await page.selectOption('.right select', 'none');
+  await page.click('.return');
+  await page.waitForSelector('.summary');
+  await page.reload();
+  await page.waitForSelector('.game');
+  assert.equal(await goOn.count(), 0);
+  await page.locator('.game').first().click();
+  await page.selectOption('.right select', 'w');
+  // The set waits over midnight.
+  const midnight = () => page.clock.setFixedTime(new Date(Date.now() + 86_400_000));
+  await midnight();
+  await page.reload();
+  await page.waitForSelector('text=/, position 1 of/');
+  await page.locator('.game').first().click();
   await page.click('.summary >> text=/^Continue: position 1 of/');
   await page.waitForSelector('.dots');
   await page.evaluate(() => { window.setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }; });

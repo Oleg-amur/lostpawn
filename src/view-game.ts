@@ -222,13 +222,13 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   function onward() {
     const at = moments.findIndex((m) => m.ply === ply);
     const next = moments.find((m) => m.ply > ply);
-    const [label, act]: [string, () => void] = next ? [t.game.nextMoment, () => nextMoment(1)] : mistakes() ? [retry(), actions.train] : [t.game.toSummary, () => go(0)];
+    const [label, act]: [string, () => void] = next ? [t.game.nextMoment, () => nextMoment(1)] : at >= 0 && mistakes() ? [retry(), actions.train] : [t.game.toSummary, () => go(0)];
     const on = () => h('button', { class: `btn advance${at < 0 ? '' : ' primary'}`, onclick: act }, label);
-    if (next || at >= 0) way.replaceChildren(on());
+    way.replaceChildren(on());
     return h(
       'div',
       { class: 'row' },
-      next || at >= 0 ? on() : null,
+      on(),
       !next && at >= 0 && mistakes() ? h('button', { class: 'btn', onclick: () => go(0) }, t.game.toSummary) : null,
     );
   }
