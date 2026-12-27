@@ -2,6 +2,7 @@ import type { Archive } from './archive';
 import type { Review } from './types';
 
 // Reviews and loaded game lists live in IndexedDB on this device. If storage is blocked, the app still works without memory.
+// 'zevok' is the app's first name. It stays in the storage names so that saved reviews are not lost.
 let db: Promise<IDBDatabase> | undefined;
 
 function open(): Promise<IDBDatabase> {

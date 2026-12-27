@@ -1,4 +1,4 @@
-# Zevok (working title)
+# Lost Pawn
 
 Free chess game review that runs entirely in the browser. Enter a chess.com username, a lichess link or a PGN and get every move graded and explained, puzzles from your own mistakes, and statistics over many games. Interface in English, Ukrainian and Russian.
 

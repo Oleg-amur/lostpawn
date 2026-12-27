@@ -4,7 +4,7 @@ import { uk } from './lang/uk';
 import { getItem, setItem } from './store';
 
 /** Working title, in one place until the final name is picked. */
-export const APP = 'Zevok';
+export const APP = 'Lost Pawn';
 
 export type Messages = typeof en;
 export const LANGS = { en: 'English', uk: 'Українська', ru: 'Русский' } as const;
