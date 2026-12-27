@@ -1,14 +1,14 @@
 import { Chess } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { leadsTo } from './explain';
+import { leadsTo, pointOf } from './explain';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winFor } from './review';
 import { loadProgress, progressSaved, record, saveProgress, sortOut, streak, today, unsaved } from './progress';
 import { motifOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
-import { badge, h, toast } from './ui';
+import { badge, h, toast, lineRow } from './ui';
 import { keyMoments } from './story';
 
 export type Puzzle = { review: Review; move: ReviewedMove; id: string };
@@ -63,8 +63,7 @@ function worthFirst(puzzles: Puzzle[]): Puzzle[] {
 }
 
 /** How many of the next session return today and how many are new. */
-export type Waiting = { due: number; fresh: number };
-export function waiting(sources: Source[]): Waiting {
+export function waiting(sources: Source[]): { due: number; fresh: number } {
   const { due, fresh } = sortOut(puzzlesFrom(sources));
   const back = Math.min(due.length, SESSION);
   return { due: back, fresh: Math.min(fresh.length, SESSION - back) };
@@ -154,6 +153,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
   function summary() {
     boardBox.replaceChildren();
     const missed = session.filter((_, i) => outcomes[i] !== 'clean');
+    const solved = outcomes.filter((o) => o !== 'missed').length;
     const row: [string, () => void][] = [];
     const { due, fresh } = sortOut(example ? [] : choose(false));
     const more = [...due, ...fresh];
@@ -163,14 +163,15 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     if (!session.length) row.push([t.train.anyway, () => begin(choose(true))]);
     if (toReview) row.push([t.train.toReview, toReview]);
     else if (!example) row.push([t.train.toGames, home]);
-    if (missed.length) row.push([t.train.again, () => begin(missed)]);
+    // After a set where every answer had to be shown, the same positions teach more than new ones.
+    if (missed.length) row[solved ? 'push' : 'unshift']([t.train.again(missed.length), () => begin(missed)]);
     const days = example ? 0 : streak();
-    const solved = outcomes.filter((o) => o !== 'missed').length;
     const kept = session.filter((p, i) => returned.has(p) && outcomes[i] === 'clean').length;
     const text = session.length
-      ? example ? t.train.exampleDone : kept ? t.train.kept(kept, returned.size) : ''
+      ? example ? t.train.exampleDone : kept ? t.train.kept(kept, returned.size) : solved ? '' : t.train.noneSolved
       : t.train.comeBack(formatDate(new Date(nextDay(sources)! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
+    panel.scrollTop = 0;
     panel.replaceChildren(
       session.length ? dots() : '',
       h('h1', {}, session.length ? t.train.result(solved, session.length) : t.train.doneTitle),
@@ -233,16 +234,21 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     if (!shown.at) return toStart(c);
     const chess = new Chess(c.p.move.fenBefore);
     for (const san of line.line.slice(0, shown.at)) chess.move(san);
-    board!.show({ fen: chess.fen(), last: chess.history({ verbose: true }).at(-1)!.lan, cls: shown.at === 1 ? line.cls : undefined, locked: true });
+    const last = chess.history({ verbose: true }).at(-1)!;
+    const { until, real } = point(c, line);
+    const target = real && shown.at > 1 && shown.at === until ? { square: last.to, good: line.loss <= TOLERANCE } : undefined;
+    board!.show({ fen: chess.fen(), last: last.lan, cls: shown.at === 1 ? line.cls : undefined, point: target, locked: true });
     mark();
   }
 
-  /** Plays a line move by move from the position of the puzzle. */
+  const point = (c: Current, x: Try) => pointOf(c.p.move.fenBefore, x.line, x.after, c.p.move.color);
+
+  /** Plays a line from the position of the puzzle up to the move that makes the point. */
   function play(c: Current, x: Try) {
     const next = (at: number) => {
       if (now !== c) return;
       go(c, x, at);
-      if (at < x.line.length) playing = window.setTimeout(() => next(at + 1), 800);
+      if (at < point(c, x).until) playing = window.setTimeout(() => next(at + 1), 800);
     };
     next(0);
   }
@@ -267,19 +273,15 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
     };
     const back = h('button', { class: 'btn back', hidden: true, onclick: again }, t.train.another);
     const btn = (label: string, onclick: () => void, primary = false) => h('button', { class: `btn${primary ? ' primary' : ''}`, onclick }, label);
+    panel.scrollTop = 0;
     panel.replaceChildren(
       h('div', { class: 'row session' }, dots(), only ? h('span', { class: 'muted' }, only.label) : null),
       open ? h('h1', {}, p.move.color === 'w' ? t.train.white : t.train.black) : '',
       h('p', { class: `feedback ${kind}`, role: 'status' }, text),
-      h(
-        'div',
-        { class: 'row' },
-        ...(open
-          ? [c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c)), btn(t.train.show, () => reveal(c)), back]
-          : [btn(t.train.next, () => leave(c), true), btn(t.train.another, again)]),
-      ),
-      c.tries.length ? h('div', { class: 'tries' }, h('p', { class: 'muted' }, t.train.linesNote), ...c.tries.map((x) => card(c, x, text))) : '',
-      open || c.searched ? '' : h('div', { class: 'row' }, btn(t.train.more, () => void more(c))),
+      // While looking for the move the buttons come first; with the answer the comparison does.
+      open ? h('div', { class: 'row' }, c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c)), btn(t.train.show, () => reveal(c)), back) : '',
+      c.tries.length ? h('div', { class: 'tries' }, ...c.tries.map((x) => card(c, x, text))) : '',
+      open ? '' : h('div', { class: 'row' }, btn(t.train.next, () => leave(c), true), btn(t.train.another, again), c.searched ? null : btn(t.train.more, () => void more(c))),
       h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply) }, t.train.open(game.white, game.black)),
     );
     mark();
@@ -304,7 +306,7 @@ export function trainView(sources: Source[], { openReview, home, chosen = false,
       { class: 'try', 'data-uci': x.uci },
       h('div', { class: 'verdict' }, badge(x.cls), h('b', {}, x.san), h('small', {}, tags.join(', ')), h('span', { class: 'score' }, formatScore(x.after))),
       said.includes(meaning(c, x)) ? null : h('p', {}, meaning(c, x)),
-      h('div', { class: 'line' }, h('button', { class: 'play', 'aria-label': t.train.play, title: t.train.play, onclick: () => play(c, x) }), ...x.line.map((san, i) => h('button', { 'data-at': `${x.uci} ${i + 1}`, onclick: () => go(c, x, i + 1) }, san))),
+      h('div', { class: 'line' }, h('button', { class: 'play', 'aria-label': t.train.play, title: t.train.play, onclick: () => play(c, x) }), lineRow(x.line, point(c, x), x.uci, (at) => go(c, x, at))),
     );
   }
 

@@ -243,7 +243,7 @@ async function repetition() {
   const saved = () => page.evaluate(() => localStorage.getItem('zevok:progress'));
   const before = await saved();
   await page.waitForSelector('.outcomes >> text=returns tomorrow');
-  await page.click('text=Practice again');
+  await page.click('text=/^Retry \\d for practice/');
   for (let i = 0; i < count; i++) {
     await page.click('text=Show the answer');
     await page.click('.train .btn.primary');
