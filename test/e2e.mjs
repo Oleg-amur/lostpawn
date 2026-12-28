@@ -138,6 +138,17 @@ try {
   // The board is back at once: the arrow walks the refutation, another move can be made.
   await page.keyboard.press('ArrowRight');
   assert.equal(await current(), 'a2a3 1');
+  // On a narrow phone the way back takes the place of the hint, and both buttons fit in every language.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const code of ['uk', 'ru', 'en']) {
+    await page.selectOption('.lang', code);
+    await page.locator('.try .line button').first().click();
+    assert.equal(await page.locator('.way .btn >> visible=true').count(), 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    assert.ok(await page.locator('.way').evaluate((b) => [...b.children].every((x) => x.hidden || (x.scrollWidth <= x.clientWidth && x.getBoundingClientRect().right <= 320))), code);
+  }
+  await page.setViewportSize(size);
   await page.keyboard.press('ArrowLeft');
   assert.equal(await page.locator('.try [aria-current]').count(), 0);
   await moveOnBoard('g2', 'g4');

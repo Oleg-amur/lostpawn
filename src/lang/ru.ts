@@ -260,7 +260,7 @@ export const ru: Messages = {
     open: (white, black) => `${white} – ${black}: открыть в разборе`,
     next: 'Дальше',
     answer: (san) => `Ответ: ${san}.`,
-    another: 'Попробовать другой ход',
+    another: 'Другой ход',
     more: 'Другие сильные ходы',
     fromGame: 'ход из партии',
     top: 'выбор движка',

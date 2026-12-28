@@ -260,7 +260,7 @@ export const uk: Messages = {
     open: (white, black) => `${white} – ${black}: відкрити в розборі`,
     next: 'Далі',
     answer: (san) => `Відповідь: ${san}.`,
-    another: 'Спробувати інший хід',
+    another: 'Інший хід',
     more: 'Інші сильні ходи',
     fromGame: 'хід із партії',
     top: 'вибір рушія',

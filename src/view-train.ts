@@ -394,7 +394,9 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
   }
 
   function mark() {
+    // The way back to the puzzle takes the place of the hint: a phone has room for two buttons.
     for (const back of el.querySelectorAll<HTMLElement>('.back')) back.hidden = !shown?.at;
+    for (const b of el.querySelectorAll<HTMLElement>('.hint')) b.hidden = !!shown?.at;
     for (const x of panel.querySelectorAll<HTMLElement>('.try')) x.classList.toggle('playing', !!shown && shown.at > 1 && x.dataset.uci === shown.line.uci);
     for (const b of panel.querySelectorAll<HTMLElement>('.line button')) {
       const on = shown && shown.at > 0 && b.dataset.at === `${shown.line.uci} ${shown.at}`;
@@ -414,7 +416,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     const btn = (label: string, onclick: () => void, kind = '') => h('button', { class: `btn ${kind}`, onclick }, label);
     const goOn = () => btn(t.train.next, () => leave(c), 'primary advance');
     const search = () => [
-      c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c)),
+      c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c), 'hint'),
       btn(t.train.show, () => reveal(c)),
       h('button', { class: 'btn back', hidden: true, onclick: again }, t.train.another),
     ];

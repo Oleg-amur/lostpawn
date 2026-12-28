@@ -458,7 +458,7 @@ dialog textarea { margin: .5rem 0; }
 @media (max-width: 360px) {
   .top { gap: .5rem; }
   .top .end { gap: 0; }
-  .lang { width: 6.5rem; padding-inline: .5rem; }
+  .lang { width: 7.25rem; padding-inline: .5rem; }
 }
 /* On a short phone the board is smaller, the text comes right under it and the graph after that. */
 @media (max-width: 860px) and (max-height: 700px) {
