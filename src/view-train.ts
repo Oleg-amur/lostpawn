@@ -134,8 +134,8 @@ export function unpackSession(data: ReturnType<typeof packSession>, reviews: Map
   return {
     puzzles,
     outcomes: data.outcomes,
-    returned: new Set(data.returned.map((id) => found.get(id)!)),
-    before: data.before && new Map(data.before.flatMap(([id, o]) => (found.has(id) ? [[found.get(id)!, o] as const] : []))),
+    returned: new Set(data.returned.flatMap((id) => kept.get(id) ?? [])),
+    before: data.before && new Map(data.before.flatMap(([id, o]) => (kept.has(id) ? [[kept.get(id)!, o] as const] : []))),
     current: data.current && same ? restored({ ...data.current, p }) : undefined,
   };
 }

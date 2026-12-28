@@ -93,6 +93,7 @@ it('takes over a deeper analysis and passes over what it cleared', () => {
   const set = newSet('deep');
   set.session.puzzles = r.moves.map((m) => ({ id: `d#${m.ply}`, review: r, move: m }) as Puzzle);
   set.session.outcomes = ['missed'];
+  set.session.returned = new Set(set.session.puzzles);
   // The second position is open with the move from the game tried; nothing says yet that it is no mistake.
   set.session.current = { p: set.session.puzzles[1], tries: [{ uci: 'g2g4', san: 'g4', cls: 'blunder', loss: 30, after: { type: 'cp', v: -300 }, line: ['g4'] }], wrong: 1, state: 'open', searched: false, hinted: false, turn: 0 };
   Object.assign(r, { moves: [played(1, 0, 'good'), played(2, -500), played(3, 0, 'good')] });
@@ -104,4 +105,9 @@ it('takes over a deeper analysis and passes over what it cleared', () => {
   renew(set);
   expect(set.session).toMatchObject({ outcomes: ['missed'], current: undefined });
   expect(set.session.puzzles.map((p) => p.id)).toEqual(['d#1', 'd#3']);
+  // What is gone is not referred to any more: the set can be stored and read again.
+  expect([...set.session.returned].map((p) => p.id)).toEqual(['d#1']);
+  keepSet(set);
+  loadSets();
+  expect(openSet('deep')?.session.outcomes).toEqual(['missed']);
 });
