@@ -1,6 +1,6 @@
-import { listGames, listMonths } from './sources';
+import { gameUrl, listGames, listMonths } from './sources';
 import { loadArchive, saveArchive } from './store';
-import type { Game } from './types';
+import type { Game, Review } from './types';
 
 /** Games of one chess.com player loaded so far, kept on this device. */
 export type Archive = {
@@ -17,6 +17,24 @@ export let archive: Archive | undefined;
 
 export async function restore(nick: string): Promise<void> {
   archive = nick ? await loadArchive(nick.toLowerCase()) : undefined;
+  if (archive) archive.games = named(archive.games);
+}
+
+/** Names of reviews that were saved under another address of their game, by the address in the list. */
+let names = new Map<string, string>();
+/** A game in the list goes by the name of its review, which the puzzles and their schedule hang on. */
+const named = (games: Game[]): Game[] => games.map((g) => ({ ...g, id: names.get(g.url ?? g.id) ?? g.url ?? g.id }));
+
+/** To be called when the saved reviews are read: finds those under other addresses and leaves one for each game. */
+export function adopt(reviews: Map<string, Review>): void {
+  names = new Map();
+  for (const id of [...reviews.keys()]) {
+    const url = gameUrl(id);
+    if (!url || url === id) continue;
+    if (reviews.has(url) || names.has(url)) reviews.delete(id);
+    else names.set(url, id);
+  }
+  if (archive) archive.games = named(archive.games);
 }
 
 let wanted: string | undefined;
@@ -37,13 +55,13 @@ export async function refresh(name?: string): Promise<boolean> {
   // Month URLs end in YYYY/MM, so they sort as text. The last loaded month may have new games.
   const fetchNow = newest ? months.filter((m) => m >= newest) : months.slice(0, 1);
   const fresh: Game[] = [];
-  for (const m of fetchNow) fresh.push(...(await listGames(m)));
+  for (const m of fetchNow) fresh.push(...named(await listGames(m)));
   if (name ? wanted !== nick : archive?.nick !== nick) return false;
   const ids = new Set(fresh.map((g) => g.id));
   const old = known();
   archive = {
     nick,
-    games: [...fresh, ...(old?.games ?? []).filter((g) => !ids.has(g.id))],
+    games: [...fresh, ...named(old?.games ?? []).filter((g) => !ids.has(g.id))],
     // A copy: a month still loading for the old object must not vanish from this one.
     older: old ? [...old.older] : months.slice(1),
     newest: months[0] ?? newest,
@@ -65,7 +83,7 @@ async function older(): Promise<boolean> {
   if (!target?.older.length) return false;
   const games = await listGames(target.older[0]);
   target.older.shift();
-  target.games.push(...games);
+  target.games.push(...named(games));
   // A refresh may have replaced the list meanwhile; the newer one is already saved.
   if (archive === target) void saveArchive(target);
   return true;

@@ -218,6 +218,36 @@ try {
   assert.equal(await y(), 0);
   await page.setViewportSize({ width: 1280, height: 860 });
 
+  // A review saved under another address of its game stays one game with its review, and its link opens it without the network.
+  const rows = await page.locator('.game').count();
+  const link = await page.evaluate(() => new Promise((done) => {
+    const open = indexedDB.open('zevok');
+    open.onsuccess = () => {
+      const store = open.result.transaction('reviews', 'readwrite').objectStore('reviews');
+      store.getAll().onsuccess = (e) => {
+        const review = e.target.result[0];
+        const { id } = review.game;
+        store.delete(id);
+        review.game.id = `${id}?move=4`;
+        store.put(review).onsuccess = () => done(id);
+      };
+    };
+  }));
+  await page.reload();
+  await page.waitForSelector('.game');
+  assert.equal(await page.locator('.game').count(), rows);
+  assert.equal(await page.locator('.game .acc:text("%")').count(), 5);
+  await page.click('nav >> text=Statistics');
+  await page.waitForSelector('text=Based on reviewed games: 5 of 5');
+  await page.click('nav >> text=Games');
+  await page.locator('.paste summary').first().click();
+  await page.fill('#pgn', link.replace('/game/', '/analysis/game/'));
+  await page.fill('#nick', '');
+  requests.length = 0;
+  await page.click('.paste >> text=Review');
+  await page.waitForSelector('.summary');
+  assert.deepEqual(requests, []);
+
   // Every language draws every screen, and the choice survives a reload.
   for (const [code, word] of [['uk', 'Статистика'], ['ru', 'Точность'], ['en', 'Accuracy']]) {
     await page.selectOption('.lang', code);

@@ -2,7 +2,7 @@ import '@fontsource-variable/golos-text';
 import 'chessground/assets/chessground.base.css';
 import 'chessground/assets/chessground.cburnett.css';
 import './style.css';
-import { archive, restore } from './archive';
+import { adopt, archive, restore } from './archive';
 import { readReviews } from './backup';
 import { Batch } from './batch';
 import { analyseAll } from './engine';
@@ -181,6 +181,7 @@ async function restoreReviews(found: Review[]): Promise<number> {
     if (r.nodes <= (reviews.get(r.game.id)?.nodes ?? 0)) continue;
     reviews.set(r.game.id, r);
     added.set(r.game.id, r);
+  adopt(reviews);
   }
   await Promise.all([...added.values()].map(async (r) => (await saveReview(r)) && tabs.postMessage(r.game.id)));
   // Sets from the same backup can need them.
@@ -430,6 +431,7 @@ async function analyse(game: Game, side: Color, nodes: number, own?: boolean) {
 for (const r of await loadReviews()) {
   if (regrade(r)) void saveReview(r);
   reviews.set(r.game.id, r);
+adopt(reviews);
 }
 await restore(getItem('nick'));
 loadSets(reviews);
