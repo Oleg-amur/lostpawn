@@ -346,7 +346,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
   /** With the answer open the two moves show what their words say. */
   function point(c: Current, x: Try): Point {
     const { move } = c.p;
-    const told = c.state === 'open' ? undefined : x.uci === move.uci ? proof(move).played : x.uci === move.best!.uci && whyBest(move) ? proof(move).better : undefined;
+    const told = c.state === 'open' ? undefined : x.uci === move.uci ? proof(move).played : x.uci === move.best!.uci ? whyBest(move)?.point : undefined;
     if (told) return told.until > x.line.length ? { until: x.line.length, real: false } : told;
     return pointOf(move.fenBefore, x.line, x.after, move.color, x.loss >= 5);
   }
@@ -410,7 +410,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     // With the answer open, the two moves are compared in the words of the review.
     if (c.state !== 'open' && x.uci === move.uci) return why(move, false, true);
     const plain = c.state !== 'open' && x.uci === move.best!.uci && whyBest(move);
-    if (plain) return plain;
+    if (plain) return plain.text;
     const chess = new Chess(move.fenBefore);
     chess.move(x.uci);
     const [mine, theirs] = [review.moves[move.ply - 3], review.moves[move.ply - 2]].map((m) => (m ? captured(m) : 0));
