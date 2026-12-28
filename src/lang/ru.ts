@@ -319,6 +319,9 @@ export const ru: Messages = {
     focus: 'Над чем работать',
     often: (what, n, games) => `Потренируй в первую очередь: ${what.toLowerCase()}, ${plural(n, 'раз', 'раза', 'раз')} в ${plural(games, 'партии', 'партиях', 'партиях')}.`,
     practice: (n) => `Потренировать ${plural(n, 'позицию', 'позиции', 'позиций')}`,
+    target: (what, n, games) => `В работе: ${what.toLowerCase()}, ${plural(n, 'раз', 'раза', 'раз')} в ${plural(games, 'партии', 'партиях', 'партиях')}.`,
+    gone: (what, games) => `В работе: ${what.toLowerCase()}. Ни разу за ${plural(games, 'партию', 'партии', 'партий')}.`,
+    common: 'Сейчас чаще всего:',
     early: 'Тренировать раньше срока',
     nextOne: (returns) => `Следующая ${returns}.`,
     plan: (total, due, fresh, later) => `Всего ${total}: ${[due && `повторить сегодня ${due}`, fresh && `новых ${fresh}`, later && `рано повторять ${later}`].filter(Boolean).join(', ')}.`,
@@ -375,7 +378,7 @@ export const ru: Messages = {
     even: 'По стадиям и по времени на часах ошибки заметно не выделяются.',
     worst: (where, rate, average) => `Больше всего ошибок ${where}: ${rate} на 100 ходов, а в среднем ${average}.`,
     motifsTitle: 'Все виды ошибок',
-    motifsNote: 'Нажми на строку, чтобы перерешать такие позиции.',
+    motifsNote: 'Нажми на строку, чтобы работать именно над этим.',
     restNote: (n) => `Ещё ${plural(n, 'ошибка', 'ошибки', 'ошибок')} без потери материала: только позиция стала хуже.`,
     forExample: 'Например:',
     habits: {

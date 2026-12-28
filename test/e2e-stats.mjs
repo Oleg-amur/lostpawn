@@ -99,7 +99,14 @@ try {
   await page.click('nav >> text=Statistics');
   await page.click('text=All kinds of mistakes');
   await page.click('button.bar');
-  await page.waitForSelector('.feedback, .empty');
+  assert.ok((await page.textContent('.focus .insight')).includes(seen[0].toLowerCase()));
+  const [kind] = Object.entries({ allowedMate: 'Allowed mate', missedFork: 'Missed a double attack', forked: 'Walked into a double attack' }).find(([, name]) => !seen.includes(name));
+  await page.evaluate((k) => localStorage.setItem('zevok:target', k), kind);
+  await page.reload();
+  await page.click('nav >> text=Statistics');
+  await page.waitForSelector('text=/^Working on: .* Not once in 5 games/');
+  await page.click('.focus p:has-text("Most frequent now") button');
+  await page.waitForSelector('text=/^To train first: /');
   // A set that was begun is offered again where it was opened and on the first page, with its hint.
   await page.click('nav >> text=Statistics');
   await page.click('text=/^Practice [0-9] position/');

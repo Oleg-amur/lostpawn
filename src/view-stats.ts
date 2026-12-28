@@ -190,9 +190,20 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     }
     const buckets = [...s.clock, ...s.thinking];
     const max = Math.max(...buckets.filter((b) => b.moves >= MIN_MOVES).map(rate), 1);
-    const train = (motif: Motif) => actions.train(motif, games);
-    focus.replaceChildren(...focusOn(s, train, actions));
-    kinds.replaceChildren(motifs(s, train));
+    /** What is practiced stays the target, so that its rate can be followed when another mistake becomes more frequent. */
+    const aim = (motif: Motif | '') => setItem('target', motif);
+    const pick = (motif: Motif | '') => {
+      aim(motif);
+      draw();
+      focus.scrollIntoView({ block: 'center' });
+      focus.querySelector<HTMLElement>('.btn')?.focus({ preventScroll: true });
+    };
+    const train = (motif: Motif) => {
+      aim(motif);
+      actions.train(motif, games);
+    };
+    focus.replaceChildren(...focusOn(s, train, pick, actions));
+    kinds.replaceChildren(motifs(s, pick));
     focus.hidden = kinds.hidden = false;
     const known_ = [...s.clock, ...s.thinking].some((b) => b.moves);
     body.replaceChildren(
@@ -221,10 +232,13 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 /** Below this many moves a rate is mostly luck. */
 const MIN_MOVES = 20;
 
-/** The one thing to do next: the most frequent mistake that can be trained, and whether there is less of it lately. */
-function focusOn(s: Stats, train: (m: Motif) => void, { open, step }: Actions): HTMLElement[] {
+/** The one thing to do next: the chosen mistake or else the most frequent one that can be trained, and whether there is less of it lately. */
+function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => void, { open, step }: Actions): HTMLElement[] {
   const puzzles = puzzlesFrom(s.games);
-  const top = s.motifs.find((m) => m.motif !== 'other' && puzzles.some((p) => motifOf(p.move) === m.motif));
+  const common = s.motifs.find((m) => m.motif !== 'other' && puzzles.some((p) => motifOf(p.move) === m.motif));
+  const target = getItem('target') as Motif;
+  const chosen = target in t.stats.habits && target !== common?.motif;
+  const top = chosen ? (s.motifs.find((m) => m.motif === target) ?? { motif: target, count: 0, games: 0 }) : common;
   if (!top) return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
   const seen = (games: Mine[]) => mistakeRate(games, top.motif).toFixed(1);
   const half = s.change?.games;
@@ -233,11 +247,16 @@ function focusOn(s: Stats, train: (m: Motif) => void, { open, step }: Actions): 
   const { due, fresh, later } = sortOut(same);
   const ready = due.length + fresh.length;
   const stopped = step(top.motif);
-  const { review, move } = same.reduce((a, b) => (b.move.loss > a.move.loss ? b : a));
+  const worst = same.length ? same.reduce((a, b) => (b.move.loss > a.move.loss ? b : a)) : undefined;
   return [
     h('h2', {}, t.stats.focus),
-    h('p', { class: 'insight' }, t.stats.often(t.stats.motifs[top.motif], top.count, top.games)),
-    h('p', {}, t.stats.habits[top.motif as Exclude<Motif, 'other'>], ' ', t.stats.forExample, ' ', h('button', { class: 'link', onclick: () => open(review, move.ply) }, numbered(move)), '.'),
+    h('p', { class: 'insight' }, chosen && !top.count ? t.stats.gone(t.stats.motifs[top.motif], s.games.length) : (chosen ? t.stats.target : t.stats.often)(t.stats.motifs[top.motif], top.count, top.games)),
+    h(
+      'p',
+      {},
+      t.stats.habits[top.motif as Exclude<Motif, 'other'>],
+      ...(worst ? [' ', t.stats.forExample, ' ', h('button', { class: 'link', onclick: () => open(worst.review, worst.move.ply) }, numbered(worst.move)), '.'] : []),
+    ),
     h(
       'p',
       { class: 'muted' },
@@ -248,9 +267,10 @@ function focusOn(s: Stats, train: (m: Motif) => void, { open, step }: Actions): 
         s.insight.kind !== 'even' && insight(s),
       ].filter(Boolean).join(' '),
     ),
-    h('button', { class: `btn${stopped || ready ? ' primary' : ''}`, onclick: () => train(top.motif) }, stopped ? `${t.home.goOn}: ${stopped}` : ready ? t.stats.practice(Math.min(SESSION, ready)) : t.stats.early),
-    h('p', { class: 'muted' }, [t.stats.plan(same.length, due.length, fresh.length, later.length), !ready && t.stats.nextOne(t.train.returns(loadProgress()[later[0].id].due - today()))].filter(Boolean).join(' ')),
-  ];
+    !same.length ? '' : h('button', { class: `btn${stopped || ready ? ' primary' : ''}`, onclick: () => train(top.motif) }, stopped ? `${t.home.goOn}: ${stopped}` : ready ? t.stats.practice(Math.min(SESSION, ready)) : t.stats.early),
+    !same.length ? '' : h('p', { class: 'muted' }, [t.stats.plan(same.length, due.length, fresh.length, later.length), !ready && t.stats.nextOne(t.train.returns(loadProgress()[later[0].id].due - today()))].filter(Boolean).join(' ')),
+    chosen && common ? h('p', {}, t.stats.common, ' ', h('button', { class: 'link', onclick: () => pick('') }, t.stats.motifs[common.motif]), '.') : '',
+  ].filter((x) => typeof x !== 'string');
 }
 
 function insight(s: Stats): string {
@@ -311,7 +331,7 @@ function bars(title: string, buckets: Bucket[], max: number) {
 }
 
 /** The other kinds of mistakes, under the one to start with. */
-function motifs(s: Stats, train: (m: Motif) => void) {
+function motifs(s: Stats, pick: (m: Motif) => void) {
   const known = s.motifs.filter((m) => m.motif !== 'other');
   const rest = s.motifs.find((m) => m.motif === 'other')?.count;
   if (!s.motifs.length) return '';
@@ -326,7 +346,7 @@ function motifs(s: Stats, train: (m: Motif) => void) {
       ...known.map(({ motif, count }) =>
         h(
           'button',
-          { class: 'bar', onclick: () => train(motif) },
+          { class: 'bar', onclick: () => pick(motif) },
           h('span', {}, t.stats.motifs[motif]),
           h('span', { class: 'track' }, h('i', { style: `width:${(count / max) * 100}%` }), h('b', {}, count)),
         ),

@@ -324,6 +324,9 @@ export const en = {
     focus: 'What to work on',
     often: (what: string, n: number, games: number) => `To train first: ${what.toLowerCase()}, ${plural(n, 'time', 'times')} across ${plural(games, 'game', 'games')}.`,
     practice: (n: number) => `Practice ${plural(n, 'position', 'positions')}`,
+    target: (what: string, n: number, games: number) => `Working on: ${what.toLowerCase()}, ${plural(n, 'time', 'times')} across ${plural(games, 'game', 'games')}.`,
+    gone: (what: string, games: number) => `Working on: ${what.toLowerCase()}. Not once in ${plural(games, 'game', 'games')}.`,
+    common: 'Most frequent now:',
     early: 'Practice early',
     nextOne: (returns: string) => `The next one ${returns}.`,
     plan: (total: number, due: number, fresh: number, later: number) => `${total} in all: ${[due && `${due} to repeat today`, fresh && `${fresh} new`, later && `${later} practiced, not due yet`].filter(Boolean).join(', ')}.`,
@@ -380,7 +383,7 @@ export const en = {
     even: 'No phase or time on the clock stands out for mistakes.',
     worst: (where: string, rate: string, average: string) => `Most mistakes happen ${where}: ${rate} per 100 moves, against ${average} on average.`,
     motifsTitle: 'All kinds of mistakes',
-    motifsNote: 'Select a row to retry those positions.',
+    motifsNote: 'Select a row to make it what you work on.',
     restNote: (n: number) => `${plural(n, 'more mistake', 'more mistakes')} only made the position worse, with no material lost.`,
     forExample: 'For example:',
     /** One question to ask at the board against each kind of mistake. */

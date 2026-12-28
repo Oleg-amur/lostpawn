@@ -319,6 +319,9 @@ export const uk: Messages = {
     focus: 'Над чим працювати',
     often: (what, n, games) => `Потренуй насамперед: ${what.toLowerCase()}, ${plural(n, 'раз', 'рази', 'разів')} у ${plural(games, 'партії', 'партіях', 'партіях')}.`,
     practice: (n) => `Потренувати ${plural(n, 'позицію', 'позиції', 'позицій')}`,
+    target: (what, n, games) => `У роботі: ${what.toLowerCase()}, ${plural(n, 'раз', 'рази', 'разів')} у ${plural(games, 'партії', 'партіях', 'партіях')}.`,
+    gone: (what, games) => `У роботі: ${what.toLowerCase()}. Жодного разу за ${plural(games, 'партію', 'партії', 'партій')}.`,
+    common: 'Зараз найчастіше:',
     early: 'Тренувати раніше строку',
     nextOne: (returns) => `Наступна ${returns}.`,
     plan: (total, due, fresh, later) => `Усього ${total}: ${[due && `повторити сьогодні ${due}`, fresh && `нових ${fresh}`, later && `ще рано повторювати ${later}`].filter(Boolean).join(', ')}.`,
@@ -375,7 +378,7 @@ export const uk: Messages = {
     even: 'За стадіями та часом на годиннику помилки помітно не виділяються.',
     worst: (where, rate, average) => `Найбільше помилок ${where}: ${rate} на 100 ходів, а в середньому ${average}.`,
     motifsTitle: 'Усі види помилок',
-    motifsNote: 'Натисни на рядок, щоб розв’язати такі позиції заново.',
+    motifsNote: 'Натисни на рядок, щоб працювати саме над цим.',
     restNote: (n) => `Ще ${plural(n, 'помилка', 'помилки', 'помилок')} без втрати матеріалу: лише позиція стала гіршою.`,
     forExample: 'Наприклад:',
     habits: {
