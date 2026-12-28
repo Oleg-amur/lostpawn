@@ -63,31 +63,31 @@ export function gameAccuracy(wins: number[], accuracies: number[], colors: Color
 
 // ---------- tactics ----------
 
+/** Captures in short notation. chess.js works out every move again for each detailed one, so only those that are needed get details. */
+const captures = (chess: Chess, sq: Square | '' = '') => chess.moves().filter((san) => san.includes(`x${sq}`));
+
 /** Material the side to move wins by capturing on `sq`, both sides using the cheapest attacker. */
 function exchange(chess: Chess, sq: Square): number {
-  const captures = chess
-    .moves({ verbose: true })
-    .filter((m) => m.to === sq && m.captured)
-    .sort((a, b) => VALUE[a.piece] - VALUE[b.piece]);
-  return captures.length ? captureGain(chess, captures[0]) : 0;
+  const worth = (san: string) => VALUE[(/^[KQRBN]/.test(san) ? san[0].toLowerCase() : 'p') as PieceSymbol];
+  const [cheapest] = captures(chess, sq).sort((a, b) => worth(a) - worth(b));
+  return cheapest ? captureGain(chess, cheapest).gain : 0;
 }
 
-function captureGain(chess: Chess, m: Move): number {
-  const taken = VALUE[m.captured!] + (m.promotion ? VALUE[m.promotion] - 1 : 0);
-  chess.move(m);
-  const back = exchange(chess, m.to);
+function captureGain(chess: Chess, take: Move | string): { gain: number; move: Move } {
+  const move = chess.move(take);
+  const taken = VALUE[move.captured!] + (move.promotion ? VALUE[move.promotion] - 1 : 0);
+  const back = exchange(chess, move.to);
   chess.undo();
-  return Math.max(0, taken - back);
+  return { gain: Math.max(0, taken - back), move };
 }
 
 /** The most profitable capture for the side to move, counting recaptures. */
 export function bestCapture(fen: string): { gain: number; move?: Move } {
   const chess = new Chess(fen);
   let best: { gain: number; move?: Move } = { gain: 0 };
-  for (const m of chess.moves({ verbose: true })) {
-    if (!m.captured) continue;
-    const gain = captureGain(chess, m);
-    if (gain > best.gain) best = { gain, move: m };
+  for (const san of captures(chess)) {
+    const found = captureGain(chess, san);
+    if (found.gain > best.gain) best = found;
   }
   return best;
 }
@@ -124,7 +124,21 @@ function material(chess: Chess, c: Color): number {
  * Only what is off the board counts, and only as far as the next capture does not undo it: a line
  * can stop in the middle of an exchange.
  */
-export function lineGain(fen: string, sans: string[], c: Color): { gain: number; line: string[] } {
+export function lineGain(fen: string, sans: string[], c: Color): Gain {
+  const key = `${fen}|${sans.join(' ')}|${c}`;
+  let gain = gains.get(key);
+  if (!gain) {
+    if (gains.size >= 50) gains.clear();
+    gains.set(key, (gain = countGain(fen, sans, c)));
+  }
+  return gain;
+}
+
+type Gain = { readonly gain: number; readonly line: string[] };
+/** The reasons for one move ask about the same two lines several times over. */
+const gains = new Map<string, Gain>();
+
+function countGain(fen: string, sans: string[], c: Color): Gain {
   const chess = new Chess(fen);
   const start = material(chess, c);
   const raw: number[] = [];
@@ -282,7 +296,7 @@ export function classify(m: Gradable, prev?: { loss: number; uci: string; fenBef
       const move = chess.move(m.uci);
       const taken = prev && new Chess(prev.fenBefore).move(prev.uci);
       const recapture = move.captured && taken?.captured && taken.to === move.to;
-      const obvious = move.captured && captureGain(new Chess(m.fenBefore), move) > 0;
+      const obvious = move.captured && captureGain(new Chess(m.fenBefore), move).gain > 0;
       if (!recapture && !obvious) return 'great';
     }
     return isBest ? 'best' : 'excellent';
@@ -366,7 +380,7 @@ export function findMotifs(e: {
     const captured = new Chess(e.fenBefore).move(e.uci).captured;
     const chess = new Chess(e.fenAfter);
     const r = chess.move(e.reply);
-    const net = r.captured ? captureGain(new Chess(e.fenAfter), r) - (captured ? VALUE[captured] : 0) : 0;
+    const net = r.captured ? captureGain(new Chess(e.fenAfter), r).gain - (captured ? VALUE[captured] : 0) : 0;
     const fork = forkTargets(chess.fen(), r.to, opp);
     // A pawn grabbed with a fork is about the fork; a whole piece speaks for itself.
     if (fork.length && net < 3) out.forked = fork;
@@ -379,8 +393,8 @@ export function findMotifs(e: {
     const mate = mateFor(e.before, e.color);
     if (mate && !mateFor(e.after, e.color)) {
       out.missedMate = mate;
-    } else if (b.captured && captureGain(new Chess(e.fenBefore), b) >= 1) {
-      if (!same && stays(lines[1], captureGain(new Chess(e.fenBefore), b))) out.missedCapture = b.captured;
+    } else if (b.captured && captureGain(new Chess(e.fenBefore), b).gain >= 1) {
+      if (!same && stays(lines[1], captureGain(new Chess(e.fenBefore), b).gain)) out.missedCapture = b.captured;
     } else {
       const fork = forkTargets(chess.fen(), b.to, e.color);
       if (fork.length) out.missedFork = fork;

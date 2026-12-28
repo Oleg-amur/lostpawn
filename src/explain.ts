@@ -103,10 +103,16 @@ function point(line: string[], until: number, real: boolean): Point {
 
 /** Whether the lines show what the mistake costs, or only the evaluation does. */
 export function concrete(m: ReviewedMove): boolean {
+  const known = shown.get(m) ?? shows(m);
+  shown.set(m, known);
+  return known;
+}
+const shown = new WeakMap<ReviewedMove, boolean>();
+function shows(m: ReviewedMove): boolean {
+  if (Object.keys(findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] })).length) return true;
   const { wins, loses } = lineGap(m);
-  const found = Object.keys(findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] })).length;
   const { theirs, mine } = runners(m);
-  return !!(found || wins || loses || theirs || mine || answerThreat(m) || (m.best && threat(m.fenBefore, m.best.uci)));
+  return !!(wins || loses || theirs || mine || answerThreat(m) || (m.best && threat(m.fenBefore, m.best.uci)));
 }
 
 /** How many moves of each line it takes to see the point, both from the position before the move; `real` when there is one: a capture or a mate. */
