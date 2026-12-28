@@ -202,16 +202,14 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       aim(motif);
       actions.train(motif, games);
     };
-    const apart = () => mixNote(s, draw);
-    focus.replaceChildren(...focusOn(s, train, pick, actions, apart));
+    focus.replaceChildren(...focusOn(s, train, pick, actions, mixNote(s, draw)));
     kinds.replaceChildren(motifs(s, pick));
     focus.hidden = kinds.hidden = false;
     const known_ = [...s.clock, ...s.thinking].some((b) => b.moves);
     body.replaceChildren(
       tiles(s),
-      apart(),
       phaseTiles(s),
-      trend(games, afterGaps(shown, games), actions.open),
+      trend(games, afterGaps(shown, games), actions.open, !s.change?.mixed),
       h('section', {}, brilliants(s, actions.open)),
       openings(s),
       known_
@@ -235,13 +233,13 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 const MIN_MOVES = 20;
 
 /** The one thing to do next: the chosen mistake or else the most frequent one that can be trained, and whether there is less of it lately. */
-function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => void, { open, step }: Actions, apart: () => HTMLElement | string): HTMLElement[] {
+function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => void, { open, step }: Actions, apart: HTMLElement | string): HTMLElement[] {
   const puzzles = puzzlesFrom(s.games);
   const common = s.motifs.find((m) => m.motif !== 'other' && puzzles.some((p) => motifOf(p.move) === m.motif));
   const target = getItem('target') as Motif;
   const chosen = target in t.stats.habits;
   const top = chosen ? (s.motifs.find((m) => m.motif === target) ?? { motif: target, count: 0, games: 0 }) : common;
-  if (!top) return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
+  if (!top) return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s)), apart].filter((x) => typeof x !== 'string');
   const seen = (games: Mine[]) => mistakeRate(games, top.motif);
   const half = s.change?.games;
   const run = s.change?.run ?? [];
@@ -260,7 +258,7 @@ function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => v
       ...(worst ? [t.stats.forExample, ' ', h('button', { class: 'link', onclick: () => open(worst.review, worst.move.ply) }, numbered(worst.move)), '.'] : []),
     ),
     half ? h('p', { class: 'muted' }, t.stats.per100, ' ', halves([seen(run.slice(-2 * half, -half)), seen(run.slice(-half))], half, -1, !s.change!.mixed)) : '',
-    apart(),
+    apart,
     h(
       'p',
       { class: 'muted' },
@@ -297,7 +295,7 @@ function halves([before, now]: [number, number], games: number, good: 1 | -1, al
 /** Says that the halves differ in time controls and offers each of them alone. */
 function mixNote(s: Stats, draw: () => void): HTMLElement | string {
   if (!s.change?.mixed) return '';
-  const [a, b] = s.change.mixed.map((sum) => MODES.filter((m) => sum[m]).map((m) => `${t.modes[m]} ${sum[m]}`).join(', '));
+  const [a, b] = s.change.mixed.map((sum) => [...MODES.filter((m) => sum[m]).map((m) => `${t.modes[m]} ${sum[m]}`), ...(sum.unknown ? [`${t.stats.noMode} ${sum.unknown}`] : [])].join(', '));
   const only = (m: Mode) => h('button', { class: 'link', onclick: () => (setItem('mode', m), draw()) }, t.modes[m]);
   return h('p', { class: 'muted mix' }, t.stats.mixed(a, b), ...MODES.filter((m) => s.change!.mixed!.some((sum) => sum[m])).flatMap((m) => [' ', only(m)]));
 }
@@ -426,7 +424,8 @@ function openings(s: Stats) {
 const shortDate = (g: Mine) => formatDate(g.review.game.date, { day: 'numeric', month: 'short' });
 
 /** The line breaks and its average starts anew after a game in `gaps`: some before it are not reviewed. */
-function trend(all: Mine[], gaps: Set<string>, open: Actions['open']) {
+/** `alike`: the time controls stay about the same, so an average over several games means something. */
+function trend(all: Mine[], gaps: Set<string>, open: Actions['open'], alike: boolean) {
   const games = all.filter((g) => g.review.game.date);
   if (games.length < 3) return '';
   const values = games.map((g) => g.review.accuracy[g.side]);
@@ -442,7 +441,7 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open']) {
   const ticks: number[] = [];
   for (let v = 100; v >= low; v -= step) ticks.push(v);
 
-  const plot = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svg('path', { d: average.map((v, i) => `${starts[i] < 0 ? 'L' : 'M'}${x(i)} ${y(v)}`).join('') }));
+  const plot = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, ...(alike ? [svg('path', { d: average.map((v, i) => `${starts[i] < 0 ? 'L' : 'M'}${x(i)} ${y(v)}`).join('') })] : []));
   const cross = h('i', { class: 'cross', hidden: true });
   const chosen = h('div', { class: 'row chosen' });
   const tip = h('div', { class: 'tip', hidden: true });
@@ -467,7 +466,7 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open']) {
     tip.replaceChildren(
       h('b', {}, `${values[at].toFixed(1)}%`),
       h('span', {}, t.stats.against(side === 'w' ? review.game.black : review.game.white)),
-      h('small', {}, `${t.stats.average(average[at].toFixed(1))}${date && `, ${date}`}`),
+      h('small', {}, [alike && t.stats.average(average[at].toFixed(1)), date].filter(Boolean).join(', ')),
     );
   };
   const hide = () => (cross.hidden = tip.hidden = true);
@@ -502,7 +501,7 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open']) {
     'section',
     { class: 'trend' },
     h('h3', {}, t.stats.trend),
-    h('p', { class: 'muted' }, t.stats.trendNote, starts.some((i) => i > 0) && ` ${t.stats.breaks}`, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
+    h('p', { class: 'muted' }, alike ? t.stats.trendNote : t.stats.trendDots, alike && starts.some((i) => i > 0) && ` ${t.stats.breaks}`, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
     area,
     h('div', { class: 'ends' }, ...[games[0], games.at(-1)!].map((g) => h('small', {}, shortDate(g)))),
     chosen,
