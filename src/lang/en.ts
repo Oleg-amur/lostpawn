@@ -252,6 +252,7 @@ export const en = {
     noneTitle: 'No such puzzles',
     noneText: 'These mistakes happened in positions that were already lost, so there is nothing to retry.',
     pick: 'Choose a game',
+    sample: 'Try a sample puzzle',
     doneTitle: 'Done for today',
     anyGame: 'From all games',
     step: (n: number, total: number) => `Position ${n} of ${total}`,

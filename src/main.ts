@@ -197,16 +197,18 @@ const allSources = (): Source[] => {
 };
 
 /** A club game reviewed in advance, so that the app can be tried at once. It never joins the user's own games. */
-async function showExample() {
+async function withExample(show: (r: Review) => void) {
   try {
     const [review] = readReviews(await (await fetch('example.json', { signal: AbortSignal.timeout(20_000) })).json());
     [review.game.white, review.game.black] = t.game.exampleNames;
-    // It opens on the move the first page asks about.
-    showReview(review, 19, true);
+    show(review);
   } catch {
     toast(t.errors.generic);
   }
 }
+
+/** It opens on the move the first page asks about. */
+const showExample = () => withExample((r) => showReview(r, 19, true));
 
 /** The set of all games. */
 const DAILY = 'all';
@@ -262,6 +264,7 @@ function showTrain(set: TrainSet, more = false) {
     trainView(games ?? allSources(), session, {
       openReview: (r, ply, label) => showReview(r, ply, example, { label, go: resume }),
       home: showHome,
+      sample: () => void withExample((r) => trainGame(r, true)),
       chosen: !!games,
       only: motif && { label: t.stats.motifs[motif], cue: t.stats.habits[motif as Exclude<Motif, 'other'>], test: (m: ReviewedMove) => motifOf(m) === motif },
       from,

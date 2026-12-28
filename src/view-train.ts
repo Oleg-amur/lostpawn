@@ -204,6 +204,8 @@ type Options = {
   from?: 'review' | 'stats';
   /** The example game: nothing is written down. */
   example?: boolean;
+  /** Puzzles from the example game, for those who have none of their own yet. */
+  sample?: () => void;
   /** The set of the day is done: the next one starts only when asked for. */
   done?: boolean;
   /** Called after every change of the session. */
@@ -212,7 +214,7 @@ type Options = {
   others: () => { name: string; go: () => void }[];
 };
 
-export function trainView(sources: Source[], session: Session, { openReview, home, chosen = false, only, then, back, from, example, done, changed, others }: Options): View {
+export function trainView(sources: Source[], session: Session, { openReview, home, sample, chosen = false, only, then, back, from, example, done, changed, others }: Options): View {
   const all = puzzlesFrom(sources).filter((p) => !only || only.test(p.move));
   if (!all.length) {
     return {
@@ -221,7 +223,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
         { class: 'empty' },
         h('h1', {}, chosen ? t.train.noneTitle : t.train.emptyTitle),
         h('p', {}, chosen ? t.train.noneText : t.train.emptyText),
-        h('button', { class: 'btn primary', onclick: home }, t.train.pick),
+        h('div', { class: 'row' }, chosen || !sample ? '' : h('button', { class: 'btn primary', onclick: sample }, t.train.sample), h('button', { class: `btn${chosen || !sample ? ' primary' : ''}`, onclick: home }, t.train.pick)),
       ),
     };
   }
@@ -412,7 +414,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     const away = shown?.at ? shown.line : undefined;
     const title = panel.querySelector('h1');
     if (title && now) title.textContent = away ? t.train.after(endOf(now.p.move.fenBefore, away.line.slice(0, shown!.at))) : now.p.move.color === 'w' ? t.train.white : t.train.black;
-    if (title) panel.querySelector<HTMLElement>('.feedback')!.hidden = !!away && !now!.tries.some((x) => x.uci === away.uci && x.line.length === away.line.length);
+    if (title) panel.querySelector<HTMLElement>('.feedback')!.hidden = !!away;
     // The way back to the puzzle takes the place of the hint: a phone has room for two buttons.
     for (const back of el.querySelectorAll<HTMLElement>('.back')) back.hidden = !shown?.at;
     for (const b of el.querySelectorAll<HTMLElement>('.hint')) b.hidden = !!shown?.at;
@@ -437,8 +439,8 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     const goOn = () => btn(last ? t.train.reviewMove(numbered(p.move)) : t.train.next, () => leave(c), 'primary advance');
     const search = () => [
       marked(c) ? null : btn(c.asked ? t.train.showPiece : t.train.hint, () => hint(c), 'hint'),
+      h('button', { class: 'btn primary back', hidden: true, onclick: again }, t.train.toPuzzle),
       btn(t.train.show, () => reveal(c)),
-      h('button', { class: 'btn back', hidden: true, onclick: again }, t.train.toPuzzle),
     ];
     bar.replaceChildren(...(open ? search().filter((b) => b !== null) : [btn(t.train.another, again), goOn()]));
     panel.scrollTop = 0;

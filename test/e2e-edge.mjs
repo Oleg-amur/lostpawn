@@ -406,6 +406,9 @@ async function otherTab() {
   assert.equal(await page.locator('text=/^(Try one of your mistakes|Retry mistakes|Continue: )/').count(), 0);
   await tab.click('nav >> text=Training');
   await tab.waitForSelector('text=Your mistakes will appear here');
+  // Without puzzles of one's own there are those of the example.
+  await tab.click('text=Try a sample puzzle');
+  await tab.waitForSelector('.feedback >> text=Find a stronger move');
   assert.deepEqual(errors, []);
 }
 
