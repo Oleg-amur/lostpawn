@@ -4,7 +4,7 @@ import { modeFilter, savedMode } from './filter';
 import { readBackup, writeBackup } from './backup';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
-import { formatTimeControl, modeOf, openInput } from './sources';
+import { asSaved, formatTimeControl, modeOf, openInput } from './sources';
 import { playerSide } from './results';
 import { sideOf } from './stats';
 import { saveSets, setsSaved } from './sets';
@@ -178,7 +178,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     openBtn.disabled = true;
     inputStatus.textContent = '';
     try {
-      const game = await openInput(input.value, nick.value.trim());
+      const game = asSaved(await openInput(input.value, nick.value.trim()), (id) => reviews.get(id)?.game);
       // The user may have gone elsewhere while the link was loading.
       if (!alive) return;
       draft.id = game.id;

@@ -79,18 +79,27 @@ export function fromPgn(pgn: string): Game {
   // Lichess ids are random letters and digits; an all-lowercase word such as /analysis is a page.
   const url = link && /^https:\/\/(www\.)?(chess\.com\/\S*game\/\S*\d{6}|lichess\.org\/(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{8}([A-Za-z0-9]{4})?([/#?]|$))/.test(link) ? link : undefined;
   const start = h.FEN ? `:${h.FEN}` : '';
+  const result = (h.Result ?? '*').replace('1/2-1/2', '½-½');
+  const date = known(h.UTCDate ?? h.Date)?.replaceAll('.', '-');
   return {
-    id: url ?? `pgn:${chess.history().join(' ')}:${h.White}:${h.Black}${start}`,
+    // The same moves can be played twice: the day and the result tell such games apart.
+    id: url ?? `pgn:${chess.history().join(' ')}:${h.White}:${h.Black}${start} @${date ?? ''} ${result}`,
     url,
     white: known(h.White) ?? t.players.white,
     black: known(h.Black) ?? t.players.black,
     whiteElo: elo(h.WhiteElo),
     blackElo: elo(h.BlackElo),
-    result: (h.Result ?? '*').replace('1/2-1/2', '½-½'),
-    date: known(h.UTCDate ?? h.Date)?.replaceAll('.', '-'),
+    result,
+    date,
     timeControl: known(h.TimeControl),
     pgn,
   };
+}
+
+/** A pasted game that was saved when its name had no day and result yet keeps that name. */
+export function asSaved(game: Game, saved: (id: string) => Game | undefined): Game {
+  const old = saved(game.id.replace(/ @\S* \S+$/, ''));
+  return old && old.date === game.date && old.result === game.result ? old : game;
 }
 
 /** Accepts a PGN, a lichess link, or a chess.com link (looked up in the player's recent months). */

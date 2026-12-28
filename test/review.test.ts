@@ -5,7 +5,7 @@ import { chatPrompt, drift, explain, leadsTo, proof, why } from '../src/explain'
 import { movesText, reviewPgn } from '../src/export';
 import { setLang } from '../src/i18n';
 import { bestCapture, buildReview, classify, epd, findMotifs, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
-import { formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
+import { asSaved, formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
 import type { Line, ReviewedMove, Score } from '../src/types';
 import { CLUB, OPERA } from './games';
 
@@ -154,6 +154,14 @@ describe('games', () => {
     expect(id(a, 'https://lichess.org/tournament/abc')).not.toBe(id(b, 'https://lichess.org/tournament/abc'));
     expect(id(a, 'https://lichess.org/analysis')).not.toBe('https://lichess.org/analysis');
     expect(id(a, 'https://lichess.org/abcdEf12')).toBe('https://lichess.org/abcdEf12');
+  });
+  it('tells games with the same moves apart by day and result, and still finds those saved without them', () => {
+    const paste = (date: string, result: string) => fromPgn(`[White "A"]\n[Black "B"]\n[Date "${date}"]\n[Result "${result}"]\n\n1. e4 e5 ${result}`);
+    const [first, second, lost] = [paste('2026.12.01', '1-0'), paste('2026.12.02', '1-0'), paste('2026.12.01', '0-1')];
+    expect(new Set([first.id, second.id, lost.id]).size).toBe(3);
+    const old = { ...first, id: 'pgn:e4 e5:A:B' };
+    const saved = (id: string) => (id === old.id ? old : undefined);
+    expect([first, second, lost].map((g) => asSaved(g, saved).id)).toEqual([old.id, second.id, lost.id]);
   });
   it('knows the result of a finished position without the engine', () => {
     const p = prepare(OPERA);
