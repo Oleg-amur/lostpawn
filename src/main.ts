@@ -2,7 +2,7 @@ import '@fontsource-variable/golos-text';
 import 'chessground/assets/chessground.base.css';
 import 'chessground/assets/chessground.cburnett.css';
 import './style.css';
-import { archive, restore } from './archive';
+import { archive, onGames, restore } from './archive';
 import { adopt, unite } from './unite';
 import { readReviews } from './backup';
 import { Batch } from './batch';
@@ -18,7 +18,6 @@ import { nextDay, stepOf, trainView, unfinished, waiting, weigh, type Source } f
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, sideOf, type Motif } from './stats';
 import { today } from './progress';
-import { asSaved } from './sources';
 import { getItem, loadReview, loadReviews, saveReview, setItem } from './store';
 import { h, svg, toast } from './ui';
 import type { Color, Game, Review, ReviewedMove } from './types';
@@ -354,7 +353,7 @@ function showReview(r: Review, ply = 0, example = false, back?: { label: () => s
 
 /** `played`: the side the user named, or null for a game of other people. */
 function openGame(game: Game, played?: Color | null) {
-  const saved = reviews.get(asSaved(game, reviews.values()).id);
+  const saved = reviews.get(game.id);
   if (saved) return showReview(saved);
   void analyse(game, played ?? sideFor(game), FAST, played === undefined ? undefined : played !== null);
 }
@@ -432,9 +431,13 @@ for (const r of await loadReviews()) {
   if (regrade(r)) void saveReview(r);
   reviews.set(r.game.id, r);
 }
-await unite(reviews);
 await restore(getItem('nick'));
+await unite(reviews);
 loadSets(reviews);
+onGames(async () => {
+  await unite(reviews);
+  loadSets();
+});
 function finishedElsewhere() {
   showHome();
   toast(t.train.elsewhere);

@@ -6,7 +6,7 @@ import { movesText, reviewPgn } from '../src/export';
 import { setLang } from '../src/i18n';
 import { bestCapture, buildReview, classify, epd, findMotifs, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
 import { asSaved, formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
-import type { Line, Review, ReviewedMove, Score } from '../src/types';
+import type { Line, ReviewedMove, Score } from '../src/types';
 import { CLUB, OPERA } from './games';
 
 const cp = (v: number): Score => ({ type: 'cp', v });
@@ -168,6 +168,12 @@ describe('games', () => {
     expect(noon.id).not.toBe(night.id);
     const before = [{ game: { ...noon, id: first.id } }] as Review[];
     expect([noon, night].map((g) => asSaved(g, before).id)).toEqual([first.id, night.id]);
+    // A copy without its link is the game it was copied from, when there is only one like it.
+    const copy = fromPgn('[White "a"]\n[Black "B"]\n\n1. e4 e5 1-0');
+    const listed = [noon, night].map((g, i) => ({ ...g, id: `https://www.chess.com/game/live/12345678${i}` }));
+    expect(asSaved(copy, listed.slice(0, 1)).id).toBe(listed[0].id);
+    expect(asSaved(copy, listed).id).toBe(copy.id);
+    expect(asSaved({ ...copy, black: 'C' }, listed.slice(0, 1)).id).toBe(copy.id);
   });
   it('knows a game by any of its addresses', () => {
     const paste = (link: string) => fromPgn(`[Link "${link}"]\n\n1. e4 e5 *`).id;

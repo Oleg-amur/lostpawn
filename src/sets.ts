@@ -111,8 +111,7 @@ export function renameSets(from: string, to: string) {
     if (text === old) continue;
     const key = entry(JSON.parse(text));
     if (key !== entry(s)) removeItem(entry(s));
-    const there = key !== entry(s) && getItem(key);
-    if (!there || (JSON.parse(there) as PackedSet).at < s.at) setItem(key, text);
+    if (key === entry(s) || usedAt(key) < s.at) setItem(key, text);
   }
 }
 
@@ -127,14 +126,23 @@ export const setsSaved = () => !unsavedSets().length;
 /** Tries again to store what the browser refused. */
 export const saveSets = () => unsavedSets().forEach((k) => setItem(k, getItem(k)));
 
-/** Adds sets from a backup file; those begun here stay as they are. The file comes from outside, so all of it is checked. */
+/** When the set of an entry was used last; before everything when there is none. */
+function usedAt(name: string): number {
+  try {
+    return Number((JSON.parse(getItem(name)) as PackedSet).at) || 0;
+  } catch {
+    return -1;
+  }
+}
+
+/** Adds sets from a backup file; of two about the same thing the one used last stays. The file comes from outside, so all of it is checked. */
 export function addSets(found: unknown) {
   const texts = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === 'string');
   for (const s of Array.isArray(found) ? (found as PackedSet[]) : []) {
     const { puzzles, outcomes, returned, current } = s?.session ?? {};
     const known = texts([s?.key, s?.nick]) && texts(puzzles) && texts(outcomes) && outcomes.every((o) => /^(clean|helped|missed)$/.test(o)) && texts(returned);
     const games = s?.games === undefined || (Array.isArray(s.games) && s.games.every((g) => texts(g) && /^[wb]$/.test(g[1])));
-    if (!known || !games || (s.motif !== undefined && typeof s.motif !== 'string') || getItem(entry(s))) continue;
+    if (!known || !games || (s.motif !== undefined && typeof s.motif !== 'string') || usedAt(entry(s)) >= (Number(s.at) || 0)) continue;
     const { key, nick, motif, from } = s;
     // Whether the moves are legal is checked with the review at hand.
     const c = current && {

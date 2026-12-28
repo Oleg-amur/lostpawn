@@ -19,6 +19,10 @@ export async function restore(nick: string): Promise<void> {
   archive = nick ? await loadArchive(nick.toLowerCase()) : undefined;
 }
 
+let joined: () => Promise<void> = async () => {};
+/** What to do with new games in the list before anyone sees them. */
+export const onGames = (then: () => Promise<void>) => void (joined = then);
+
 let wanted: string | undefined;
 
 /**
@@ -49,6 +53,7 @@ export async function refresh(name?: string): Promise<boolean> {
     newest: months[0] ?? newest,
   };
   void saveArchive(archive);
+  await joined();
   return true;
 }
 
@@ -68,6 +73,7 @@ async function older(): Promise<boolean> {
   target.games.push(...games);
   // A refresh may have replaced the list meanwhile; the newer one is already saved.
   if (archive === target) void saveArchive(target);
+  await joined();
   return true;
 }
 

@@ -47,7 +47,7 @@ it('passes over a set whose review is missing, until it is back', () => {
   expect(openSet('one')).toBeDefined();
 });
 
-it('takes sets from a backup, but only sound ones, and leaves its own alone', () => {
+it('takes sets from a backup, but only sound ones, and keeps the one used last', () => {
   const set = begun('one');
   set.session.outcomes = [];
   set.session.current = { p: set.session.puzzles[0], tries: [], wrong: 0, state: 'open', searched: false, hinted: true, turn: 0 };
@@ -58,9 +58,9 @@ it('takes sets from a backup, but only sound ones, and leaves its own alone', ()
   loadSets();
   expect(openSet('one')?.session.current).toMatchObject({ hinted: true, state: 'open' });
   expect(openSet('bad')).toBeUndefined();
-  addSets([{ ...file[0], session: { ...file[0].session, outcomes: ['missed'] } }]);
-  loadSets();
-  expect(openSet('one')?.session.outcomes).toEqual([]);
+  const again = (at: number) => (addSets([{ ...file[0], at, session: { ...file[0].session, outcomes: ['missed'] } }]), loadSets(), openSet('one')?.session.outcomes);
+  expect(again(file[0].at)).toEqual([]);
+  expect(again(file[0].at + 1)).toEqual(['missed']);
 });
 
 it('brings an answered position back answered, with moves that can be played', () => {

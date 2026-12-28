@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { t } from './i18n';
-import type { Game, Review } from './types';
+import type { Game } from './types';
 
 const API = 'https://api.chess.com/pub/player/';
 
@@ -105,16 +105,31 @@ export function gameUrl(link: string): string | undefined {
   return chesscom ? `https://www.chess.com/game/${chesscom[1].includes('daily') ? 'daily' : 'live'}/${chesscom[2]}` : undefined;
 }
 
-/** What names a pasted game without an address, apart from its day, time and result. */
-const moves = (id: string) => id.replace(/ @\S* \S+$/, '');
 const time = (g: Game) => /\[UTCTime "([\d:]+)"\]/.exec(g.pgn)?.[1];
 
-/** The same pasted game as it was saved before, perhaps under an older kind of name. */
-export function asSaved(game: Game, saved: Iterable<Review>): Game {
-  if (!game.id.startsWith('pgn:')) return game;
-  const games = [...saved].map((r) => r.game);
-  const same = (g: Game) => moves(g.id) === moves(game.id) && g.date === game.date && g.result === game.result && time(g) === time(game);
-  return games.find((g) => g.id === game.id) ?? games.find(same) ?? game;
+/** What the PGN itself says about a game, whatever link it has or lacks. */
+function facts(g: Game) {
+  const chess = new Chess();
+  chess.loadPgn(g.pgn);
+  const { White, Black, FEN, UTCDate, Date: day } = chess.getHeaders();
+  const known = (v?: string) => (v && !/^\?/.test(v) ? v.toLowerCase() : undefined);
+  return { game: [chess.history().join(' '), FEN, known(White), known(Black)].join('|'), details: [known(UTCDate ?? day), time(g), g.result === '*' ? undefined : g.result], named: !!known(White) && !!known(Black) };
+}
+
+/** The same game among those known here, when a pasted one has no link: by its moves and players, with no detail against it and only one such game. */
+export function asSaved(game: Game, known: Iterable<Game>): Game {
+  const games = [...known];
+  const same = games.find((g) => g.id === game.id);
+  if (same || !game.id.startsWith('pgn:')) return same ?? game;
+  const mine = facts(game);
+  const name = (g: Game) => `${g.white}|${g.black}`.toLowerCase();
+  const found = games.filter((g) => {
+    if (!g.pgn || name(g) !== name(game)) return false;
+    const theirs = facts(g);
+    // Without the names a missing detail is no agreement.
+    return theirs.game === mine.game && theirs.details.every((v, i) => v === mine.details[i] || (mine.named && (!v || !mine.details[i])));
+  });
+  return found.length === 1 ? found[0] : game;
 }
 
 /** Accepts a PGN, a lichess link, or a chess.com link (looked up in the player's recent months). */

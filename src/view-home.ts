@@ -183,7 +183,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
       // What is on this device needs neither the network nor a username.
       const url = gameUrl(input.value.trim());
       const here = url && allGames().find((g) => g.id === url);
-      const game = here || asSaved(await openInput(input.value, nick.value.trim()), reviews.values());
+      const game = here || asSaved(await openInput(input.value, nick.value.trim()), allGames());
       // The user may have gone elsewhere while the link was loading.
       if (!alive) return;
       draft.id = game.id;

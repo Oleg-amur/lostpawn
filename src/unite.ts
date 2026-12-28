@@ -13,11 +13,11 @@ function rename(from: string, to: string) {
   renameSets(from, to);
 }
 
-/** Reviews saved under another address of their game move to the one address, with all that was trained in them. */
+/** Reviews saved under another address of their game, or without one, move to the one address with all that was trained in them. */
 export async function unite(reviews: Map<string, Review>): Promise<void> {
   for (const [id, r] of [...reviews]) {
-    const to = gameUrl(id);
-    if (!to || to === id) continue;
+    const to = gameUrl(id) ?? asSaved(r.game, archive?.games ?? []).id;
+    if (to === id) continue;
     const other = reviews.get(to);
     const best = other && other.nodes >= r.nodes ? other : { ...r, game: { ...r.game, id: to, url: to } };
     // Without room for the new one the old one stays as it is, for the next time.
@@ -33,7 +33,7 @@ export async function unite(reviews: Map<string, Review>): Promise<void> {
 export function adopt(found: Review[], reviews: Map<string, Review>): void {
   for (const r of found) {
     const from = r.game.id;
-    const to = asSaved({ ...r.game, id: gameUrl(from) ?? from }, reviews.values()).id;
+    const to = gameUrl(from) ?? asSaved(r.game, [...reviews.values()].map((x) => x.game)).id;
     if (to === from) continue;
     rename(from, to);
     r.game = { ...r.game, id: to };
