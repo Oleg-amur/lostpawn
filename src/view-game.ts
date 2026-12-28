@@ -88,7 +88,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     shownFen = chess.fen();
     const point = proof(m)[kind];
     const last = at ? chess.history({ verbose: true }).at(-1)! : undefined;
-    board.show({ fen: shownFen, last: last?.lan, point: last && point.real && at === point.until ? { square: last.to, good: kind === 'better' } : undefined });
+    board.show({ fen: shownFen, last: last?.lan, point: last && point.real && at === point.until ? { square: last.to, good: kind === 'better' } : undefined, [kind === 'better' ? 'arrow' : 'threat']: point.target?.at === at ? point.target.uci : undefined });
     setEvalBar(bar, kind === 'better' || !at ? m.before : m.after, flipped);
     for (const b of coach.querySelectorAll<HTMLElement>('[data-at]')) b.setAttribute('aria-current', String(b.dataset.at === `${kind} ${at}`));
     coach.querySelector<HTMLElement>('.undo')!.hidden = false;

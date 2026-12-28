@@ -187,7 +187,7 @@ describe('games', () => {
     expect(lineGain(fenBefore, ['exf4', 'Bxf4', 'Bxb2'], 'b').gain).toBe(0);
     // Cut in the middle of an exchange: the recapture still counts.
     expect(lineGain(fenBefore, ['exf4'], 'b').gain).toBe(0);
-    expect(threat(fenBefore, 'e5f4')).toEqual({ piece: 'b', san: 'fxe3' });
+    expect(threat(fenBefore, 'e5f4')).toEqual({ piece: 'b', san: 'fxe3', next: 'f4e3' });
     expect(threat(fenBefore, 'a7a6')).toBeNull();
     const m = {
       color: 'b', san: 'cxd5', uci: 'c6d5', cls: 'mistake', fenBefore, fenAfter: 'r2q1rk1/pp3pb1/3p2pp/2npp3/2P2P2/4B2P/PP2B1P1/R2Q1RK1 w - - 0 17',
@@ -207,6 +207,14 @@ describe('games', () => {
     expect(until('Qb3+', 'Be6', 'Qxb2')).toEqual({ until: 4, real: true });
     // The bishop that blocks the check is another one.
     expect(until('Qb3+', 'Be6', 'Qxe6+')).toEqual({ until: 2, real: true });
+  });
+  it('follows a threat up to the move that answers it', () => {
+    // 2.Bb5+ c6 attacks the bishop, and it steps back.
+    const m = {
+      color: 'w', san: 'Bb5+', uci: 'f1b5', cls: 'mistake', before: cp(60), after: cp(-60), best: { uci: 'e4d5', san: 'exd5' }, bestLine: ['exd5', 'Qxd5', 'Nc3'], replyLine: ['c6', 'Bd3', 'dxe4', 'Bxe4'],
+      fenBefore: 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', fenAfter: 'rnbqkbnr/ppp1pppp/8/1B1p4/4P3/8/PPPP1PPP/RNBQK1NR b KQkq - 1 2',
+    } as unknown as ReviewedMove;
+    expect(proof(m).played).toEqual({ until: 3, real: false, target: { at: 2, uci: 'c6b5' } });
   });
   it('says what the answer to a mistake attacks, or that nothing is lost at once', () => {
     const said = (moves: string[], best: string[], reply: string[], before: number, after: number, cls: 'mistake' | 'blunder') => {

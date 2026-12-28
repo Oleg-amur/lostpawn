@@ -88,7 +88,7 @@ function runners(m: ReviewedMove): { theirs: ReturnType<typeof runner>; mine: Re
 }
 
 /** What the opponent's best answer attacks, when the mistake loses nothing at once. */
-export function answerThreat(m: ReviewedMove): { uci: string; answer: string; piece: PieceSymbol; san: string } | null {
+export function answerThreat(m: ReviewedMove): { uci: string; answer: string; piece: PieceSymbol; san: string; next: string } | null {
   if (!m.replyLine.length) return null;
   const uci = new Chess(m.fenAfter).move(m.replyLine[0]).lan;
   const found = threat(m.fenAfter, uci);
@@ -110,13 +110,17 @@ export function concrete(m: ReviewedMove): boolean {
 }
 
 /** How many moves of each line it takes to see the point, both from the position before the move; `real` when there is one: a capture or a mate. */
-export type Point = { until: number; real: boolean };
+export type Point = { until: number; real: boolean; /** A threat: the move that would take something, seen after `at` moves of the line. */ target?: { at: number; uci: string } };
 export function proof(m: ReviewedMove): { played: Point; better: Point } {
   const f = findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] });
   const { wins, loses } = lineGap(m);
   const quiet = !Object.keys(f).length && !wins && !loses && !answerThreat(m);
   const { theirs, mine } = quiet ? runners(m) : { theirs: null, mine: null };
   const back = !!f.missedCapture && takenBack(m);
+  // When the reason is a threat, the line goes on to the move that answers it.
+  const plain = !Object.keys(f).length && !wins && !loses;
+  const theirThreat = plain ? answerThreat(m) : null;
+  const ownThreat = plain && !theirThreat && !theirs && m.best ? threat(m.fenBefore, m.best.uci) : null;
   const opp: Color = m.color === 'w' ? 'b' : 'w';
   const all = 12;
   const wrong = isError(m.cls) || m.cls === 'inaccuracy';
@@ -133,9 +137,10 @@ export function proof(m: ReviewedMove): { played: Point; better: Point } {
   };
   const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? fork(m.fenAfter, m.replyLine) : loses ? loses.line.length - 1 : theirs ? theirs.at - 1 : 1;
   const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? fork(m.fenBefore, m.bestLine) : wins ? wins.line.length : mine ? mine.at : 1;
+  const answered = (line: string[], at: number, uci: string): Point => ({ until: Math.min(line.length, at + 1), real: false, target: { at, uci } });
   return {
-    played: point([m.san, ...m.replyLine], 1 + Math.max(1, played), wrong && !!(f.lost || f.forked || loses || theirs || back)),
-    better: point(m.bestLine, better, !!(f.missedCapture || f.missedFork || wins || mine)),
+    played: theirThreat ? answered([m.san, ...m.replyLine], 2, theirThreat.next) : point([m.san, ...m.replyLine], 1 + Math.max(1, played), wrong && !!(f.lost || f.forked || loses || theirs || back)),
+    better: ownThreat ? answered(m.bestLine, 1, ownThreat.next) : point(m.bestLine, better, !!(f.missedCapture || f.missedFork || wins || mine)),
   };
 }
 
@@ -220,9 +225,15 @@ export function leadsTo(m: { color: Color; uci: string; fenBefore: string; fenAf
   return parts.join(' ');
 }
 
-/** What the best move brings when its line wins nothing that the mistake would not: only the evaluation tells them apart. */
-export const whyBest = (m: ReviewedMove): string | null =>
-  !concrete(m) || lineGain(m.fenBefore, m.bestLine, m.color).gain < 0 ? t.explain.outcome(standing(m.before)) : null;
+/** What the best move brings when its line wins nothing that the mistake would not win as well: a threat, a pawn or the evaluation. */
+export function whyBest(m: ReviewedMove): string | null {
+  const f = findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] });
+  if (mateFor(m.before, m.color) || f.missedCapture || f.missedFork || lineGap(m).wins) return null;
+  const next = threat(m.fenBefore, m.best!.uci);
+  if (next) return t.explain.threatens(m.best!.san, next.piece, next.san);
+  const { mine } = runners(m);
+  return mine ? t.explain.ownPawn(m.best!.san, endOf(m.fenBefore, m.bestLine.slice(0, mine.at)), mine.promotes) : t.explain.outcome(standing(m.before));
+}
 
 /** Who stands better and how much: 0 for equal up to 3 for winning. */
 function level(s: Score): { side: Color; size: number } {

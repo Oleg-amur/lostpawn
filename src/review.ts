@@ -152,7 +152,7 @@ export function lineGap(m: ReviewedMove): { wins?: ReturnType<typeof lineGain>; 
 }
 
 /** What a move threatens to win next, unless that could be taken already. */
-export function threat(fenBefore: string, uci: string): { piece: PieceSymbol; san: string } | null {
+export function threat(fenBefore: string, uci: string): { piece: PieceSymbol; san: string; next: string } | null {
   const chess = new Chess(fenBefore);
   chess.move(uci);
   if (chess.inCheck()) return null;
@@ -160,7 +160,7 @@ export function threat(fenBefore: string, uci: string): { piece: PieceSymbol; sa
   parts[1] = parts[1] === 'w' ? 'b' : 'w';
   parts[3] = '-';
   const { gain, move } = bestCapture(parts.join(' '));
-  return move && gain > Math.max(1, bestCapture(fenBefore).gain) ? { piece: move.captured!, san: move.san } : null;
+  return move && gain > Math.max(1, bestCapture(fenBefore).gain) ? { piece: move.captured!, san: move.san, next: move.lan } : null;
 }
 
 /** Book moves in a position, the ones with the most book continuations first. */

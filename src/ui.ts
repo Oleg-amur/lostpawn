@@ -27,12 +27,13 @@ export function h<K extends keyof HTMLElementTagNameMap>(
  * A line of moves in one row: the first move, the one that makes the point, the rest on request.
  * `until` counts the moves up to the point, `real` marks it; every move carries `key` and its number in `data-at`.
  */
-export function lineRow(sans: string[], { until, real }: { until: number; real: boolean }, key: string, show: (at: number) => void) {
+export function lineRow(sans: string[], { until, real, target }: { until: number; real: boolean; target?: object }, key: string, show: (at: number) => void) {
   const move = (i: number) => h('button', { 'data-at': `${key} ${i + 1}`, class: i > 0 && i === until - 1 && real && 'point', onclick: () => show(i + 1) }, sans[i]);
-  const all = () => row.replaceChildren(...sans.map((_, i) => move(i)));
+  const all = () => more.parentElement!.replaceChildren(...sans.map((_, i) => move(i)));
   const more = h('button', { class: 'rest', 'aria-label': t.game.wholeLine, title: t.game.wholeLine, onclick: all }, '…');
-  const row = h('span', { class: 'sans' }, move(0), until > 2 && more, until > 1 && move(until - 1), until <= 2 && sans.length > until && more);
-  return row;
+  // A threat is seen from the move that makes it to the answer, so nothing between them is left out.
+  if (target) return h('span', { class: 'sans' }, ...sans.slice(0, until).map((_, i) => move(i)), sans.length > until && more);
+  return h('span', { class: 'sans' }, move(0), until > 2 && more, until > 1 && move(until - 1), until <= 2 && sans.length > until && more);
 }
 
 /** On a phone the board stays at the top while the text scrolls under it. New text starts where it can be seen. */
