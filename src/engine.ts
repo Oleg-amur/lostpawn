@@ -84,6 +84,12 @@ export class Engine {
     }).finally(() => clearTimeout(this.timer));
   }
 
+  /** Drops what the engine remembers of earlier positions. */
+  forget() {
+    this.chain = this.chain.then(() => this.send('ucinewgame'));
+    this.chain.catch(() => {});
+  }
+
   /** Searches one position for its `width` best moves. Calls are queued, so results never mix. */
   analyse(pos: Position, nodes: number, onUpdate?: (lines: Line[]) => void, width = 2): Promise<Line[]> {
     const run = this.chain.then(
@@ -147,6 +153,8 @@ export async function analyseAll(
     while (next < positions.length && !signal.aborted) {
       const i = next++;
       const job = positions[i];
+      // Which worker gets which position is chance. Without memory of the others the same game always gets the same grades.
+      engine.forget();
       results[i] = Array.isArray(job) ? job : await engine.analyse(job, nodes);
       onProgress(++done);
     }
