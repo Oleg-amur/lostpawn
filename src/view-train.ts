@@ -162,13 +162,15 @@ type Options = {
   from?: 'review' | 'stats';
   /** The example game: nothing is written down. */
   example?: boolean;
+  /** The set of the day is done: the next one starts only when asked for. */
+  done?: boolean;
   /** Called after every change of the session. */
   changed: () => void;
   /** Other sets that were left unfinished. */
   others: () => { name: string; go: () => void }[];
 };
 
-export function trainView(sources: Source[], session: Session, { openReview, home, chosen = false, only, back, from, example, changed, others }: Options): View {
+export function trainView(sources: Source[], session: Session, { openReview, home, chosen = false, only, back, from, example, done, changed, others }: Options): View {
   const all = puzzlesFrom(sources).filter((p) => !only || only.test(p.move));
   if (!all.length) {
     return {
@@ -252,7 +254,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     if (example) row.push([t.train.ownGame, home]);
     if (more.length) row.push([t.train.more5(due.length, fresh.length), () => begin(more)]);
     for (const { name, go } of others().slice(0, 1)) row.push([`${t.home.goOn}: ${name}`, go]);
-    if (!puzzles.length) row.push([t.train.anyway, () => begin(choose(true))]);
+    if (!puzzles.length && !more.length) row.push([t.train.anyway, () => begin(choose(true))]);
     if (back) row.push([from === 'stats' ? t.train.toStats : t.train.toReview, back]);
     else if (!example) row.push([t.train.toGames, home]);
     // When most of them needed help, the same positions teach more than new ones.
@@ -262,7 +264,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     const better = puzzles.filter((p, i) => before && before.get(p) !== 'clean' && outcomes[i] === 'clean').length;
     const text = puzzles.length
       ? better ? t.train.improved(better, puzzles.length) : example ? t.train.exampleDone : clean || returned.size ? '' : t.train.noneSolved
-      : t.train.comeBack(formatDate(new Date(nextDay(sources)! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
+      : (more.length ? t.train.nextReturn : t.train.comeBack)(formatDate(new Date(nextDay(sources)! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
     panel.scrollTop = 0;
     const title = h('h1', { tabindex: -1 }, puzzles.length ? t.train.result(clean, puzzles.length) : t.train.doneTitle);
@@ -562,6 +564,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
   }
 
   if (session.puzzles.length) next();
+  else if (done) summary();
   else begin(first());
   return {
     el,

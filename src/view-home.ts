@@ -24,7 +24,7 @@ type Actions = {
   example: () => void;
   train: () => void;
   /** The next training session and, when nothing waits today, the day the next puzzle returns. */
-  plan: () => { due: number; fresh: number; next?: number; /** Where an unfinished set stopped. */ open?: string; /** The other unfinished ones. */ others: { name: string; go: () => void }[] };
+  plan: () => { due: number; fresh: number; next?: number; /** Where an unfinished set stopped. */ open?: string; /** The set of the day is finished. */ done: boolean; /** The other unfinished ones. */ others: { name: string; go: () => void }[] };
 };
 
 /** A position from the example game where both players missed a free queen. */
@@ -294,7 +294,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
   /** What to do today; nothing to show until there are own mistakes. */
   function todayCard() {
     const days = streak();
-    const { due, fresh, next, open: step, others } = plan();
+    const { due, fresh, next, open: step, done, others } = plan();
     if (step) {
       return h(
         'div',
@@ -313,7 +313,16 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     if (!count && next === undefined) return '';
     if (!count) {
       const date = formatDate(new Date(next! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' });
-      return h('p', { class: 'today muted' }, [t.train.comeBack(date), days > 1 && t.train.streak(days)].filter(Boolean).join(' '));
+      if (!done) return h('p', { class: 'today muted' }, [t.train.comeBack(date), days > 1 && t.train.streak(days)].filter(Boolean).join(' '));
+    }
+    if (done) {
+      const date = next === undefined ? '' : t.train.nextReturn(formatDate(new Date(next * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
+      return h(
+        'div',
+        { class: 'today done' },
+        h('div', {}, h('b', {}, t.home.done), h('span', { class: 'muted' }, [date, days > 1 && `${t.train.streak(days)}.`].filter(Boolean).join(' ')), alsoOpen(others)),
+        count ? h('button', { class: 'btn', onclick: train }, t.home.more5) : '',
+      );
     }
     return h(
       'div',

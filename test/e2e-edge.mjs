@@ -17,7 +17,7 @@ const STALEMATE = '[White "Me"]\n[Black "Rival"]\n[Date "2026.12.21"]\n[Result "
 
 const refused = [];
 async function open(viewport = { width: 1280, height: 860 }) {
-  const page = await browser.newPage({ locale: 'en-US', viewport });
+  const page = await (await browser.newContext({ locale: 'en-US', viewport })).newPage();
   page.setDefaultTimeout(15_000);
   refused.push(await offline(page.context()));
   const errors = [];
@@ -513,7 +513,7 @@ async function hint() {
 
 try {
   // Four at a time: every page starts several engines, and with all at once one can wait too long for its turn.
-  const left = [rareCases, repetition, hint, whoseGame, closedStorage, silentEngine, answerDuringCheck, undated, example, brokenEngine, importDuringSearch, cancelWhileTheBookLoads];
+  const left = [otherTab, rareCases, repetition, hint, whoseGame, closedStorage, silentEngine, answerDuringCheck, undated, example, brokenEngine, importDuringSearch, cancelWhileTheBookLoads];
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let next; (next = left.shift()); ) await next();
   }));

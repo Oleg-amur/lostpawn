@@ -49,6 +49,8 @@ export const en = {
     today: (n: number) => `Today: ${plural(n, 'position', 'positions')} from your games`,
     todayNote: 'You went wrong there. Find a better move.',
     todayMix: (due: number, fresh: number) => (fresh ? `${due} to remember and ${fresh} new.` : 'You have solved or seen them before. Do you still remember?'),
+    done: 'Today’s set is done',
+    more5: 'Practice more',
     trainNow: 'Train',
     unfinished: 'You are in the middle of a set',
     goOn: 'Continue',
@@ -247,6 +249,7 @@ export const en = {
     again: (n: number) => `Retry ${n} for practice`,
     noneSolved: 'These were hard ones. Going over them again right away helps to remember them.',
     play: 'Play the line',
+    nextReturn: (date: string) => `The next position returns on ${date}.`,
     comeBack: (date: string) => `Nothing to repeat today. The next position returns on ${date}.`,
     streak: (n: number) => `${plural(n, 'day', 'days')} of training in a row`,
     more5: (due: number, fresh: number) =>

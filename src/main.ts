@@ -159,9 +159,9 @@ addEventListener('popstate', (e) => {
 function showHome() {
   const plan = () => {
     const set = daily();
-    return { ...waiting(allSources()), next: nextDay(allSources()), open: nameOf(set), others: others(set) };
+    return { ...waiting(allSources()), next: nextDay(allSources()), open: nameOf(set), done: doneToday(), others: others(set) };
   };
-  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan };
+  const actions = { open: openGame, add: restoreReviews, example: showExample, train: trainMore, plan };
   // Coming from a game, the list is where it was left; pressing "Games" in the list goes to its top.
   const y = inList ? 0 : listY;
   show(homeView(reviews, actions), 'home', showHome);
@@ -177,7 +177,7 @@ async function restoreReviews(found: Review[]): Promise<number> {
     reviews.set(r.game.id, r);
     added.set(r.game.id, r);
   }
-  await Promise.all([...added.values()].map(saveReview));
+  await Promise.all([...added.values()].map(async (r) => (await saveReview(r)) && tabs.postMessage(r.game.id)));
   // Sets from the same backup can need them.
   loadSets();
   return added.size;
@@ -221,14 +221,20 @@ function trainGame(r: Review, example = false) {
   const key = `game:${r.game.id}`;
   showTrain((!example && openSet(key)) || newSet(key, { games: [{ review: r, side: r.side }], from: 'review', example }));
 }
+/** The mix of the day was finished today: more is an offer, not a task. */
+const doneToday = () => getItem('daily') === String(today());
+
 /** Training goes on with the mix of the day. A set begun elsewhere takes its place only when nothing waits today. */
 function daily() {
+  if (doneToday()) return openSet(DAILY);
   const { due, fresh } = waiting(allSources());
   return openSet(DAILY) ?? (due + fresh ? undefined : openSet());
 }
 const openTrain = () => showTrain(daily() ?? newSet(DAILY));
+/** The first page asks for more in so many words, so it starts at once. */
+const trainMore = () => showTrain(daily() ?? newSet(DAILY), true);
 
-function showTrain(set: TrainSet) {
+function showTrain(set: TrainSet, more = false) {
   const { games, motif, from, example, session } = set;
   const resume = () => {
     // Another tab may have gone on with it meanwhile, or finished it.
@@ -250,7 +256,16 @@ function showTrain(set: TrainSet) {
       from,
       back: from && back[from],
       example,
-      changed: () => keepSet(set),
+      done: set.key === DAILY && !more && doneToday(),
+      changed: () => {
+        keepSet(set);
+        const { puzzles, outcomes } = session;
+        // Looking at the result again on another day does not finish that day.
+        if (set.key === DAILY && !set.done && puzzles.length && outcomes.length >= puzzles.length) {
+          set.done = true;
+          setItem('daily', String(today()));
+        }
+      },
       others: () => others(set),
     }),
     'train',
@@ -266,21 +281,6 @@ function showStats() {
   show(statsView(reviews, batch, { open: showReview, train, step: (motif) => stepIn(openSet(key(motif))), home: showHome }), 'stats', showStats);
 }
 
-let warned = false;
-
-/** Stores a review; says so once if the browser refuses. */
-async function keep(r: Review) {
-  if ((await saveReview(r)) || warned) return;
-  warned = true;
-  toast(t.errors.storage, 10_000);
-}
-
-function showReview(r: Review, ply = 0, example = false, back?: { label: () => string; go: () => void }) {
-  show(
-    gameView(r, ply, {
-      book: loadBook,
-      deeper: r.nodes < DEEP && !example ? () => analyse(r.game, r.side, DEEP, r.own) : undefined,
-      changed: () => void (example || keep(r)),
 /** Tells the other tabs which review is new or changed. */
 const tabs = new BroadcastChannel('zevok');
 tabs.onmessage = async ({ data }: MessageEvent<string>) => {
@@ -291,6 +291,32 @@ tabs.onmessage = async ({ data }: MessageEvent<string>) => {
   current?.refresh?.();
 };
 
+let warned = false;
+
+/** Stores a review; says so once if the browser refuses. */
+async function keep(r: Review) {
+  const kept = await saveReview(r);
+  if (kept) {
+    if (kept !== r) reviews.set(kept.game.id, kept);
+    tabs.postMessage(kept.game.id);
+  }
+  if (kept || warned) return;
+  warned = true;
+  toast(t.errors.storage, 10_000);
+}
+
+function showReview(r: Review, ply = 0, example = false, back?: { label: () => string; go: () => void }) {
+  // Another tab may have searched deeper since this screen was last open.
+  if (!example) r = reviews.get(r.game.id) ?? r;
+  show(
+    gameView(r, ply, {
+      book: loadBook,
+      deeper: r.nodes < DEEP && !example ? () => analyse(r.game, r.side, DEEP, r.own) : undefined,
+      changed: () => {
+        if (example) return;
+        const known = reviews.get(r.game.id) ?? r;
+        void keep(Object.assign(known, { side: r.side, own: r.own }));
+      },
       example,
       moved: (to) => (ply = to),
       train: () => trainGame(r, example),
@@ -306,8 +332,6 @@ tabs.onmessage = async ({ data }: MessageEvent<string>) => {
 function openGame(game: Game, played?: Color | null) {
   const saved = reviews.get(game.id);
   if (saved) return showReview(saved);
-  // Another tab may have searched deeper since this screen was last open.
-  if (!example) r = reviews.get(r.game.id) ?? r;
   void analyse(game, played ?? sideFor(game), FAST, played === undefined ? undefined : played !== null);
 }
 

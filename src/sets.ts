@@ -13,6 +13,8 @@ export type TrainSet = {
   motif?: Motif;
   from?: 'review' | 'stats';
   example?: boolean;
+  /** Finished in this tab. */
+  done?: boolean;
   session: Session;
   nick: string;
 };
