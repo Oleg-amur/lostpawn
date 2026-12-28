@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { preview } from 'vite';
 import { chromium } from 'playwright';
 import { CLUB, OPERA } from './games.ts';
+import { offline } from './offline.mjs';
 
 const shots = process.argv[2];
 const port = Number(process.env.PORT ?? 4179);
 const server = await preview({ preview: { port, strictPort: true } });
 const browser = await chromium.launch();
 const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 860 } });
+const refused = await offline(page.context());
 page.setDefaultTimeout(8000);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -264,6 +266,7 @@ try {
     }
   }
   assert.deepEqual(errors, []);
+  assert.deepEqual(refused, []);
   console.log('ok');
 } catch (e) {
   await shot('failure');

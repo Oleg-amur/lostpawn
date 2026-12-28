@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { preview } from 'vite';
 import { chromium } from 'playwright';
 import { CLUB, OPERA } from './games.ts';
+import { offline } from './offline.mjs';
 
 const shots = process.argv[2];
 const port = Number(process.env.PORT ?? 4189);
 const server = await preview({ preview: { port, strictPort: true } });
 const browser = await chromium.launch();
 const page = await (await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 860 } })).newPage();
+const refused = await offline(page.context());
 page.setDefaultTimeout(8000);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -24,7 +26,7 @@ const game = (n, day, pgn, time_control, won, why = 'resigned') => ({
 // The periods count back from now, so now has to stand still.
 await page.clock.setFixedTime(new Date('2026-12-27T12:00:00Z'));
 const requests = [];
-await page.route('https://api.chess.com/**', (route) => {
+await page.context().route('https://api.chess.com/**', (route) => {
   const path = route.request().url().slice(api.length + 1);
   requests.push(path);
   if (path === 'archives') return route.fulfill({ json: { archives: [`${api}/2025/10`, `${api}/2026/11`, `${api}/2026/12`] } });
@@ -205,3 +207,4 @@ try {
   await browser.close();
   await server.close();
 }
+  assert.deepEqual(refused, []);

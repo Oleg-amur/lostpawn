@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { preview } from 'vite';
 import { chromium } from 'playwright';
+import { offline } from './offline.mjs';
 
 const shots = process.argv[2];
 const port = Number(process.env.PORT ?? 4199);
@@ -14,9 +15,11 @@ const MATE = `[White "Me"]\n[Black "${LONG}"]\n[WhiteElo "1200"]\n[BlackElo "120
 const NAMED = '[White "Other"]\n[Black "Rival"]\n[Date "2026.12.22"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0';
 const STALEMATE = '[White "Me"]\n[Black "Rival"]\n[Date "2026.12.21"]\n[Result "1/2-1/2"]\n[SetUp "1"]\n[FEN "8/k1P5/2K5/8/8/8/8/8 w - - 0 1"]\n\n1. c8=Q 1/2-1/2';
 
+const refused = [];
 async function open(viewport = { width: 1280, height: 860 }) {
   const page = await browser.newPage({ locale: 'en-US', viewport });
   page.setDefaultTimeout(15_000);
+  refused.push(await offline(page.context()));
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.clock.setFixedTime(new Date('2026-12-27T12:00:00Z'));
@@ -466,6 +469,7 @@ async function hint() {
 try {
   await Promise.all([closedStorage(), silentEngine(), whoseGame(), hint(), answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
   console.log('ok');
+  assert.deepEqual(refused.flat(), []);
 } finally {
   await browser.close();
   await server.close();
