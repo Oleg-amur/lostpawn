@@ -240,7 +240,7 @@ function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => v
   const chosen = target in t.stats.habits;
   const top = chosen ? (s.motifs.find((m) => m.motif === target) ?? { motif: target, count: 0, games: 0 }) : common;
   if (!top) return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
-  const seen = (games: Mine[]) => mistakeRate(games, top.motif).toFixed(1);
+  const seen = (games: Mine[]) => mistakeRate(games, top.motif);
   const half = s.change?.games;
   const run = s.change?.run ?? [];
   const same = puzzles.filter((p) => motifOf(p.move) === top.motif);
@@ -251,18 +251,18 @@ function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => v
   return [
     h('h2', {}, t.stats.focus),
     h('p', { class: 'insight' }, chosen && !top.count ? t.stats.gone(t.stats.motifs[top.motif], s.games.length) : (chosen ? t.stats.target : t.stats.often)(t.stats.motifs[top.motif], top.count, top.games)),
+    h('p', { class: 'cue' }, t.stats.habits[top.motif as Exclude<Motif, 'other'>]),
     h(
       'p',
       {},
-      t.stats.habits[top.motif as Exclude<Motif, 'other'>],
-      ...(worst ? [' ', t.stats.forExample, ' ', h('button', { class: 'link', onclick: () => open(worst.review, worst.move.ply) }, numbered(worst.move)), '.'] : []),
+      ...(worst ? [t.stats.forExample, ' ', h('button', { class: 'link', onclick: () => open(worst.review, worst.move.ply) }, numbered(worst.move)), '.'] : []),
     ),
+    half ? h('p', { class: 'muted' }, t.stats.per100, ' ', halves([seen(run.slice(-2 * half, -half)), seen(run.slice(-half))], half, -1)) : '',
     h(
       'p',
       { class: 'muted' },
       [
-        half && t.stats.lately(half, shortDate(run.at(-1)!), seen(run.slice(-2 * half, -half)), seen(run.slice(-half))),
-        half && half < 10 && s.insight.kind !== 'few' && t.stats.smallSample,
+        half && half < ENOUGH && s.insight.kind !== 'few' && t.stats.smallSample,
         top.count > same.length && t.stats.tooLate(top.count - same.length),
         s.insight.kind !== 'even' && insight(s),
       ].filter(Boolean).join(' '),
@@ -282,10 +282,13 @@ function insight(s: Stats): string {
 
 const tile = (label: string, value: string, note = '', more?: HTMLElement) => h('div', {}, h('small', {}, label), h('b', {}, value), h('small', {}, note), more);
 
+/** Fewer games than this in each half are no trend, so nothing is colored as better or worse. */
+const ENOUGH = 10;
+
 /** "7 games before: 69.9 → latest 7: 69.4", apart from the average over everything; `good` is the direction that means improvement. */
 function halves([before, now]: [number, number], games: number, good: 1 | -1) {
   const [a, b] = [before, now].map((x) => x.toFixed(1));
-  return h('small', { class: 'halves' }, `${t.stats.before(games)} ${a} → ${t.stats.latest(games)} `, h('span', { class: a === b ? '' : (now - before) * good > 0 ? 'up' : 'down' }, b));
+  return h('small', { class: 'halves' }, `${t.stats.before(games)} ${a} → ${t.stats.latest(games)} `, h('span', { class: a === b || games < ENOUGH ? '' : (now - before) * good > 0 ? 'up' : 'down' }, b));
 }
 
 function phaseTiles(s: Stats) {

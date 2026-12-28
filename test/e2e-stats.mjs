@@ -148,13 +148,19 @@ try {
   const stored = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('zevok:set:')).sort());
   const before = await stored();
   await tab.click('nav >> text=Statistics');
-  await tab.locator('.filter button', { hasText: 'Rapid' }).click();
+  // Which games hold the chosen mistake depends on the engine.
+  let mode;
+  for (mode of ['Rapid', 'Blitz', 'Bullet']) {
+    await tab.locator('.filter button', { hasText: mode }).click();
+    await tab.waitForSelector('.tiles');
+    if (await tab.locator('text=/^Practice [0-9] position/').count()) break;
+  }
   await tab.click('text=/^Practice [0-9] position/');
   await tab.click('text=Hint');
   const both = await stored();
   assert.equal(both.length, before.length + 1, both.join());
   // This tab knows it as well.
-  await page.locator('.filter button', { hasText: 'Rapid' }).click();
+  await page.locator('.filter button', { hasText: mode }).click();
   await page.click('text=/^Continue: position 1 of/');
   await page.click('text=Show the answer');
   assert.deepEqual(await stored(), both);

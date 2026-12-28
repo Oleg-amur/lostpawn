@@ -322,7 +322,7 @@ export const en = {
     } as Record<Ending, string>,
   },
   stats: {
-    lately: (n: number, to: string, before: string, now: string) => `Per 100 moves: ${now} in the ${n} games up to ${to}, ${before} in the ${n} before.`,
+    per100: 'This mistake per 100 moves:',
     through: (date: string) => `Changes are measured up to ${date}: later games are not reviewed yet.`,
     breaks: 'It breaks where games are not reviewed.',
     intro: 'Load your games and you will see how they end, how accurately you play and which mistake keeps coming back.',
