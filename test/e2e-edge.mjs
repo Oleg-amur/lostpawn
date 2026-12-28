@@ -348,11 +348,12 @@ async function undated() {
 async function silentEngine() {
   const { page, paste } = await open();
   await page.clock.install();
-  await page.route('**/stockfish.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "onmessage = (e) => { if (e.data === 'uci') postMessage('uciok'); if (e.data === 'isready') postMessage('readyok'); };" }));
+  await page.route('**/stockfish.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "onmessage = (e) => { if (e.data === 'uci') postMessage('uciok'); if (e.data === 'isready') postMessage('readyok'); if (e.data.startsWith('go')) console.log('searching'); };" }));
   await page.goto(`http://localhost:${port}/`);
+  const searching = page.waitForEvent('console', (m) => m.text() === 'searching');
   await paste(MATE);
-  await page.waitForSelector('.loading');
-  // How long the engine takes to start depends on the machine, so the clock runs until the message is there.
+  // The clock moves only once the search has begun: on a busy machine it would outrun the engine's start.
+  await searching;
   for (let i = 0; i < 20 && !(await page.locator('text=Stockfish stopped answering').count()); i++) {
     await page.waitForTimeout(300);
     await page.clock.runFor(10_000);
