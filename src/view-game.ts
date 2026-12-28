@@ -141,6 +141,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
 
   function render() {
     clearTimeout(playing);
+    demo = null;
     request++;
     engine?.stop();
     coach.scrollTop = coach.parentElement!.scrollTop = 0;
@@ -157,9 +158,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       document.dispatchEvent(new Event('scroll'));
     } else uncover(coach.parentElement!);
     setCursor(variation ? variation.base : ply);
-    const top: Color = flipped ? 'w' : 'b';
-    drawName(topName, top);
-    drawName(bottomName, top === 'w' ? 'b' : 'w');
+    drawNames();
     for (const b of moves.querySelectorAll<HTMLElement>('button')) {
       const on = !variation && Number(b.dataset.ply) === ply;
       b.setAttribute('aria-current', String(on));
@@ -167,6 +166,12 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       if (on) moves.scrollTop = b.offsetTop - moves.clientHeight / 2;
     }
     if (!ply && !variation) moves.scrollTop = 0;
+  }
+
+  function drawNames() {
+    const top: Color = flipped ? 'w' : 'b';
+    drawName(topName, top);
+    drawName(bottomName, top === 'w' ? 'b' : 'w');
   }
 
   function drawName(el: HTMLElement, c: Color) {
@@ -567,8 +572,10 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         btn(t.game.forward, '▶', () => step(1)),
         btn(t.game.flip, '⇅', () => {
           flipped = !flipped;
+          // Only the view turns: a line that is being replayed or searched goes on.
           board.orient(flipped ? 'b' : 'w');
-          render();
+          bar.classList.toggle('flipped', flipped);
+          drawNames();
         }),
       ),
     ),

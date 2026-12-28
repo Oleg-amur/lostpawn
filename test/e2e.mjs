@@ -106,6 +106,11 @@ try {
   await page.locator('.line [data-at="played 1"]').click();
   assert.equal(await at(), 'played 1');
   await shot('variation');
+  // Turning the board leaves the line where it is.
+  const row = () => page.locator('.moves [aria-current="true"]').count();
+  await page.click('[aria-label="Flip the board"]');
+  assert.deepEqual([await at(), await page.locator('.undo').isVisible(), await row()], ['played 1', true, 0]);
+  await page.click('[aria-label="Flip the board"]');
   await page.click('.undo');
   assert.equal(await page.locator('.coach [aria-current="true"]').count(), 0);
   // An own move from inside a line starts a side line; leaving it returns to the move as well.
