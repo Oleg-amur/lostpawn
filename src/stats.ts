@@ -33,7 +33,7 @@ export type Stats = {
   openings: { name: string; side: Color; games: number; scored: number; points: number; accuracy: number; after: number }[];
   brilliant: { review: Review; move: ReviewedMove }[];
   /** Later half of the last unbroken run of reviewed games against the earlier half; missing until both have enough games. */
-  change?: { games: number; accuracy: number; errors: number; /** What was compared, oldest first. */ run: Mine[] };
+  change?: { games: number; /** The earlier half and the later one. */ accuracy: [number, number]; errors: [number, number]; /** What was compared, oldest first. */ run: Mine[] };
   /** Mistakes per 100 moves over everything. */
   average: number;
   insight: Insight;
@@ -289,8 +289,8 @@ function change(games: Mine[]): Stats['change'] {
   const half = Math.min(20, Math.floor(games.length / 2));
   if (half < HALF) return undefined;
   const mean = (list: Mine[], of: (g: Mine) => number) => list.reduce((sum, g) => sum + of(g), 0) / list.length;
-  const diff = (of: (list: Mine[]) => number) => of(games.slice(-half)) - of(games.slice(-2 * half, -half));
-  return { games: half, run: games, accuracy: diff((list) => mean(list, (g) => g.review.accuracy[g.side])), errors: diff((list) => mistakeRate(list)) };
+  const both = (of: (list: Mine[]) => number): [number, number] => [of(games.slice(-2 * half, -half)), of(games.slice(-half))];
+  return { games: half, run: games, accuracy: both((list) => mean(list, (g) => g.review.accuracy[g.side])), errors: both((list) => mistakeRate(list)) };
 }
 
 /** Names the weakest spot, but only when there is enough data to mean something. */

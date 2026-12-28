@@ -50,7 +50,7 @@ it('compares halves by mistakes per 100 moves, so that long games do not look wo
   expect(mistakeRate(one, 'forked')).toBeCloseTo(100 / 7);
   expect(mistakeRate(one, 'lostPiece')).toBe(0);
   expect(collect(games(4, 'w')).change).toBeUndefined();
-  expect(collect([...games(5, 'b'), ...games(5, 'w')]).change).toMatchObject({ games: 5, errors: expect.closeTo(100 / 7) });
+  expect(collect([...games(5, 'b'), ...games(5, 'w')]).change).toMatchObject({ games: 5, errors: [0, expect.closeTo(100 / 7)] });
 });
 
 it('compares only games in a row, not those picked for a review', () => {

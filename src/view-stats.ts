@@ -237,7 +237,7 @@ function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => v
   const puzzles = puzzlesFrom(s.games);
   const common = s.motifs.find((m) => m.motif !== 'other' && puzzles.some((p) => motifOf(p.move) === m.motif));
   const target = getItem('target') as Motif;
-  const chosen = target in t.stats.habits && target !== common?.motif;
+  const chosen = target in t.stats.habits;
   const top = chosen ? (s.motifs.find((m) => m.motif === target) ?? { motif: target, count: 0, games: 0 }) : common;
   if (!top) return [h('h2', {}, t.stats.focus), h('p', { class: 'insight' }, insight(s))];
   const seen = (games: Mine[]) => mistakeRate(games, top.motif).toFixed(1);
@@ -269,7 +269,7 @@ function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => v
     ),
     !same.length ? '' : h('button', { class: `btn${stopped || ready ? ' primary' : ''}`, onclick: () => train(top.motif) }, stopped ? `${t.home.goOn}: ${stopped}` : ready ? t.stats.practice(Math.min(SESSION, ready)) : t.stats.early),
     !same.length ? '' : h('p', { class: 'muted' }, [t.stats.plan(same.length, due.length, fresh.length, later.length), !ready && t.stats.nextOne(t.train.returns(loadProgress()[later[0].id].due - today()))].filter(Boolean).join(' ')),
-    chosen && common ? h('p', {}, t.stats.common, ' ', h('button', { class: 'link', onclick: () => pick('') }, t.stats.motifs[common.motif]), '.') : '',
+    chosen && common && common.motif !== target ? h('p', {}, t.stats.common, ' ', h('button', { class: 'link', onclick: () => pick('') }, t.stats.motifs[common.motif]), '.') : '',
   ].filter((x) => typeof x !== 'string');
 }
 
@@ -280,14 +280,12 @@ function insight(s: Stats): string {
   return t.stats.worst(t.stats.where[i.bucket.spot], rate(i.bucket).toFixed(0), s.average.toFixed(0));
 }
 
-const tile = (label: string, value: string, note: string | HTMLElement = '') =>
-  h('div', {}, h('small', {}, label), h('b', {}, value), note instanceof HTMLElement ? note : h('small', {}, note));
+const tile = (label: string, value: string, note = '', more?: HTMLElement) => h('div', {}, h('small', {}, label), h('b', {}, value), h('small', {}, note), more);
 
-/** "+4.1 against the 7 games before"; `good` is the direction that means improvement. */
-function change(by: number, games: number, good: 1 | -1) {
-  const text = `${by > 0 ? '+' : by < 0 ? '−' : ''}${Math.abs(by).toFixed(1)}`;
-  const tone = Math.abs(by) < 0.05 ? '' : by * good > 0 ? 'up' : 'down';
-  return h('small', {}, h('span', { class: tone }, text), ` ${t.stats.against2(games)}`);
+/** "7 games before: 69.9 → latest 7: 69.4", apart from the average over everything; `good` is the direction that means improvement. */
+function halves([before, now]: [number, number], games: number, good: 1 | -1) {
+  const [a, b] = [before, now].map((x) => x.toFixed(1));
+  return h('small', { class: 'halves' }, `${t.stats.before(games)} ${a} → ${t.stats.latest(games)} `, h('span', { class: a === b ? '' : (now - before) * good > 0 ? 'up' : 'down' }, b));
 }
 
 function phaseTiles(s: Stats) {
@@ -307,8 +305,8 @@ function tiles(s: Stats) {
   return h(
     'div',
     { class: 'tiles' },
-    tile(t.stats.accuracy, `${s.accuracy.toFixed(1)}%`, s.change && change(s.change.accuracy, s.change.games, 1)),
-    tile(t.stats.rates, s.average.toFixed(1), s.change && change(s.change.errors, s.change.games, -1)),
+    tile(t.stats.accuracy, `${s.accuracy.toFixed(1)}%`, t.stats.games(s.games.length), s.change && halves(s.change.accuracy, s.change.games, 1)),
+    tile(t.stats.rates, s.average.toFixed(1), t.stats.games(s.games.length), s.change && halves(s.change.errors, s.change.games, -1)),
     tile(t.stats.converted, s.winning.had ? t.stats.ofGames(s.winning.won, s.winning.had) : '–', t.stats.convertedNote),
   );
 }
