@@ -98,8 +98,9 @@ const batch = new Batch(
   },
 );
 let current: View | undefined;
-/** The set on the screen. */
+/** The set on the screen, or the game under review. */
 let training: TrainSet | undefined;
+let viewing = '';
 /** Draws the current screen again, for a language switch. Unset while a game is being analysed. */
 let reopen: (() => void) | undefined;
 
@@ -133,6 +134,7 @@ function show(view: View, tab?: Tab, again?: () => void) {
   current?.destroy?.();
   current = view;
   training = undefined;
+  viewing = '';
   reopen = again;
   main.replaceChildren(view.el);
   drawHeader(tab);
@@ -286,9 +288,17 @@ const tabs = new BroadcastChannel('zevok');
 tabs.onmessage = async ({ data }: MessageEvent<string>) => {
   const r = await loadReview(data);
   if (!r) return;
-  reviews.set(r.game.id, r);
+  const known = reviews.get(data);
+  const same = known && known.nodes === r.nodes && known.side === r.side && known.own === r.own;
+  // Open screens hold on to the review, so it is changed in place.
+  reviews.set(data, known ? Object.assign(known, r) : r);
   loadSets();
-  current?.refresh?.();
+  // What is offered depends on whose moves they are and on the analysis.
+  const affected = !same && (viewing === data || (training && !training.example && !fits(training)));
+  if (!affected || !reopen) return current?.refresh?.();
+  const y = scrollY;
+  redraw(reopen);
+  scrollTo(0, y);
 };
 
 let warned = false;
@@ -297,7 +307,7 @@ let warned = false;
 async function keep(r: Review) {
   const kept = await saveReview(r);
   if (kept) {
-    if (kept !== r) reviews.set(kept.game.id, kept);
+    if (kept !== r) Object.assign(r, kept);
     tabs.postMessage(kept.game.id);
   }
   if (kept || warned) return;
@@ -327,6 +337,7 @@ function showReview(r: Review, ply = 0, example = false, back?: { label: () => s
     () => showReview(r, ply, example, back),
   );
 }
+  viewing = example ? '' : r.game.id;
 
 /** `played`: the side the user named, or null for a game of other people. */
 function openGame(game: Game, played?: Color | null) {

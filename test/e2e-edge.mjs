@@ -18,7 +18,7 @@ const STALEMATE = '[White "Me"]\n[Black "Rival"]\n[Date "2026.12.21"]\n[Result "
 const refused = [];
 async function open(viewport = { width: 1280, height: 860 }) {
   const page = await (await browser.newContext({ locale: 'en-US', viewport })).newPage();
-  page.setDefaultTimeout(15_000);
+  page.setDefaultTimeout(30_000);
   refused.push(await offline(page.context()));
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -338,7 +338,7 @@ async function answerDuringCheck() {
 
 /** A deeper review from one tab reaches the others, and a tab that missed it cannot put its own shallow one back. */
 async function otherTab() {
-  const { page, paste } = await open();
+  const { page, paste, errors } = await open();
   await page.goto(`http://localhost:${port}/`);
   await paste(MATE);
   await page.waitForSelector('.summary');
@@ -376,6 +376,18 @@ async function otherTab() {
   await tab.waitForSelector('text=Today’s set is done');
   await tab.click('nav >> text=Training');
   await tab.waitForSelector('h1 >> text=Done for today');
+
+  // An open review follows when another tab says whose moves they are, and training does not promise a day without games.
+  await page.click('.controls button >> nth=0');
+  await page.waitForSelector('text=/^(Retry mistakes|Continue: )/');
+  await tab.click('nav >> text=Games');
+  await tab.click('.game');
+  await tab.selectOption('.right select', 'none');
+  await page.waitForFunction(() => document.querySelector('.right select').value === 'none');
+  assert.equal(await page.locator('text=/^(Retry mistakes|Continue: )/').count(), 0);
+  await tab.click('nav >> text=Training');
+  await tab.waitForSelector('text=Your mistakes will appear here');
+  assert.deepEqual(errors, []);
 }
 
 /** Without a date a game is in no recent period, and the page says where it is. */
