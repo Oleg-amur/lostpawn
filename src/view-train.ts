@@ -163,8 +163,9 @@ function restored(c: Current): Current {
 }
 
 function makeTry(p: Puzzle, uci: string, san: string, after: Score, rest: string[]): Try {
-  const loss = Math.max(0, winFor(p.move.before, p.move.color) - winFor(after, p.move.color));
-  return { uci, san, cls: byLoss(loss), loss, after, line: [san, ...rest] };
+  const left = winFor(after, p.move.color);
+  const loss = Math.max(0, winFor(p.move.before, p.move.color) - left);
+  return { uci, san, cls: byLoss(loss, left), loss, after, line: [san, ...rest] };
 }
 
 /** Adds a move to the list, strongest first. */

@@ -4,7 +4,7 @@ import { parseInfo } from '../src/engine';
 import { beside, chatPrompt, drift, explain, leadsTo, proof, why } from '../src/explain';
 import { movesText, reviewPgn } from '../src/export';
 import { setLang } from '../src/i18n';
-import { bestCapture, buildReview, classify, epd, findMotifs, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
+import { bestCapture, buildReview, classify, epd, findMotifs, judgeTry, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
 import { asSaved, formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
 import type { Line, ReviewedMove, Score } from '../src/types';
 import { CLUB, OPERA } from './games';
@@ -65,6 +65,31 @@ describe('classify', () => {
     expect(grade(start, 'e4', [line(30, 'e2e4'), line(25, 'd2d4')], cp(30))).toBe('best');
     // Another mate just as near makes the queen a detour.
     expect(grade(opera, 'Qb8+', [mate, { ...mate, pv: ['b3b7'] }], { type: 'mate', v: 1 })).toBe('best');
+  });
+  // Three moves of one game that chess.com grades as well: brilliant, no praise, mistake.
+  it('praises a rook given up for a guarded bishop, though a knight hung elsewhere all along', () => {
+    const fen = '3r2k1/2q2ppp/p2b4/1p6/8/1BP2Q1P/PP3nP1/3RR1K1 w - - 0 22';
+    expect(grade(fen, 'Rxd6', [line(786, 'd1d6'), line(654, 'f3f2')], cp(786))).toBe('brilliant');
+    // Winning as easily without it, or with another move just as strong, it was not needed.
+    expect(grade(fen, 'Rxd6', [line(1200, 'd1d6'), line(900, 'f3f2')], cp(1200))).toBe('best');
+    expect(grade(fen, 'Rxd6', [line(654, 'f3f2'), line(650, 'd1d6')], cp(650))).toBe('excellent');
+  });
+  it('does not praise a bishop for stepping to its only safe square', () => {
+    expect(grade('r1bq1rk1/5ppp/p1nb1n2/1p2p3/B7/2N2N1P/PPPP1PP1/R1BQ1RK1 w - - 0 10', 'Bb3', [line(-60, 'a4b3'), line(-437, 'c3b5')], cp(-60))).toBe('best');
+  });
+  it('calls it a mistake, not a blunder, while the mover still stands better', () => {
+    const fen = 'r2qr1k1/5ppp/p1nb4/1p6/4b3/1B3N1P/PPP2PP1/R1BQR1K1 w - - 0 15';
+    expect(grade(fen, 'Bg5', [line(430, 'f3g5')], cp(119))).toBe('mistake');
+    expect(grade(fen, 'Bg5', [line(430, 'f3g5')], cp(20))).toBe('blunder');
+    expect(grade(fen, 'Bg5', [line(1000, 'f3g5')], cp(119))).toBe('blunder');
+  });
+  it('grades a move tried on the board', () => {
+    const move = new Chess(start).move('e4');
+    expect(judgeTry(move, 1, [line(30, 'e2e4', 'e7e5'), line(28, 'd2d4')], [line(10, 'c7c5')])).toMatchObject({ cls: 'best', loss: 0, after: cp(10), replyLine: ['c5'] });
+    expect(judgeTry(move, 1, [line(200, 'd2d4')], [line(-200, 'c7c5')])).toMatchObject({ cls: 'blunder', best: { san: 'd4' } });
+    // Better than anything the first search saw.
+    expect(judgeTry(move, 1, [line(0, 'd2d4')], [line(200, 'c7c5')]).cls).toBe('great');
+    expect(judgeTry(move, 1, [line(0, 'd2d4')], [line(-60, 'c7c5')], undefined, 'King\'s Pawn')).toMatchObject({ cls: 'book', opening: "King's Pawn" });
   });
   it('does not praise a rook given up in a game that is won anyway', () => {
     // From a real game: queen and rook against a pawn, and a long mate after the rook takes it.

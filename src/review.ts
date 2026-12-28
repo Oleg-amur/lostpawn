@@ -210,13 +210,26 @@ export function toSan(fen: string, pv: string[], max = 6): string[] {
   return out;
 }
 
+/** The same line as the engine writes it. */
+export function toUci(fen: string, sans: string[]): string[] {
+  const chess = new Chess(fen);
+  return sans.map((san) => chess.move(san).lan);
+}
+
 // ---------- classification ----------
 
 /** Bump when the rules below change: saved reviews are regraded on load. */
-export const RULES = 5;
+export const RULES = 6;
 
-/** Standing this well without the sacrifice (about +5) means it was not needed. */
+/** Standing this well (about +5) the game is won. */
 const WON = 86;
+
+/** With this much (about +7.5) without the sacrifice it was not needed, even as the best move. */
+const EASY = 94;
+
+/** Still better than this (about +0.5) after the move: a mistake that threw away less than `GIFT` is no blunder yet. */
+const BETTER = 55;
+const GIFT = 30;
 
 /** In a won game only a short mating attack is worth praise; a longer mate is just winning. */
 const SHORT_MATE = 5;
@@ -224,31 +237,32 @@ const SHORT_MATE = 5;
 /** The book also names traps. A move that loses this much is a blunder there too; dubious gambits lose 5-15. */
 const TRAP = 20;
 
-/** Whether the opponent already wins this piece and no move of it helps. */
-function trapped(fen: string, sq: Square): boolean {
+/** The moves of a piece the opponent already wins that lose less than `price`; null when it is not in danger. */
+function escapes(fen: string, sq: Square, price: number): Move[] | null {
   const chess = new Chess(fen);
   const piece = chess.get(sq);
-  if (!piece) return false;
+  if (!piece) return null;
   // Ask what the opponent could take if it were their move now.
   let threatened: number;
   try {
     threatened = exchange(new Chess(passed(fen)), sq);
   } catch {
-    return false; // The opponent's king would be in check: not a position to ask this in.
+    return null; // The opponent's king would be in check: not a position to ask this in.
   }
-  if (threatened < 2) return false;
-  return chess.moves({ square: sq, verbose: true }).every((m) => {
+  if (threatened < 2) return null;
+  return chess.moves({ square: sq, verbose: true }).filter((m) => {
     const taken = m.captured ? VALUE[m.captured] : 0;
     chess.move(m);
     const lost = exchange(chess, m.to);
     chess.undo();
-    return lost - taken >= 2;
+    return lost - taken < price;
   });
 }
 
 /**
  * The piece a move really gives up, if any. A piece that can be taken is not a sacrifice when
  * taking it loses as much elsewhere, when it was lost anyway, or when the move merely answers a check.
+ * What could be won before the move as well pays for nothing: giving up a piece for it is a choice.
  */
 export function sacrifice(m: { fenBefore: string; fenAfter: string; uci: string }): { piece: PieceSymbol; square: Square } | null {
   const before = new Chess(m.fenBefore);
@@ -257,18 +271,26 @@ export function sacrifice(m: { fenBefore: string; fenAfter: string; uci: string 
   if (move.promotion) return null;
   const won = move.captured ? VALUE[move.captured] : 0;
 
+  /** What the mover then wins back. A piece that hung before the move just as well is no part of it. */
+  const back = (fen: string) => {
+    const { gain, move: next } = bestCapture(fen);
+    if (!next || next.to === move.to) return gain;
+    const hung = new Chess(m.fenBefore);
+    const same = hung.get(next.to)?.type === next.captured && hung.get(next.to)?.color !== next.color;
+    return same ? Math.max(0, gain - exchange(hung, next.to)) : gain;
+  };
   const chess = new Chess(m.fenAfter);
   let best: { piece: PieceSymbol; square: Square; net: number } | null = null;
   for (const take of chess.moves({ verbose: true })) {
     if (!take.captured || take.captured === 'p') continue;
     const taken = VALUE[take.captured];
     if (taken - won < 2) continue;
-    const net = taken - won - bestCapture(take.after).gain;
+    const net = taken - won - back(take.after);
     if (net >= 2 && net > (best?.net ?? 0)) best = { piece: take.captured, square: take.to, net };
   }
   if (!best) return null;
   const from = best.square === move.to ? move.from : best.square;
-  return trapped(m.fenBefore, from) ? null : { piece: best.piece, square: best.square };
+  return escapes(m.fenBefore, from, 2)?.length === 0 ? null : { piece: best.piece, square: best.square };
 }
 
 type Gradable = Omit<ReviewedMove, 'cls' | 'accuracy' | 'bestLine' | 'replyLine'>;
@@ -292,7 +314,7 @@ export function classify(m: Gradable, prev?: { loss: number; uci: string; fenBef
       const without = isBest ? second : before;
       // Holding a draw is only worth it when nothing else held it.
       const matters = after >= 55 || after - without >= 5;
-      if (given && matters && without < WON) return 'brilliant';
+      if (given && matters && without < (isBest ? EASY : WON)) return 'brilliant';
       // Giving up the moved rook or queen for a quick mate counts in a won game too, unless the
       // game was about to end just as quickly without it.
       const other = isBest ? m.alt : m.before;
@@ -305,19 +327,22 @@ export function classify(m: Gradable, prev?: { loss: number; uci: string; fenBef
       const taken = prev && new Chess(prev.fenBefore).move(prev.uci);
       const recapture = move.captured && taken?.captured && taken.to === move.to;
       const obvious = move.captured && captureGain(new Chess(m.fenBefore), move).gain > 0;
-      if (!recapture && !obvious) return 'great';
+      // An attacked piece that steps to the only safe square finds nothing.
+      const flees = !move.captured && !/[+#]/.test(move.san) && escapes(m.fenBefore, move.from, 1)?.length === 1;
+      if (!recapture && !obvious && !flees) return 'great';
     }
     return isBest ? 'best' : 'excellent';
   }
 
   // Miss: the opponent has just slipped and the chance went by, but nothing was lost.
   if (m.loss >= 10 && prev && prev.loss >= 10 && after >= 45) return 'miss';
-  return byLoss(m.loss);
+  return byLoss(m.loss, after);
 }
 
-/** The grade a move gets for its loss alone. */
-export function byLoss(loss: number): Cls {
-  return loss < 2 ? 'excellent' : loss < 5 ? 'good' : loss < 10 ? 'inaccuracy' : loss < 20 ? 'mistake' : 'blunder';
+/** The grade a move gets for what it lost and what is left, both in win probability. */
+export function byLoss(loss: number, left: number): Cls {
+  if (loss >= 20) return left >= BETTER && loss < GIFT ? 'mistake' : 'blunder';
+  return loss < 2 ? 'excellent' : loss < 5 ? 'good' : loss < 10 ? 'inaccuracy' : 'mistake';
 }
 
 /** Whether something read from a file is a score. */
@@ -492,6 +517,44 @@ export function reconcile(moves: { lan: string; color: string }[], evals: Line[]
 /** Moves kept of every engine line: enough to see what a mistake costs a few moves later. */
 const LINE = 10;
 
+/** Grades a move from the search before it and the one after it. `known`: its name in the book, as long as the game follows it. */
+function judge(move: Move, ply: number, lines: Line[], next: Line[], prev?: ReviewedMove, known?: string, clock?: string): ReviewedMove {
+  const color = move.color as Color;
+  const after = next[0].score;
+  const best = lines[0].pv[0];
+  const loss = best === move.lan ? 0 : Math.max(0, winFor(lines[0].score, color) - winFor(after, color));
+  const book = known !== undefined && loss < TRAP;
+  const bestLine = toSan(move.before, lines[0].pv, LINE);
+  const graded = {
+    ply,
+    color,
+    san: move.san,
+    uci: move.lan,
+    fenBefore: move.before,
+    fenAfter: move.after,
+    clock,
+    loss,
+    before: lines[0].score,
+    after,
+    best: best ? { uci: best, san: bestLine[0] } : undefined,
+    alt: lines[1]?.score,
+    opening: (book && known) || undefined,
+  };
+  return {
+    ...graded,
+    cls: book ? 'book' : classify(graded, prev),
+    accuracy: moveAccuracy(loss),
+    bestLine,
+    replyLine: toSan(move.after, next[0].pv, LINE),
+  };
+}
+
+/** Grades a move tried on the board. The two searches are separate, so the engine's own choice stays the best move whatever the second one says. */
+export function judgeTry(move: Move, ply: number, lines: Line[], next: Line[], prev?: ReviewedMove, known?: string): ReviewedMove {
+  const own = lines[0].pv[0] === move.lan;
+  return judge(move, ply, own ? [{ ...lines[0], score: next[0].score }, ...lines.slice(1)] : reconcile([move], [lines, next])[0], next, prev, known);
+}
+
 export function buildReview(
   game: Game,
   prepared: Prepared,
@@ -508,40 +571,12 @@ export function buildReview(
   let bookOpen = true;
 
   moves.forEach((move, i) => {
-    const color = move.color as Color;
-    const lines = evals[i];
-    const after = evals[i + 1][0].score;
-    const isBest = lines[0].pv[0] === move.lan;
-    const loss = isBest ? 0 : Math.max(0, winFor(lines[0].score, color) - winFor(after, color));
-
     const known = book[epd(move.after)];
     bookOpen &&= known !== undefined;
     if (bookOpen && known) opening = known;
-    bookOpen &&= loss < TRAP;
-
-    const bestLine = toSan(move.before, lines[0].pv, LINE);
-    const graded = {
-      ply: i + 1,
-      color,
-      san: move.san,
-      uci: move.lan,
-      fenBefore: move.before,
-      fenAfter: move.after,
-      clock: clocks[i],
-      loss,
-      before: lines[0].score,
-      after,
-      best: lines[0].pv[0] ? { uci: lines[0].pv[0], san: bestLine[0] } : undefined,
-      alt: lines[1]?.score,
-      opening: bookOpen && known ? known : undefined,
-    };
-    reviewed.push({
-      ...graded,
-      cls: bookOpen ? 'book' : classify(graded, reviewed[i - 1]),
-      accuracy: moveAccuracy(loss),
-      bestLine,
-      replyLine: toSan(move.after, evals[i + 1][0].pv, LINE),
-    });
+    const m = judge(move, i + 1, evals[i], evals[i + 1], reviewed[i - 1], bookOpen ? known : undefined, clocks[i]);
+    bookOpen = m.cls === 'book';
+    reviewed.push(m);
   });
 
   const accuracies = reviewed.map((m) => m.accuracy);
@@ -565,7 +600,7 @@ export function buildReview(
 export const isError = (c: Cls) => c === 'mistake' || c === 'miss' || c === 'blunder';
 
 /** "12.Nf3" for White, "12...Nf6" for Black. Uses the FEN counter, so custom starts work too. */
-export function numbered(m: ReviewedMove): string {
+export function numbered(m: Pick<ReviewedMove, 'fenBefore' | 'san'> & { color: string }): string {
   const n = m.fenBefore.split(' ')[5];
   return `${n}${m.color === 'w' ? '.' : '...'}${m.san}`;
 }

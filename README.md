@@ -24,14 +24,14 @@ Engine scores become win probability (the Lichess curve). A move loses the diffe
 |---|---|
 | Best | the engine's first choice |
 | Excellent / Good | loses under 2 / under 5 |
-| Inaccuracy / Mistake / Blunder | loses 5–10 / 10–20 / 20 or more |
+| Inaccuracy / Mistake / Blunder | loses 5–10 / 10–20 / 20 or more. A loss of 20–30 stays a mistake while the player is still better (about +0.5 or more) |
 | Miss | loses 10 or more right after the opponent's own mistake, without ending up worse |
-| Great | the best move when the second best loses 15 or more, except obvious captures and answers to a check |
-| Brilliant | best or nearly best, really gives up a piece, does not leave you worse, and you were not already winning (about +5) without it. Two limits: giving up the moved rook or queen for mate in 5 or less also counts in a won game, unless mate was as near without it, and a sacrifice that only keeps a draw counts when other moves lose it |
+| Great | the best move when the second best loses 15 or more, except obvious captures, answers to a check and an attacked piece stepping to its only safe square |
+| Brilliant | best or nearly best, really gives up a piece, does not leave you worse, and you were not already winning without it (about +7.5 for the best move, +5 for one of several good ones). Two limits: giving up the moved rook or queen for mate in 5 or less also counts in a won game, unless mate was as near without it, and a sacrifice that only keeps a draw counts when other moves lose it |
 
 Opening moves from the book are labelled Book unless they lose 20 or more: the book also names traps.
 
-A piece does not count as given up when taking it loses as much elsewhere, when it was lost anyway, or when the move answers a check. The rules are in `classify` and `sacrifice` in `src/review.ts`; bump `RULES` after changing them so that saved reviews are regraded.
+A piece does not count as given up when taking it loses as much elsewhere (a piece that already hung before the move does not count here), when it was lost anyway, or when the move answers a check. The rules are in `classify` and `sacrifice` in `src/review.ts`; bump `RULES` after changing them so that saved reviews are regraded.
 
 ## Training
 
