@@ -455,6 +455,8 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open']) {
     ...ticks.map((v) => h('span', { class: 'tick', style: `top:${y(v)}%` }, h('small', {}, `${v}%`))),
     plot,
     ...values.map((v, i) => h('i', { class: 'dot', style: `left:${x(i)}%;top:${y(v)}%` })),
+    // Where the average begins, also when no line follows.
+    ...average.map((v, i) => (v === undefined || average[i - 1] !== undefined ? '' : h('i', { class: 'mean', style: `left:${x(i)}%;top:${y(v)}%` }))),
     cross,
     tip,
   );
@@ -486,12 +488,13 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open']) {
   area.addEventListener('click', (e) => {
     pick(nearest(e));
     const { review, side } = games[at];
+    const mean = average[at];
     if ((e as PointerEvent).pointerType !== 'touch') return open(review);
     // Under a finger the tip is hard to read, let alone to press: the game stands under the chart.
     hide();
     cross.hidden = false;
     chosen.replaceChildren(
-      h('span', {}, [formatDate(review.game.date), t.stats.against(side === 'w' ? review.game.black : review.game.white), `${values[at].toFixed(1)}%`].filter(Boolean).join(', ')),
+      h('span', {}, [formatDate(review.game.date), t.stats.against(side === 'w' ? review.game.black : review.game.white), `${values[at].toFixed(1)}%`, mean !== undefined && t.stats.average(mean.toFixed(1))].filter(Boolean).join(', ')),
       h('button', { class: 'btn', onclick: () => open(review) }, t.stats.openGame),
     );
   });

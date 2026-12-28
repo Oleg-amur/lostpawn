@@ -211,6 +211,7 @@ button.bar:hover span:first-child { text-decoration: underline; text-underline-o
 .plot .tick small { position: absolute; right: 100%; margin-right: .5rem; translate: 0 -50%; font-size: .75rem; }
 .plot .dot { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--series); opacity: .55; }
 .plot:not(:has(path)) .dot { opacity: 1; }
+.plot .mean { position: absolute; width: 9px; height: 9px; margin: -4.5px; rotate: 45deg; background: var(--series); }
 .plot .cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); }
 .tip { position: absolute; top: 0; margin-left: .5rem; display: grid; padding: .5rem .75rem; border-radius: 6px; background: var(--raised); white-space: nowrap; pointer-events: none; z-index: 1; font-size: .875rem; }
 .tip.left { translate: calc(-100% - 1rem); }

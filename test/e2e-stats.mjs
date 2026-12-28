@@ -99,6 +99,21 @@ try {
 
   await page.click('.brilliants button');
   await page.waitForSelector('text=Brilliant');
+  // Whether a mistake was made in a game already lost, and so is not trained, depends on the engine: here none was.
+  await page.evaluate(() => new Promise((done) => {
+    const open = indexedDB.open('zevok');
+    open.onsuccess = () => {
+      const store = open.result.transaction('reviews', 'readwrite').objectStore('reviews');
+      store.getAll().onsuccess = (e) => {
+        for (const r of e.target.result) {
+          for (const m of r.moves) if (m.color === 'w' && m.before.type === 'cp' && m.before.v < 0) m.before.v = 0;
+          store.put(r);
+        }
+        store.transaction.oncomplete = done;
+      };
+    };
+  }));
+  await page.reload();
   await page.click('nav >> text=Statistics');
   await page.click('text=All kinds of mistakes');
   // The chosen kind is what to work on, and it stays that even when it no longer happens.
