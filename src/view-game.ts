@@ -40,6 +40,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   let engine: Engine | undefined;
   let request = 0;
   let drawn = false;
+  /** On the way through the moments a mistake is shown from the position where it was made; stepping through the game shows the move. */
+  let guided = true;
 
   const board = new Board(r.side, onBoardMove);
   const bar = h('div', { class: 'evalbar', role: 'img' }, h('span'));
@@ -56,7 +58,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
 
   // ---------- navigation ----------
 
-  function go(to: number) {
+  function go(to: number, asMoment = false) {
+    guided = asMoment;
     variation = demo = null;
     ply = Math.max(0, Math.min(r.moves.length, to));
     actions.moved(ply);
@@ -70,7 +73,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       if (at >= 0 && at <= sansOf(demo.kind).length) return showDemo(demo.kind, at);
       return go(at > 0 ? ply + 1 : ply - 1);
     }
-    if (!variation) return go(ply + delta);
+    if (!variation) return go(atChoice() && delta > 0 ? ply : ply + delta);
     if (delta > 0) return;
     variation.sans.pop();
     if (!variation.sans.length) return go(ply);
@@ -114,11 +117,11 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     render();
   }
 
-  /** Two arrows to one square say nothing once a piece stands there, so such a move is shown from the position before it. */
-  const sameTarget = (m?: ReviewedMove) => !!m && hasBetter(m) && m.best!.uci.slice(2, 4) === m.uci.slice(2, 4);
+  /** The board stands at the position before the mistake, with both moves as arrows. */
+  const atChoice = () => guided && !variation && !demo && ply > 0 && isError(r.moves[ply - 1].cls) && hasBetter(r.moves[ply - 1]);
 
   function onBoardMove(uci: string) {
-    if (!demo && !variation && sameTarget(r.moves[ply - 1])) variation = { base: ply - 1, sans: [] };
+    if (atChoice()) variation = { base: ply - 1, sans: [] };
     if (demo) variation = { base: ply - 1, sans: sansOf(demo.kind).slice(0, demo.at) };
     if (!variation && r.moves[ply]?.uci === uci) return go(ply + 1);
     const line = variation ?? { base: ply, sans: [] };
@@ -190,14 +193,15 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const f = isError(m.cls) && m.replyLine.length ? findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] }) : {};
     const punish = f.lost || f.forked || f.allowedMate ? new Chess(m.fenAfter).move(m.replyLine[0]).lan : undefined;
     const reply = punish ?? (isError(m.cls) && !f.missedMate && !f.missedCapture && !f.missedFork ? answerThreat(m)?.uci : undefined);
-    if (sameTarget(m)) {
+    if (atChoice()) {
       setEvalBar(bar, m.before, flipped);
       board.show({ fen: m.fenBefore, arrow: m.best!.uci, threat: m.uci });
     } else board.show({
       fen: m.fenAfter,
       last: m.uci,
       cls: m.cls,
-      arrow: better ? m.best!.uci : undefined,
+      // An arrow to a square that is taken by now would say nothing.
+      arrow: better && m.best!.uci.slice(2, 4) !== m.uci.slice(2, 4) ? m.best!.uci : undefined,
       ghost: moved ? new Chess(m.fenBefore).get(m.uci.slice(0, 2) as Square)?.type : undefined,
       threat: reply,
     });
@@ -215,7 +219,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         at < 0 ? '' : h('small', {}, t.game.moment(at + 1, moments.length)),
       ),
       h('p', {}, m.replyLine.length ? why(m) : explain(m)),
-      h('div', { class: 'lines' }, m.replyLine.length ? replay('played', t.game.played, points.played) : '', better ? replay('better', t.game.better, points.better) : '', h('button', { class: 'link undo', hidden: true, title: t.game.undo(numbered(m)), onclick: () => go(ply) }, h('span', {}, t.game.undo(numbered(m))))),
+      h('div', { class: 'lines' }, m.replyLine.length ? replay('played', t.game.played, points.played) : '', better ? replay('better', t.game.better, points.better) : '', h('button', { class: 'link undo', hidden: true, title: t.game.undo(numbered(m)), onclick: () => go(ply, guided) }, h('span', {}, t.game.undo(numbered(m))))),
       // The numbers stand next to the lines.
       m.replyLine.length && (isError(m.cls) || m.cls === 'inaccuracy') && concrete(m) && sameSide(m) ? h('p', { class: 'muted' }, shift(m.before, m.after, false)) : '',
       onward(),
@@ -276,7 +280,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h('div', { class: 'verdict' }, h('b', {}, t.game.line), score),
       h('p', { class: 'played' }, v.sans.join(' ')),
       next,
-      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => go(ply) }, t.game.back)),
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => go(ply, guided) }, t.game.back)),
     );
     const over = finished(chess);
     if (over) {
@@ -346,7 +350,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         const about = isError(m.cls) && idea(m);
         return h(
           'button',
-          { onclick: () => go(m.ply) },
+          { onclick: () => go(m.ply, true) },
           badge(m.cls, false),
           h('b', {}, numbered(m)),
           h('span', {}, motif !== 'other' ? t.stats.motifs[motif] : about ? t.game.ideas[about] : isError(m.cls) ? t.game.drifts[drift(m)] : t.cls[m.cls]),
@@ -371,7 +375,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   }
 
   const exampleNote = () => h('p', { class: 'muted example' }, t.game.example);
-  const jumpTo = (m: ReviewedMove) => h('button', { class: 'link', onclick: () => go(m.ply) }, numbered(m));
+  const jumpTo = (m: ReviewedMove) => h('button', { class: 'link', onclick: () => go(m.ply, true) }, numbered(m));
 
   /** How the opening went, and what the user could have done better in it. */
   function openingPart() {
@@ -462,7 +466,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
 
   function nextMoment(dir: 1 | -1) {
     const target = dir > 0 ? moments.find((m) => m.ply > ply) : moments.findLast((m) => m.ply < ply);
-    go(target ? target.ply : dir > 0 ? r.moves.length : 0);
+    go(target ? target.ply : dir > 0 ? r.moves.length : 0, true);
   }
 
   function drawMoves() {
@@ -518,7 +522,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   );
   side.value = r.own === false ? 'none' : r.side;
 
-  const position = () => (demo ? shownFen : variation ? play(variation).fen() : ply ? r.moves[ply - 1][sameTarget(r.moves[ply - 1]) ? 'fenBefore' : 'fenAfter'] : r.startFen);
+  const position = () => (demo ? shownFen : variation ? play(variation).fen() : ply ? r.moves[ply - 1][atChoice() ? 'fenBefore' : 'fenAfter'] : r.startFen);
   const copyItem = ([name, note]: string[], text: () => string) =>
     h(
       'button',
@@ -601,7 +605,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       ArrowUp: () => nextMoment(-1),
       Home: () => go(0),
       End: () => go(r.moves.length),
-      Escape: () => (copyMenu.open ? (copyMenu.open = false) : (variation || demo) && go(ply)),
+      Escape: () => (copyMenu.open ? (copyMenu.open = false) : (variation || demo) && go(ply, guided)),
     }[e.key];
     if (!act) return;
     e.preventDefault();
