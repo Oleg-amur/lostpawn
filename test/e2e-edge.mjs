@@ -220,7 +220,7 @@ async function example() {
   await page.click('.coach >> text=Next moment');
   await page.click('.coach >> text=Retry mistakes');
   for (let n = await page.locator('.dots li').count(); n; n--) {
-    await page.click('text=Show the answer');
+    await page.click('text=Show answer');
     await page.click('.train .btn.primary');
   }
   await shot('example-end');
@@ -271,7 +271,7 @@ async function repetition() {
   await page.click('text=Retry mistakes');
   const count = await page.locator('.dots li').count();
   for (let i = 0; i < count; i++) {
-    await page.click('text=Show the answer');
+    await page.click('text=Show answer');
     await page.click('.train .btn.primary');
   }
   // Going over them again the same day changes nothing in the schedule.
@@ -280,7 +280,7 @@ async function repetition() {
   await page.waitForSelector('.outcomes >> text=returns tomorrow');
   await page.click('text=/^Retry \\d for practice/');
   for (let i = 0; i < count; i++) {
-    await page.click('text=Show the answer');
+    await page.click('text=Show answer');
     await page.click('.train .btn.primary');
   }
   assert.equal(await saved(), before);
@@ -306,7 +306,7 @@ async function repetition() {
   await page.waitForSelector('text=/^Yes, /');
   await page.click('.train .btn.primary');
   for (let i = 1; i < count; i++) {
-    await page.click('text=Show the answer');
+    await page.click('text=Show answer');
     await page.click('.train .btn.primary');
   }
   await page.waitForSelector(`text=/^Remembered without help: 1 of ${count} /`);
@@ -328,7 +328,7 @@ async function answerDuringCheck() {
   await click(0, 2);
   await click(0, 3);
   await page.waitForSelector('text=Checking a3');
-  await page.click('text=Show the answer');
+  await page.click('text=Show answer');
   const answer = await page.textContent('.feedback');
   assert.match(answer, /^The answer is/);
   release();
@@ -369,7 +369,7 @@ async function otherTab() {
   await tab.selectOption('.right select', 'w');
   await tab.click('nav >> text=Training');
   for (let n = await tab.locator('.dots li').count(); n; n--) {
-    await tab.click('text=Show the answer');
+    await tab.click('text=Show answer');
     await tab.click('.train .btn.primary');
   }
   await tab.click('nav >> text=Games');
@@ -501,12 +501,12 @@ async function hint() {
   await page.click('.summary >> text=/^Continue: position 1 of/');
   await page.waitForSelector('.dots');
   await page.evaluate(() => { window.setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }; });
-  await page.click('text=Show the answer');
+  await page.click('text=Show answer');
   await page.waitForSelector('text=did not save your training progress');
   // The summary promises no return day for what was not saved, and saves it when there is room again.
   for (let n = await page.locator('.dots li').count(); n > 1; n--) {
     await page.click('.train .btn.primary');
-    await page.click('text=Show the answer');
+    await page.click('text=Show answer');
   }
   await page.click('.train .btn.primary');
   await page.waitForSelector('.outcomes >> text=not saved');

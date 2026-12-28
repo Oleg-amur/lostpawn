@@ -148,12 +148,15 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     assert.ok(await page.locator('.way').evaluate((b) => [...b.children].every((x) => x.hidden || (x.scrollWidth <= x.clientWidth && x.getBoundingClientRect().right <= 320))), code);
   }
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.locator('.try .line button').first().click();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 568);
   await page.setViewportSize(size);
   await page.keyboard.press('ArrowLeft');
   assert.equal(await page.locator('.try [aria-current]').count(), 0);
   await moveOnBoard('g2', 'g4');
   await page.waitForSelector('text=That is the move from the game');
-  await page.click('text=Show the answer');
+  await page.click('text=Show answer');
   await page.waitForSelector('text=The answer is');
   const [best] = await tries();
   assert.equal(await current(), `${best} 1`);
@@ -170,7 +173,7 @@ try {
   await shot('train-answer');
   // The end of the session says how it went and what comes next.
   for (let i = 0; i < 6 && !(await page.locator('.train.over').count()); i++) {
-    if (await page.locator('text=Show the answer').count()) await page.click('text=Show the answer');
+    if (await page.locator('text=Show answer').count()) await page.click('text=Show answer');
     await page.click('.train .btn.primary');
   }
   await page.waitForSelector('text=/^On your own: 0 of \\d$/');

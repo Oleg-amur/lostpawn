@@ -269,6 +269,7 @@ export const ru: Messages = {
     next: 'Дальше',
     answer: (san) => `Ответ: ${san}.`,
     another: 'Другой ход',
+    toPuzzle: 'К задаче',
     more: 'Другие сильные ходы',
     fromGame: 'ход из партии',
     top: 'выбор движка',

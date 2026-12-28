@@ -129,6 +129,7 @@ export function unpackSession(data: ReturnType<typeof packSession>, reviews: Map
   );
   // A deeper analysis may have cleared a move that is still to come.
   const puzzles = [...found.values()].filter(({ move }, i) => i < data.outcomes.length || teaches(move));
+  const kept = new Map(puzzles.map((x) => [x.id, x]));
   const p = puzzles[data.outcomes.length];
   const same = p?.id === data.puzzles[data.outcomes.length];
   return {
@@ -418,7 +419,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     const search = () => [
       c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c), 'hint'),
       btn(t.train.show, () => reveal(c)),
-      h('button', { class: 'btn back', hidden: true, onclick: again }, t.train.another),
+      h('button', { class: 'btn back', hidden: true, onclick: again }, t.train.toPuzzle),
     ];
     bar.replaceChildren(...(open ? search().filter((b) => b !== null) : [btn(t.train.another, again), goOn()]));
     panel.scrollTop = 0;

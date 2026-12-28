@@ -269,6 +269,7 @@ export const uk: Messages = {
     next: 'Далі',
     answer: (san) => `Відповідь: ${san}.`,
     another: 'Інший хід',
+    toPuzzle: 'До задачі',
     more: 'Інші сильні ходи',
     fromGame: 'хід із партії',
     top: 'вибір рушія',
