@@ -181,7 +181,7 @@ export const en = {
     mate: 'Checkmate.',
     book: 'A book move.',
     forced: 'The only legal move.',
-    gives: (p: PieceSymbol) => `Gives up the ${piece[p]}, and the position justifies it.`,
+    gives: (p: PieceSymbol, standing: string) => `Gives up the ${piece[p]}, and by the engine’s evaluation ${standing}.`,
     givesForMate: (p: PieceSymbol, n: number) => `Gives up the ${piece[p]} for a forced mate in ${n}.`,
     great: 'The only strong move here.',
     greatAlt: (score: string) => `The only strong move: the next best is already ${score}.`,

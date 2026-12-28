@@ -176,7 +176,7 @@ export const uk: Messages = {
     mate: 'Мат.',
     book: 'Теоретичний хід.',
     forced: 'Єдиний можливий хід.',
-    gives: (p) => `Віддає ${piece[p]}, і позиція це виправдовує.`,
+    gives: (p, standing) => `Віддає ${piece[p]}, і за оцінкою рушія ${standing}.`,
     givesForMate: (p, n) => `Віддає ${piece[p]}, а натомість форсований мат у ${n}.`,
     great: 'Єдиний сильний хід.',
     greatAlt: (score) => `Єдиний сильний хід: наступний за силою вже ${score}.`,

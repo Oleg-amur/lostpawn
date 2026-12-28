@@ -250,6 +250,13 @@ describe('games', () => {
     expect(explain(back)).not.toContain('takes back');
     expect(explain({ ...back, replyLine: ['Nxf6'] })).toContain('gxf6 wins nothing: Nxf6 takes back.');
   });
+  it('does not blame a capture when both lines end with the same balance', () => {
+    const fenBefore = 'rnbqkb1r/pppp1ppp/5n2/4p3/4P1P1/8/PPPP1P1P/RNBQKBNR w KQkq - 0 3';
+    const m = { color: 'w', san: 'Na3', uci: 'b1a3', fenBefore, fenAfter: 'rnbqkb1r/pppp1ppp/5n2/4p3/4P1P1/N7/PPPP1P1P/R1BQKBNR b KQkq - 1 3', before: cp(-160), after: cp(-480), bestSan: 'Nc3', reply: 'Nxe4', replyLine: ['Nxe4', 'd3', 'Nf6'] };
+    const lost = (...bestLine: string[]) => findMotifs({ ...m, bestLine } as unknown as Parameters<typeof findMotifs>[0]).lost;
+    expect(lost('Nc3', 'Bb4', 'a3')).toBe('p');
+    expect(lost('h3', 'Nxe4', 'd3', 'Nf6')).toBeUndefined();
+  });
   it('does not call a piece won when the line gives it back', () => {
     // White takes the knight on d5, Black then takes the one on f7: an even trade.
     const fenBefore = 'rnb1k2r/ppppbNpp/5q2/3np3/2B5/8/PPPP1PPP/RNBQK2R w KQkq - 0 7';
@@ -267,9 +274,9 @@ describe('games', () => {
     };
     const club = 'r2q1rk1/pp3pb1/2pp2pp/2nPp3/2P2P2/4B2P/PP2B1P1/R2Q1RK1 b - - 0 16';
     expect(say(club, 'e5f4', ['exf4', 'Bxf4', 'Qb6', 'Kh2', 'Qxb2', 'Rb1'], -160, 0)).toBe(
-      'Wins a pawn, by Qxb2. exf4 threatens to take the bishop: fxe3. Then: Black is clearly better (-1.6).',
+      'Wins a pawn, by Qxb2. exf4 threatens to take the bishop: fxe3.',
     );
-    expect(say(club, 'c6d5', ['cxd5', 'Qxd5', 'exf4', 'Bxf4', 'Qb6', 'Bxd6', 'Rad8'], -20, 12)).toBe('Gives up a pawn, by Bxd6. Evaluation: about equal (0.0) → about equal (-0.2).');
+    expect(say(club, 'c6d5', ['cxd5', 'Qxd5', 'exf4', 'Bxf4', 'Qb6', 'Bxd6', 'Rad8'], -20, 12)).toBe('Gives up a pawn, by Bxd6.');
     // White can still take on e5, so nothing is said about material.
     expect(say(club, 'g8h7', ['Kh7', 'fxe5'], 100, 25)).toBe('Evaluation: about equal (0.0) → White is slightly better (+1.0).');
     // Taking a knight wins it, unless the opponent has just taken one.

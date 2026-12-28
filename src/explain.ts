@@ -25,7 +25,7 @@ export function why(m: ReviewedMove, scored = false): string {
       const given = sacrifice(m);
       const mate = mateFor(m.after, m.color);
       if (!given) return e.best;
-      return mate ? e.givesForMate(given.piece, mate) : e.gives(given.piece);
+      return mate ? e.givesForMate(given.piece, mate) : e.gives(given.piece, standing(m.after));
     }
     case 'great':
       return m.alt ? e.greatAlt(formatScore(m.alt)) : e.great;
@@ -214,7 +214,8 @@ export function leadsTo(m: { color: Color; uci: string; fenBefore: string; fenAf
     if (fork.length) parts.push(e.forks(fork.slice(0, 2)));
     else if (next) parts.push(e.threatens(san, next.piece, next.san));
   }
-  parts.push(m.loss >= 5 ? shift(m.before, m.after) : e.outcome(standing(m.after)));
+  // The score stands next to the move, so it is put into words only when there is nothing else to say.
+  if (!parts.length) parts.push(m.loss >= 5 ? shift(m.before, m.after) : e.outcome(standing(m.after)));
   return parts.join(' ');
 }
 

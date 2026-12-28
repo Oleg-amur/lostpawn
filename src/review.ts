@@ -351,6 +351,10 @@ export function findMotifs(e: {
   const out: Motifs = {};
   // Taking a piece is not winning it when the engine's own line gives the material back. A pawn less is still the same story.
   const stays = (line: string[], net: number) => line.length < 3 || lineGain(e.fenBefore, line, e.color).gain * Math.sign(net) >= Math.max(1, Math.abs(net) - 1);
+  // The same balance at the end of both lines: material is not what tells the moves apart.
+  const lines = [e.san ? [e.san, ...(e.replyLine ?? [])] : [], e.bestLine ?? []];
+  const [played, better] = lines.map((line) => lineGain(e.fenBefore, line, e.color).gain);
+  const same = lines.every((line) => line.length >= 3) && better <= played;
 
   const allowed = mateFor(e.after, opp);
   if (allowed && !mateFor(e.before, opp)) {
@@ -363,7 +367,7 @@ export function findMotifs(e: {
     const fork = forkTargets(chess.fen(), r.to, opp);
     // A pawn grabbed with a fork is about the fork; a whole piece speaks for itself.
     if (fork.length && net < 3) out.forked = fork;
-    else if (r.captured && net >= 1 && stays([e.san!, ...(e.replyLine ?? [])].slice(e.san ? 0 : 1), -net)) out.lost = r.captured;
+    else if (r.captured && net >= 1 && !same && stays(lines[0], -net)) out.lost = r.captured;
   }
 
   if (e.bestSan) {
@@ -373,7 +377,7 @@ export function findMotifs(e: {
     if (mate && !mateFor(e.after, e.color)) {
       out.missedMate = mate;
     } else if (b.captured && captureGain(new Chess(e.fenBefore), b) >= 1) {
-      if (stays(e.bestLine ?? [], captureGain(new Chess(e.fenBefore), b))) out.missedCapture = b.captured;
+      if (!same && stays(lines[1], captureGain(new Chess(e.fenBefore), b))) out.missedCapture = b.captured;
     } else {
       const fork = forkTargets(chess.fen(), b.to, e.color);
       if (fork.length) out.missedFork = fork;
