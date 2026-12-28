@@ -260,7 +260,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h('button', { class: 'play', onclick: () => playDemo(kind, point.until) }, label),
       lineRow(sansOf(kind), point, kind, (at) => showDemo(kind, at)),
       h('span', { class: 'score' }, formatScore(score)),
-      says ? h('p', {}, says) : null,
+      says ? h('p', {}, h('small', {}, label), ' ', says) : null,
     );
   }
 
