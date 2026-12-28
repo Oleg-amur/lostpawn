@@ -16,7 +16,8 @@ import { fits, keepSet, loadSets, newSet, openSet, otherSets, sameStep, type Tra
 import { nextDay, stepOf, trainView, unfinished, waiting, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, sideOf, type Motif } from './stats';
-import { getItem, loadReviews, saveReview } from './store';
+import { today } from './progress';
+import { getItem, loadReview, loadReviews, saveReview, setItem } from './store';
 import { h, svg, toast } from './ui';
 import type { Color, Game, Review, ReviewedMove } from './types';
 
@@ -280,6 +281,16 @@ function showReview(r: Review, ply = 0, example = false, back?: { label: () => s
       book: loadBook,
       deeper: r.nodes < DEEP && !example ? () => analyse(r.game, r.side, DEEP, r.own) : undefined,
       changed: () => void (example || keep(r)),
+/** Tells the other tabs which review is new or changed. */
+const tabs = new BroadcastChannel('zevok');
+tabs.onmessage = async ({ data }: MessageEvent<string>) => {
+  const r = await loadReview(data);
+  if (!r) return;
+  reviews.set(r.game.id, r);
+  loadSets();
+  current?.refresh?.();
+};
+
       example,
       moved: (to) => (ply = to),
       train: () => trainGame(r, example),
@@ -295,6 +306,8 @@ function showReview(r: Review, ply = 0, example = false, back?: { label: () => s
 function openGame(game: Game, played?: Color | null) {
   const saved = reviews.get(game.id);
   if (saved) return showReview(saved);
+  // Another tab may have searched deeper since this screen was last open.
+  if (!example) r = reviews.get(r.game.id) ?? r;
   void analyse(game, played ?? sideFor(game), FAST, played === undefined ? undefined : played !== null);
 }
 

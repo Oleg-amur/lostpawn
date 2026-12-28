@@ -336,6 +336,48 @@ async function answerDuringCheck() {
   assert.equal(await page.textContent('.feedback'), answer);
 }
 
+/** A deeper review from one tab reaches the others, and a tab that missed it cannot put its own shallow one back. */
+async function otherTab() {
+  const { page, paste } = await open();
+  await page.goto(`http://localhost:${port}/`);
+  await paste(MATE);
+  await page.waitForSelector('.summary');
+  const second = async (deaf) => {
+    const tab = await page.context().newPage();
+    if (deaf) await tab.addInitScript(() => (window.BroadcastChannel = class { postMessage() {} }));
+    await tab.goto(`http://localhost:${port}/`);
+    await tab.waitForSelector('.game');
+    return tab;
+  };
+  const [tab, deaf] = [await second(false), await second(true)];
+  await page.click('text=Analyze deeper');
+  await page.waitForSelector('.loading');
+  await page.waitForSelector('.summary');
+  await tab.click('.game');
+  await tab.waitForSelector('.summary');
+  assert.equal(await tab.locator('text=Analyze deeper').count(), 0);
+  await deaf.click('.game');
+  await deaf.selectOption('.right select', 'b');
+  const saved = () => page.evaluate(() => new Promise((ok) => {
+    const db = indexedDB.open('zevok');
+    db.onsuccess = () => (db.result.transaction('reviews').objectStore('reviews').getAll().onsuccess = (e) => ok(e.target.result.map((r) => [r.nodes, r.side])));
+  }));
+  await deaf.waitForTimeout(300);
+  assert.deepEqual(await saved(), [[1_000_000, 'b']]);
+
+  // The set of the day ends the day: more is offered, not asked for.
+  await tab.selectOption('.right select', 'w');
+  await tab.click('nav >> text=Training');
+  for (let n = await tab.locator('.dots li').count(); n; n--) {
+    await tab.click('text=Show the answer');
+    await tab.click('.train .btn.primary');
+  }
+  await tab.click('nav >> text=Games');
+  await tab.waitForSelector('text=Today’s set is done');
+  await tab.click('nav >> text=Training');
+  await tab.waitForSelector('h1 >> text=Done for today');
+}
+
 /** Without a date a game is in no recent period, and the page says where it is. */
 async function undated() {
   const { page, paste } = await open();
