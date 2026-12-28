@@ -27,6 +27,7 @@ const game = (n, day, pgn, time_control, won, why = 'resigned') => ({
 await page.clock.setFixedTime(new Date('2026-12-27T12:00:00Z'));
 const requests = [];
 await page.context().route('https://api.chess.com/**', (route) => {
+  if (route.request().url().includes('/nobody/')) return route.fulfill({ status: 404, json: {} });
   const path = route.request().url().slice(api.length + 1);
   requests.push(path);
   if (path === 'archives') return route.fulfill({ json: { archives: [`${api}/2025/10`, `${api}/2026/11`, `${api}/2026/12`] } });
@@ -162,7 +163,7 @@ try {
   // This tab knows it as well.
   await page.locator('.filter button', { hasText: mode }).click();
   await page.click('text=/^Continue: position 1 of/');
-  await page.click('text=Show the answer');
+  await page.click('text=Show answer');
   assert.deepEqual(await stored(), both);
   // The other tab stands at the same position: it follows instead of answering from behind.
   await tab.waitForSelector('text=/^The answer is/');
@@ -175,7 +176,7 @@ try {
   // How many there are depends on the engine; when that was the last one, the other tab has nothing to go on with.
   if (size > 1) {
     await tab.waitForSelector('.dots li.missed');
-    await tab.waitForSelector('.search >> text=Show the answer');
+    await tab.waitForSelector('.search >> text=Show answer');
   } else await tab.waitForSelector('.toast >> text=finished in another tab');
   await page.click('nav >> text=Statistics');
   await page.locator('.filter button', { hasText: 'All' }).click();
@@ -233,6 +234,15 @@ try {
   await page.waitForSelector('.tiles');
   assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'too wide on a phone');
   await shot('stats-mobile');
+  // A name that is not found is said under the field, not below the list, and the list stays.
+  await page.click('nav >> text=Games');
+  await page.fill('#nick', 'nobody');
+  await page.press('#nick', 'Enter');
+  await page.waitForSelector('.found.error');
+  const said = await page.evaluate(() => document.querySelector('.found').getBoundingClientRect().top - document.querySelector('#nick').getBoundingClientRect().bottom);
+  assert.ok(said >= 0 && said < 40, `the error is ${said}px under the field`);
+  assert.ok(await page.locator('.game').count());
+  errors.length = 0; // the browser logs the 404
   // After switching to another player nothing of the first one is left, in training as in statistics.
   await page.evaluate(() => localStorage.setItem('zevok:nick', 'someone'));
   await page.reload();

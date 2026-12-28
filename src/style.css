@@ -78,7 +78,8 @@ input, textarea {
 .paste[open] summary { color: var(--text); }
 .paste textarea { margin-top: .5rem; resize: vertical; }
 .error { color: #ff9a86; }
-.error:empty { display: none; }
+.error:empty, .found:empty { display: none; }
+.found { margin-top: .5rem; }
 .paste .btn, .paste p { margin-top: .5rem; }
 .games { margin: .75rem 0 1rem; }
 .game {
@@ -113,6 +114,7 @@ input, textarea {
 .welcome h1 { font-size: 2.5rem; line-height: 1.1; }
 .lead { font-size: 1.125rem; color: var(--muted); margin-bottom: 1.5rem; text-wrap: pretty; }
 .welcome .search { margin-bottom: .75rem; }
+.welcome .found { margin: 0 0 .75rem; }
 .welcome .other { align-items: start; }
 .welcome .paste { margin: 0; }
 .welcome .paste[open] { flex-basis: 100%; }

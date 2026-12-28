@@ -54,7 +54,10 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
   /** What is not saved yet and what to train today. */
   const top = h('div', { role: 'status' });
   const list = h('div', { class: 'games' });
-  const status = h('p', { class: 'muted', role: 'status' });
+  /** How the search goes, right under its field. */
+  const status = h('p', { class: 'found', role: 'status' });
+  /** What the list has to say. */
+  const note = h('p', { class: 'muted', role: 'status' });
   const more = h('button', { class: 'btn', hidden: true, onclick: () => void showMore() }, t.home.more);
   let alive = true;
 
@@ -102,7 +105,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     );
     list.replaceChildren(...games.slice(0, shown).map(row));
     more.hidden = games.length <= shown && !archive?.older.length;
-    status.textContent = first && archive ? t.home.noGames(archive.nick) : all.length && !games.length ? t.home.emptyMode : '';
+    note.textContent = first && archive ? t.home.noGames(archive.nick) : all.length && !games.length ? t.home.emptyMode : '';
   }
 
   function row(g: Game) {
@@ -143,7 +146,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
         await loadOlder();
         draw();
       } catch (e) {
-        status.textContent = message(e);
+        note.textContent = message(e);
       }
       more.disabled = false;
       more.textContent = t.home.more;
@@ -154,6 +157,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     const name = nick.value.trim();
     if (!name) return nick.focus();
     load.disabled = true;
+    status.classList.remove('error');
     status.textContent = t.home.loading;
     let error = '';
     try {
@@ -166,7 +170,8 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     }
     load.disabled = false;
     draw();
-    if (error) status.textContent = error;
+    status.classList.toggle('error', !!error);
+    status.textContent = error;
   }
 
   async function openPasted() {
@@ -269,8 +274,9 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
         h('h1', {}, t.home.welcome),
         h('p', { class: 'lead' }, t.home.lead),
         search_,
-        h('div', { class: 'row other' }, h('button', { class: 'btn', onclick: example }, t.home.example), paste),
         status,
+        note,
+        h('div', { class: 'row other' }, h('button', { class: 'btn', onclick: example }, t.home.example), paste),
       ),
       h('figure', {}, board.el, h('figcaption', {}, answer)),
       h('ol', { class: 'steps' }, ...t.home.steps.map(([title, text]) => h('li', {}, h('b', {}, title), h('span', { class: 'muted' }, text)))),
@@ -340,7 +346,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     board = undefined;
     el.classList.toggle('first', first);
     if (first) el.replaceChildren(welcome(), backup);
-    else el.replaceChildren(h('h1', {}, t.home.title), search_, paste, top, filter, list, status, more, backup);
+    else el.replaceChildren(h('h1', {}, t.home.title), search_, status, paste, top, filter, list, note, more, backup);
   }
 
   layout();
