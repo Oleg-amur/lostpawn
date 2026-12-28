@@ -6,7 +6,7 @@ import type { View } from './main';
 import { openingName } from './openings';
 import { formatScore, numbered, scoreAt } from './review';
 import { inPeriod, playerSide, since } from './results';
-import { modeOf } from './sources';
+import { MODES, modeOf, type Mode } from './sources';
 import { afterGaps, collect, lastRun, mine, mistakeRate, motifOf, sideOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
 import { getItem, setItem } from './store';
 import type { Color, Game, Review } from './types';
@@ -202,12 +202,14 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       aim(motif);
       actions.train(motif, games);
     };
-    focus.replaceChildren(...focusOn(s, train, pick, actions));
+    const apart = () => mixNote(s, draw);
+    focus.replaceChildren(...focusOn(s, train, pick, actions, apart));
     kinds.replaceChildren(motifs(s, pick));
     focus.hidden = kinds.hidden = false;
     const known_ = [...s.clock, ...s.thinking].some((b) => b.moves);
     body.replaceChildren(
       tiles(s),
+      apart(),
       phaseTiles(s),
       trend(games, afterGaps(shown, games), actions.open),
       h('section', {}, brilliants(s, actions.open)),
@@ -233,7 +235,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 const MIN_MOVES = 20;
 
 /** The one thing to do next: the chosen mistake or else the most frequent one that can be trained, and whether there is less of it lately. */
-function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => void, { open, step }: Actions): HTMLElement[] {
+function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => void, { open, step }: Actions, apart: () => HTMLElement | string): HTMLElement[] {
   const puzzles = puzzlesFrom(s.games);
   const common = s.motifs.find((m) => m.motif !== 'other' && puzzles.some((p) => motifOf(p.move) === m.motif));
   const target = getItem('target') as Motif;
@@ -257,7 +259,8 @@ function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => v
       {},
       ...(worst ? [t.stats.forExample, ' ', h('button', { class: 'link', onclick: () => open(worst.review, worst.move.ply) }, numbered(worst.move)), '.'] : []),
     ),
-    half ? h('p', { class: 'muted' }, t.stats.per100, ' ', halves([seen(run.slice(-2 * half, -half)), seen(run.slice(-half))], half, -1)) : '',
+    half ? h('p', { class: 'muted' }, t.stats.per100, ' ', halves([seen(run.slice(-2 * half, -half)), seen(run.slice(-half))], half, -1, !s.change!.mixed)) : '',
+    apart(),
     h(
       'p',
       { class: 'muted' },
@@ -286,9 +289,17 @@ const tile = (label: string, value: string, note = '', more?: HTMLElement) => h(
 const ENOUGH = 10;
 
 /** "7 games before: 69.9 → latest 7: 69.4", apart from the average over everything; `good` is the direction that means improvement. */
-function halves([before, now]: [number, number], games: number, good: 1 | -1) {
+function halves([before, now]: [number, number], games: number, good: 1 | -1, alike = true) {
   const [a, b] = [before, now].map((x) => x.toFixed(1));
-  return h('small', { class: 'halves' }, `${t.stats.before(games)} ${a} → ${t.stats.latest(games)} `, h('span', { class: a === b || games < ENOUGH ? '' : (now - before) * good > 0 ? 'up' : 'down' }, b));
+  return h('small', { class: 'halves' }, `${t.stats.before(games)} ${a} → ${t.stats.latest(games)} `, h('span', { class: a === b || games < ENOUGH || !alike ? '' : (now - before) * good > 0 ? 'up' : 'down' }, b));
+}
+
+/** Says that the halves differ in time controls and offers each of them alone. */
+function mixNote(s: Stats, draw: () => void): HTMLElement | string {
+  if (!s.change?.mixed) return '';
+  const [a, b] = s.change.mixed.map((sum) => MODES.filter((m) => sum[m]).map((m) => `${t.modes[m]} ${sum[m]}`).join(', '));
+  const only = (m: Mode) => h('button', { class: 'link', onclick: () => (setItem('mode', m), draw()) }, t.modes[m]);
+  return h('p', { class: 'muted mix' }, t.stats.mixed(a, b), ...MODES.filter((m) => s.change!.mixed!.some((sum) => sum[m])).flatMap((m) => [' ', only(m)]));
 }
 
 function phaseTiles(s: Stats) {
@@ -308,8 +319,8 @@ function tiles(s: Stats) {
   return h(
     'div',
     { class: 'tiles' },
-    tile(t.stats.accuracy, `${s.accuracy.toFixed(1)}%`, t.stats.games(s.games.length), s.change && halves(s.change.accuracy, s.change.games, 1)),
-    tile(t.stats.rates, s.average.toFixed(1), t.stats.games(s.games.length), s.change && halves(s.change.errors, s.change.games, -1)),
+    tile(t.stats.accuracy, `${s.accuracy.toFixed(1)}%`, t.stats.games(s.games.length), s.change && halves(s.change.accuracy, s.change.games, 1, !s.change.mixed)),
+    tile(t.stats.rates, s.average.toFixed(1), t.stats.games(s.games.length), s.change && halves(s.change.errors, s.change.games, -1, !s.change.mixed)),
     tile(t.stats.converted, s.winning.had ? t.stats.ofGames(s.winning.won, s.winning.had) : '–', t.stats.convertedNote),
   );
 }

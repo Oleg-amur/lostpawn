@@ -442,6 +442,7 @@ export const en = {
     tooLate: (n: number) => `${plural(n, 'time', 'times')} the position was already lost, so there is nothing to train.`,
     elsewhere: (n: number) => `Reviewed games outside this period or without a date: ${n}.`,
     undated: (n: number) => `Without a date, so not counted: ${n}.`,
+    mixed: (a: string, b: string) => `Time controls differ: ${a} → ${b}. Compare one of them:`,
     openGame: 'Open the game',
   },
   prompt: {

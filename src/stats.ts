@@ -1,7 +1,7 @@
 import { DEFAULT_POSITION } from 'chess.js';
 import { epd, findMotifs, gameAccuracy, isError, lineGap, winFor, winWhite } from './review';
 import { endingOf, inPeriod } from './results';
-import { modeOf, parseClock, type Mode } from './sources';
+import { MODES, modeOf, parseClock, type Mode } from './sources';
 import type { Color, Game, Review, ReviewedMove, Score } from './types';
 
 export type Spot = 'opening' | 'middlegame' | 'endgame' | 'plenty' | 'half' | 'low' | 'fast' | 'normal' | 'slow';
@@ -33,7 +33,7 @@ export type Stats = {
   openings: { name: string; side: Color; games: number; scored: number; points: number; accuracy: number; after: number }[];
   brilliant: { review: Review; move: ReviewedMove }[];
   /** Later half of the last unbroken run of reviewed games against the earlier half; missing until both have enough games. */
-  change?: { games: number; /** The earlier half and the later one. */ accuracy: [number, number]; errors: [number, number]; /** What was compared, oldest first. */ run: Mine[] };
+  change?: { games: number; /** The earlier half and the later one. */ accuracy: [number, number]; errors: [number, number]; /** What was compared, oldest first. */ run: Mine[]; /** Games by time control in each half, when these differ so much that the figures say little about the play. */ mixed?: [Tally, Tally] };
   /** Mistakes per 100 moves over everything. */
   average: number;
   insight: Insight;
@@ -285,12 +285,28 @@ export function afterGaps(played: Game[], games: Mine[]): Set<string> {
   return new Set(order.filter((g, i) => i && reviewed.has(g.id) && !reviewed.has(order[i - 1].id)).map((g) => g.id));
 }
 
+type Tally = Partial<Record<Mode, number>>;
+const MIXED = 0.3;
+/** Blitz has more mistakes than rapid, so a half with more blitz looks worse with the same play. */
+function mixed(a: Mine[], b: Mine[]): [Tally, Tally] | undefined {
+  const [x, y] = [a, b].map((games) => {
+    const sum: Tally = {};
+    for (const { review } of games) {
+      const mode = modeOf(review.game.timeControl);
+      if (mode) sum[mode] = (sum[mode] ?? 0) + 1;
+    }
+    return sum;
+  });
+  const moved = MODES.reduce((sum, m) => sum + Math.max(0, (x[m] ?? 0) - (y[m] ?? 0)), 0);
+  return moved / a.length >= MIXED ? [x, y] : undefined;
+}
+
 function change(games: Mine[]): Stats['change'] {
   const half = Math.min(20, Math.floor(games.length / 2));
   if (half < HALF) return undefined;
   const mean = (list: Mine[], of: (g: Mine) => number) => list.reduce((sum, g) => sum + of(g), 0) / list.length;
   const both = (of: (list: Mine[]) => number): [number, number] => [of(games.slice(-2 * half, -half)), of(games.slice(-half))];
-  return { games: half, run: games, accuracy: both((list) => mean(list, (g) => g.review.accuracy[g.side])), errors: both((list) => mistakeRate(list)) };
+  return { games: half, run: games, mixed: mixed(games.slice(-2 * half, -half), games.slice(-half)), accuracy: both((list) => mean(list, (g) => g.review.accuracy[g.side])), errors: both((list) => mistakeRate(list)) };
 }
 
 /** Names the weakest spot, but only when there is enough data to mean something. */
