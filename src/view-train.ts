@@ -6,6 +6,7 @@ import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winFor } from './review';
 import { loadProgress, progressSaved, record, saveProgress, sortOut, streak, today, unsaved } from './progress';
+import { play as sound } from './sound';
 import { motifOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { alsoOpen, badge, h, toast, lineRow, uncover } from './ui';
@@ -492,6 +493,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
   function leave(c: Current) {
     session.current = undefined;
     session.outcomes.push(c.state === 'shown' ? 'missed' : c.wrong || c.hinted ? 'helped' : 'clean');
+    if (session.outcomes.length === session.puzzles.length) sound('done');
     if (then && session.outcomes.length >= session.puzzles.length) {
       changed();
       return then(c.p.move);
@@ -559,6 +561,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     }
     add(c, tried);
     const good = tried.loss <= TOLERANCE;
+    sound(good ? 'right' : 'wrong');
     if (good && c.state === 'open') {
       c.by = uci;
       finish(c, 'solved');

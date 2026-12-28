@@ -12,7 +12,7 @@ import { savedMode, savedPeriod } from './filter';
 import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
-import { setSound, soundOn } from './sound';
+import { play, setSound, soundOn } from './sound';
 import { fits, keepSet, loadSets, newSet, openSet, otherSets, renew, sameStep, type TrainSet } from './sets';
 import { nextDay, stepOf, trainView, unfinished, waiting, weigh, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
@@ -74,6 +74,7 @@ function sound() {
       title: t.nav.sound,
       onclick: (e: Event) => {
         setSound(!on);
+        play('move');
         (e.currentTarget as HTMLElement).replaceWith(sound());
       },
     },

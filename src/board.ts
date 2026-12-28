@@ -4,7 +4,7 @@ import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { t } from './i18n';
-import { knock } from './sound';
+import { play, type Sound } from './sound';
 import { boardBadge, h } from './ui';
 import type { Cls, Color } from './types';
 
@@ -65,10 +65,12 @@ export class Board {
   show(v: View) {
     // The first position should appear in place, not slide in from the starting one.
     const first = !this.fen;
-    const men = (fen: string) => fen.split(' ')[0].replace(/[^a-z]/gi, '').length;
-    if (!first && v.last && v.fen !== this.fen) knock(men(v.fen) < men(this.fen));
-    this.view = v;
     const chess = new Chess(v.fen);
+    if (!first && v.last && v.fen !== this.fen) {
+      play(soundOf(chess, this.fen, v.last));
+      if (v.cls === 'brilliant') play('brilliant');
+    }
+    this.view = v;
     const dests = new Map<Key, Key[]>();
     if (!v.locked) {
       for (const m of chess.moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) ?? []), m.to]);
@@ -109,6 +111,15 @@ export class Board {
     this.api.setAutoShapes([]);
     this.api.destroy();
   }
+}
+
+/** What the move that led here sounds like. */
+export function soundOf(now: Chess, before: string, last: string): Sound {
+  const men = (fen: string) => fen.split(' ')[0].replace(/[^a-z]/gi, '').length;
+  if (now.isCheckmate()) return 'mate';
+  if (now.inCheck()) return 'check';
+  if (now.get(last.slice(2, 4) as Square)?.type === 'k' && Math.abs(last.charCodeAt(0) - last.charCodeAt(2)) === 2) return 'castle';
+  return men(now.fen()) < men(before) ? 'capture' : 'move';
 }
 
 const PROMOTIONS = { q: '♛', r: '♜', b: '♝', n: '♞' } as const;
