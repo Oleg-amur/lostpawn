@@ -94,7 +94,13 @@ try {
   await page.click('.play:has-text("Better")');
   await page.waitForSelector('[data-at="better 1"][aria-current="true"]');
   assert.match(await page.textContent('.verdict'), /Qe3/);
+  // Back stops at the position both lines start from, with the comparison still open.
   await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.locator('.undo').isVisible(), true);
+  assert.equal(await page.locator('.coach [aria-current="true"]').count(), 0);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await at(), 'better 1');
+  await page.click('.undo');
   assert.equal(await here(), '11');
   assert.equal(await page.locator('.undo').isVisible(), false);
   await page.locator('.line [data-at="played 1"]').click();

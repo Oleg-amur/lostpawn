@@ -66,8 +66,9 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   function step(delta: number) {
     if (demo) {
       const at = demo.at + delta;
-      if (at > 0 && at <= sansOf(demo.kind).length) return showDemo(demo.kind, at);
-      return go(at > 0 ? ply + 1 : ply);
+      // Both lines start from the position before the move, so that is a stop as well.
+      if (at >= 0 && at <= sansOf(demo.kind).length) return showDemo(demo.kind, at);
+      return go(at > 0 ? ply + 1 : ply - 1);
     }
     if (!variation) return go(ply + delta);
     if (delta > 0) return;
@@ -104,6 +105,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       if (at < until) playing = window.setTimeout(() => next(at + 1), PACE);
     };
     next(0);
+    uncover(coach.parentElement!);
   }
 
   function explore(base: number, sans: string[]) {
@@ -213,10 +215,9 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         at < 0 ? '' : h('small', {}, t.game.moment(at + 1, moments.length)),
       ),
       h('p', {}, m.replyLine.length ? why(m) : explain(m)),
-      h('div', { class: 'lines' }, m.replyLine.length ? replay('played', t.game.played, points.played) : '', better ? replay('better', t.game.better, points.better) : ''),
+      h('div', { class: 'lines' }, m.replyLine.length ? replay('played', t.game.played, points.played) : '', better ? replay('better', t.game.better, points.better) : '', h('button', { class: 'link undo', hidden: true, title: t.game.undo(numbered(m)), onclick: () => go(ply) }, h('span', {}, t.game.undo(numbered(m))))),
       // The numbers stand next to the lines.
       m.replyLine.length && (isError(m.cls) || m.cls === 'inaccuracy') && concrete(m) && sameSide(m) ? h('p', { class: 'muted' }, shift(m.before, m.after, false)) : '',
-      h('button', { class: 'link undo', hidden: true, onclick: () => go(ply) }, t.game.undo(numbered(m))),
       onward(),
       actions.example ? exampleNote() : '',
     );
@@ -517,7 +518,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   );
   side.value = r.own === false ? 'none' : r.side;
 
-  const position = () => (demo ? shownFen : variation ? play(variation).fen() : ply ? r.moves[ply - 1].fenAfter : r.startFen);
+  const position = () => (demo ? shownFen : variation ? play(variation).fen() : ply ? r.moves[ply - 1][sameTarget(r.moves[ply - 1]) ? 'fenBefore' : 'fenAfter'] : r.startFen);
   const copyItem = ([name, note]: string[], text: () => string) =>
     h(
       'button',
