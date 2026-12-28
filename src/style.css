@@ -373,6 +373,9 @@ td .disc { display: inline-block; margin-right: .25rem; }
 .train .right { padding-top: 1rem; }
 .train h1 { margin: 0; }
 .feedback { padding: .75rem 1rem; border-radius: 8px; background: var(--panel); }
+.ask { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.ask p { font-weight: 600; }
+.ask .play { flex: none; margin: 0; }
 .tries { display: grid; gap: .5rem; }
 .try { display: grid; gap: .375rem; padding: .75rem 1rem; border-radius: 8px; background: var(--panel); }
 .try small { color: var(--muted); }

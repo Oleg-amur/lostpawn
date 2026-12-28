@@ -271,7 +271,6 @@ export const uk: Messages = {
     black: 'Хід чорних',
     show: 'Показати відповідь',
     open: (white, black) => `${white} – ${black}: відкрити в розборі`,
-    seeAnswer: 'Подивитися відповідь у розборі',
     next: 'Далі',
     answer: (san) => `Відповідь: ${san}.`,
     another: 'Інший хід',
@@ -300,6 +299,7 @@ export const uk: Messages = {
     hint: 'Підказка',
     hinted: 'У виділеної фігури є сильніший хід.',
     showPiece: 'Чим ходити?',
+    onBoard: 'На дошці',
     reviewMove: (move) => `Розбір ${move}`,
     ask: {
       allowedMate: (san, by) => `Як ${rival[by]} дістануться короля після ${san}?`,

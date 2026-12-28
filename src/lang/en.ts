@@ -276,7 +276,6 @@ export const en = {
     black: 'Black to move',
     show: 'Show answer',
     open: (white: string, black: string) => `${white} – ${black}: open the review`,
-    seeAnswer: 'See the answer in the review',
     next: 'Next',
     answer: (san: string) => `The answer is ${san}.`,
     another: 'Try another move',
@@ -305,6 +304,7 @@ export const en = {
     hint: 'Hint',
     hinted: 'The highlighted piece has a stronger move.',
     showPiece: 'Show the piece',
+    onBoard: 'On the board',
     reviewMove: (move: string) => `Review ${move}`,
     ask: {
       allowedMate: (san: string, by: Color) => `How does ${rival[by]} get to your king after ${san}?`,

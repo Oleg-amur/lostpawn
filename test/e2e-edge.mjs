@@ -223,12 +223,9 @@ async function example() {
   await page.waitForSelector('text=/^Moment 4 of 5/');
   assert.match(await page.textContent('.verdict'), /Nxe6.*Miss/);
   await shot('example');
-  // One position can be tried before the walk; its answer leads into the walk. A look at the review counts as help.
+  // One position can be tried before the walk; its answer leads into the walk.
   await page.click('.coach >> text=Summary');
   await page.click('text=Try one of your mistakes');
-  await page.click('text=See the answer in the review');
-  await page.click('.return');
-  await page.waitForSelector('.feedback >> text=The highlighted piece');
   await page.click('text=Show answer');
   // The way on leads to the move just tried.
   const tried = (await page.textContent('.train .btn.primary >> visible=true')).replace('Review ', '');
@@ -481,25 +478,26 @@ async function hint() {
   // First a question, when there is something to ask about, then the piece.
   await page.click('text=Hint');
   if (await page.locator('.search >> text=Show the piece').count()) {
-    assert.match(await page.textContent('.feedback'), /\?$/);
+    assert.match(await page.textContent('.ask p'), /\?$/);
     assert.equal(await page.locator('.cg-shapes circle').count(), 0, 'the piece is not marked yet');
+    // The position the question is about can be seen, and the question stays.
+    if (await page.locator('.ask .play').count()) {
+      await page.click('.ask .play');
+      await page.click('.search >> text=Back to puzzle');
+      assert.equal(await page.locator('.ask p').count(), 1);
+    }
     await page.click('.search >> text=Show the piece');
   }
   await page.waitForSelector('text=The highlighted piece');
-  // A look at the game and a visit to another page do not lose the place in the set.
-  const step = await page.getAttribute('.dots', 'aria-label');
-  await page.click('text=See the answer in the review');
-  await page.click('.return');
-  assert.equal(await page.getAttribute('.dots', 'aria-label'), step);
-  assert.equal(await page.locator('text=Hint').count(), 0, 'the hint is still given');
+  // A visit to another page does not lose the place in the set.
   await page.click('nav >> text=Statistics');
   await page.click('nav >> text=Training');
   assert.equal(await page.locator('.search >> text=Hint').count(), 1, 'the mix of the day is another set');
   await page.click('.also button');
   assert.equal(await page.locator('text=Hint').count(), 0, 'the hint is still given');
   // A set is about one side: after a correction it is not offered, neither in the game nor on the first page.
-  await page.click('text=See the answer in the review');
-  await page.click('.controls button >> nth=0');
+  await page.click('nav >> text=Games');
+  await page.locator('.game').first().click();
   const goOn = page.locator('text=/^Continue/');
   await page.waitForSelector('.summary >> text=/^Continue: position 1 of/');
   await page.selectOption('.right select', 'b');
@@ -511,7 +509,8 @@ async function hint() {
   await page.locator('.game').first().click();
   await page.selectOption('.right select', 'w');
   await page.click('.summary >> text=/^Continue: position 1 of/');
-  await page.click('text=See the answer in the review');
+  await page.click('text=Show answer');
+  await page.click('text=/open the review$/');
   await page.selectOption('.right select', 'none');
   await page.click('.return');
   await page.waitForSelector('.summary');
@@ -520,7 +519,12 @@ async function hint() {
   assert.equal(await goOn.count(), 0);
   await page.locator('.game').first().click();
   await page.selectOption('.right select', 'w');
-  // The set waits over midnight.
+  // A new set waits over midnight.
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('zevok:set:')).forEach((k) => localStorage.removeItem(k)));
+  await page.reload();
+  await page.locator('.game').first().click();
+  await retry(page);
+  await page.click('text=Hint');
   const midnight = () => page.clock.setFixedTime(new Date(Date.now() + 86_400_000));
   await midnight();
   await page.reload();

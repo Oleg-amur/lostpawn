@@ -25,7 +25,7 @@ const SHOWN = 11;
 type Try = { uci: string; san: string; cls: Cls; loss: number; after: Score; line: string[] };
 
 /** The puzzle on the board. Once solved or shown it stays open for trying other moves. */
-type Current = { p: Puzzle; tries: Try[]; wrong: number; state: 'open' | 'solved' | 'shown'; searched: boolean; hinted: boolean; /** Of the hint only the question is given so far. */ asked?: boolean; /** The move that solved it. */ by?: string; /** Goes up when a move still being checked no longer matters. */ turn: number };
+type Current = { p: Puzzle; tries: Try[]; wrong: number; state: 'open' | 'solved' | 'shown'; searched: boolean; hinted: boolean; /** The hint gave a question, which stays in sight. */ asked?: boolean; /** The hint marked the piece. */ pointed?: boolean; /** The move that solved it. */ by?: string; /** Goes up when a move still being checked no longer matters. */ turn: number };
 
 /** A review and the side whose mistakes to train. */
 export type Source = { review: Review; side: Color };
@@ -180,14 +180,14 @@ const gameTry = ({ move: m }: Puzzle): Try => ({ uci: m.uci, san: m.san, cls: m.
 export const stepOf = ({ puzzles, outcomes }: Session) => t.train.step(Math.min(outcomes.length + 1, puzzles.length), puzzles.length);
 
 /** Whether the piece to move is marked on the board. */
-const marked = (c: Current) => (c.hinted && !c.asked) || c.wrong > 1;
+const marked = (c: Current) => c.pointed || (c.hinted && !c.asked) || c.wrong > 1;
 
-/** What to ask oneself in such a position, when the lines or the board show what the mistake is about. */
-export function question(m: ReviewedMove): string | null {
+/** What to ask oneself in such a position, when the lines or the board show what the mistake is about; `at`: after how many moves of the game's line the position comes that it asks about. */
+export function question(m: ReviewedMove): { text: string; at: number } | null {
   const motif = motifOf(m);
   const rival = m.color === 'w' ? 'b' : 'w';
-  if (motif !== 'other') return t.train.ask[motif](m.san, rival, m.replyLine[0]);
-  return idea(m) === 'theirThreat' ? t.train.askThreat(m.san, rival, m.replyLine[0]) : null;
+  if (motif !== 'other') return { text: t.train.ask[motif](m.san, rival, m.replyLine[0]), at: motif.startsWith('missed') ? 0 : motif === 'lostLater' ? 2 : 1 };
+  return idea(m) === 'theirThreat' ? { text: t.train.askThreat(m.san, rival, m.replyLine[0]), at: 2 } : null;
 }
 
 type Options = {
@@ -272,7 +272,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       draw(c, `${t.train.answer(p.move.best!.san)} ${meaning(c, c.tries[0])}`);
       return go(c, c.tries[0], 1);
     }
-    draw(c, (c.asked && question(p.move)) || (c.hinted ? t.train.hinted : t.train.task(numbered(p.move))));
+    draw(c, marked(c) ? t.train.hinted : t.train.task(numbered(p.move)));
     if (saved) return toStart(c);
     // The rival's move is played out first: it is part of the question.
     const before = p.review.moves[p.move.ply - 2];
@@ -397,12 +397,12 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     return pointOf(move.fenBefore, x.line, x.after, move.color, x.loss >= 5);
   }
 
-  /** Plays a line from the position of the puzzle up to the move that makes the point. */
-  function play(c: Current, x: Try) {
+  /** Plays a line from the position of the puzzle, if not told otherwise up to the move that makes the point. */
+  function play(c: Current, x: Try, until = point(c, x).until) {
     const next = (at: number) => {
       if (now !== c) return;
       go(c, x, at);
-      if (at < point(c, x).until) playing = window.setTimeout(() => next(at + 1), 800);
+      if (at < until) playing = window.setTimeout(() => next(at + 1), 800);
     };
     next(0);
   }
@@ -443,11 +443,12 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       open && only ? h('p', { class: 'cue' }, only.cue) : '',
       open ? h('h1', {}, p.move.color === 'w' ? t.train.white : t.train.black) : '',
       h('p', { class: `feedback ${kind}`, role: 'status' }, text),
+      open ? asking(c) : '',
       // While looking for the move the buttons come first; with the answer the comparison does.
       open ? h('div', { class: 'row search' }, ...search()) : '',
       c.tries.length ? h('div', { class: 'tries' }, ...c.tries.map((x) => card(c, x, text))) : '',
       open ? '' : h('div', { class: 'row' }, goOn(), btn(t.train.another, again, 'again'), c.searched ? null : btn(t.train.more, () => void more(c))),
-      !open && last ? '' : h('button', { class: 'link', onclick: () => (open && peek(c), openReview(p.review, p.move.ply, () => (session.puzzles.length > 1 ? t.train.backTo(step()) : t.train.toPuzzle))) }, open ? t.train.seeAnswer : t.train.open(game.white, game.black)),
+      open || last ? '' : h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply, () => (session.puzzles.length > 1 ? t.train.backTo(step()) : t.train.toPuzzle)) }, t.train.open(game.white, game.black)),
       alsoOpen(others()),
     );
     mark();
@@ -505,18 +506,20 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
 
   /** Asks what to look for, then shows which piece to move. The puzzle counts as solved with help. */
   function hint(c: Current) {
-    const ask = c.hinted ? null : question(c.p.move);
+    if (!c.hinted && question(c.p.move)) c.asked = true;
+    else c.pointed = true;
     c.hinted = true;
-    c.asked = !!ask;
-    draw(c, ask ?? t.train.hinted);
+    draw(c, c.pointed ? t.train.hinted : t.train.task(numbered(c.p.move)));
     toStart(c);
   }
 
-  /** The review shows the answer, so what is solved after it is solved with help. */
-  function peek(c: Current) {
-    c.hinted = true;
-    c.asked = false;
-    changed();
+  /** The question of the hint, with the position it is about. */
+  function asking(c: Current): HTMLElement | string {
+    const q = c.asked && question(c.p.move);
+    if (!q) return '';
+    const game = gameTry(c.p);
+    const show = () => play(c, { ...game, line: game.line.slice(0, q.at) }, q.at);
+    return h('div', { class: 'ask' }, h('p', {}, q.text), q.at ? h('button', { class: 'play', onclick: show }, t.train.onBoard) : null);
   }
 
   function reveal(c: Current) {
