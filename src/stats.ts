@@ -274,7 +274,8 @@ export function lastRun(played: Game[], games: Mine[]): { run: Mine[]; skipped: 
   if (from < 0) return { run: [], skipped: 0, later: false };
   const gap = order.findIndex((g, i) => i > from && !reviewed.has(g.id));
   const last = order.slice(from, gap < 0 ? undefined : gap);
-  const skipped = order.slice(from, from + 2 * HALF).filter((g) => !reviewed.has(g.id)).length;
+  const oldest = order.findLastIndex((g) => reviewed.has(g.id));
+  const skipped = order.slice(from, Math.min(oldest, from + 2 * HALF)).filter((g) => !reviewed.has(g.id)).length;
   return { run: last.map((g) => reviewed.get(g.id)!).reverse(), skipped, later: from > 0 };
 }
 

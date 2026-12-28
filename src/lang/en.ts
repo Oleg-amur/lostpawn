@@ -438,7 +438,7 @@ export const en = {
     openingsNote: 'Accuracy covers only the opening: the first 10 moves, or longer while they are in the book. “After it” is the average evaluation at that point; plus means you stood better.',
     trend: 'Accuracy by game',
     trendNote: 'Dots are games from oldest to newest, the line is the average of the last five.',
-    trendDots: 'Dots are games from oldest to newest. There is no average line because the time controls differ.',
+    trendDots: (more: boolean) => `Dots are games from oldest to newest. An average line needs one known time control${more ? ':' : '.'}`,
     timeless: (n: number) => `Games without a date are left out: ${n}.`,
     trendAria: 'Accuracy by game. Arrow keys pick a game, Enter opens it.',
     against: (name: string) => `against ${name}`,

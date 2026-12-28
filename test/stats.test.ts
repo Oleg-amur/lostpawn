@@ -72,6 +72,8 @@ it('compares only games in a row, not those picked for a review', () => {
   const { run, skipped } = lastRun(played, reviewed([6, 9]));
   expect([run.length, skipped]).toEqual([4, 2]);
   expect(collect(reviewed([6, 9]), run).change).toBeUndefined();
+  // Older games without a review are not between the reviewed ones.
+  expect(lastRun(played, reviewed([0, 1, 2, 3, 4, 5])).skipped).toBe(0);
 });
 
 it('judges the opening apart from the rest of the game', () => {

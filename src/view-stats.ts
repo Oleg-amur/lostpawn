@@ -202,14 +202,15 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       aim(motif);
       actions.train(motif, games);
     };
-    focus.replaceChildren(...focusOn(s, train, pick, actions, mixNote(s, draw)));
+    const only = (modes: Mode[]) => modes.flatMap((m) => [' ', h('button', { class: 'link', onclick: () => (setItem('mode', m), draw()) }, t.modes[m])]);
+    focus.replaceChildren(...focusOn(s, train, pick, actions, mixNote(s, only)));
     kinds.replaceChildren(motifs(s, pick));
     focus.hidden = kinds.hidden = false;
     const known_ = [...s.clock, ...s.thinking].some((b) => b.moves);
     body.replaceChildren(
       tiles(s),
       phaseTiles(s),
-      trend(games, afterGaps(shown, games), actions.open, !s.change?.mixed),
+      trend(games, afterGaps(shown, games), actions.open, only),
       h('section', {}, brilliants(s, actions.open)),
       openings(s),
       known_
@@ -292,12 +293,14 @@ function halves([before, now]: [number, number], games: number, good: 1 | -1, al
   return h('small', { class: 'halves' }, `${t.stats.before(games)} ${a} → ${t.stats.latest(games)} `, h('span', { class: a === b || games < ENOUGH || !alike ? '' : (now - before) * good > 0 ? 'up' : 'down' }, b));
 }
 
+/** Links that show one time control alone. */
+type Only = (modes: Mode[]) => (string | HTMLElement)[];
+
 /** Says that the halves differ in time controls and offers each of them alone. */
-function mixNote(s: Stats, draw: () => void): HTMLElement | string {
+function mixNote(s: Stats, only: Only): HTMLElement | string {
   if (!s.change?.mixed) return '';
   const [a, b] = s.change.mixed.map((sum) => [...MODES.filter((m) => sum[m]).map((m) => `${t.modes[m]} ${sum[m]}`), ...(sum.unknown ? [`${t.stats.noMode} ${sum.unknown}`] : [])].join(', '));
-  const only = (m: Mode) => h('button', { class: 'link', onclick: () => (setItem('mode', m), draw()) }, t.modes[m]);
-  return h('p', { class: 'muted mix' }, t.stats.mixed(a, b), ...MODES.filter((m) => s.change!.mixed!.some((sum) => sum[m])).flatMap((m) => [' ', only(m)]));
+  return h('p', { class: 'muted mix' }, t.stats.mixed(a, b), ...only(MODES.filter((m) => s.change!.mixed!.some((sum) => sum[m]))));
 }
 
 function phaseTiles(s: Stats) {
@@ -424,10 +427,13 @@ function openings(s: Stats) {
 const shortDate = (g: Mine) => formatDate(g.review.game.date, { day: 'numeric', month: 'short' });
 
 /** The line breaks and its average starts anew after a game in `gaps`: some before it are not reviewed. */
-/** `alike`: the time controls stay about the same, so an average over several games means something. */
-function trend(all: Mine[], gaps: Set<string>, open: Actions['open'], alike: boolean) {
+function trend(all: Mine[], gaps: Set<string>, open: Actions['open'], only: Only) {
   const games = all.filter((g) => g.review.game.date);
   if (games.length < 3) return '';
+  // An average over blitz and rapid would show which of them was played, not how well.
+  const modes = new Set(games.map((g) => modeOf(g.review.game.timeControl)));
+  const alike = modes.size === 1 && !modes.has(undefined);
+  const known = MODES.filter((m) => modes.has(m));
   const values = games.map((g) => g.review.accuracy[g.side]);
   const starts = games.map((g, i) => (!i || gaps.has(g.review.game.id) ? i : -1));
   const average = values.map((_, i) => {
@@ -501,7 +507,7 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open'], alike: boo
     'section',
     { class: 'trend' },
     h('h3', {}, t.stats.trend),
-    h('p', { class: 'muted' }, alike ? t.stats.trendNote : t.stats.trendDots, alike && starts.some((i) => i > 0) && ` ${t.stats.breaks}`, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
+    h('p', { class: 'muted' }, ...(alike ? [t.stats.trendNote] : [t.stats.trendDots(!!known.length), ...only(known)]), alike && starts.some((i) => i > 0) && ` ${t.stats.breaks}`, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
     area,
     h('div', { class: 'ends' }, ...[games[0], games.at(-1)!].map((g) => h('small', {}, shortDate(g)))),
     chosen,
