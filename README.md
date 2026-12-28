@@ -41,4 +41,6 @@ Puzzles are your own mistakes, unless the position was already lost, in sessions
 
 ## Credits
 
+Pieces: MPChess by Maxime Chupin (GPL-3.0-or-later), with black made softer. Sounds of the pieces: recordings from Freesound, all CC0: [Chess Pieces Move (Close)](https://freesound.org/s/733927/) by JJTaynos, [Chess_foley](https://freesound.org/s/629181/) and [Chess_foley_1](https://freesound.org/s/629182/) by Amatsuuu; the other sounds are made in `src/sound.ts`.
+
 Openings: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0), built with `scripts/build-book.mjs`. Stockfish and Chessground are GPL-3.0, so this project is GPL-3.0-or-later.

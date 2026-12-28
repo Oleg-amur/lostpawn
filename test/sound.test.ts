@@ -1,16 +1,17 @@
 import { Chess } from 'chess.js';
 import { expect, test } from 'vitest';
 import { soundOf } from '../src/board';
-import { samples, type Sound } from '../src/sound';
+import { bell, SOUNDS } from '../src/sound';
 
-test('every sound is short, does not clip and ends in silence', () => {
-  for (const name of ['move', 'capture', 'castle', 'check', 'mate', 'brilliant', 'right', 'wrong', 'done'] satisfies Sound[]) {
-    const data = samples(name, 44100);
+test('the notes made on the spot do not clip and end in silence', () => {
+  const notes = Object.values(SOUNDS).flat().filter((n) => 'bell' in n);
+  expect(notes.length).toBeGreaterThan(0);
+  for (const n of notes) {
+    const data = bell(n.bell, n.fade, 44100);
     const peak = data.reduce((max, x) => Math.max(max, Math.abs(x)), 0);
-    expect(data.length / 44100, name).toBeLessThan(1.2);
-    expect(peak, name).toBeGreaterThan(0.2);
-    expect(peak, name).toBeLessThan(1);
-    expect(Math.abs(data.at(-1)!), name).toBeLessThan(0.02);
+    expect(peak * n.gain).toBeLessThan(1);
+    expect(peak).toBeGreaterThan(0.3);
+    expect(Math.abs(data.at(-1)!)).toBeLessThan(0.02);
   }
 });
 

@@ -1,79 +1,92 @@
 import { getItem, setItem } from './store';
+import clack from './sounds/clack.mp3';
+import fall from './sounds/fall.mp3';
+import place1 from './sounds/place1.mp3';
+import place2 from './sounds/place2.mp3';
+import place3 from './sounds/place3.mp3';
+import slam from './sounds/slam.mp3';
 
 export const soundOn = () => getItem('sound') !== 'off';
 export const setSound = (on: boolean) => setItem('sound', on ? '' : 'off');
 
-/** Every sound is made on the spot, so there is nothing to download: a struck piece of wood or a bar of a marimba. */
-type Note = { at?: number; gain: number } & ({ wood: number; long?: number; bright?: number; deep?: number } | { bell: number; fade: number });
-const SOUNDS = {
-  move: [{ wood: 430, gain: 0.8 }],
-  capture: [{ wood: 620, bright: 1.3, deep: 0.3, gain: 0.6 }, { at: 0.045, wood: 330, long: 0.2, deep: 0.9, gain: 0.95 }],
-  castle: [{ wood: 430, gain: 0.75 }, { at: 0.11, wood: 385, gain: 0.8 }],
-  check: [{ wood: 430, gain: 0.7 }, { at: 0.03, bell: 880, fade: 0.07, gain: 0.28 }],
-  mate: [{ wood: 300, long: 0.25, deep: 1, gain: 0.9 }, { at: 0.05, bell: 392, fade: 0.18, gain: 0.3 }, { at: 0.17, bell: 523.25, fade: 0.22, gain: 0.3 }],
+/** Recordings of real chess pieces (CC0, see the README). */
+const CLIPS = { place1, place2, place3, clack, slam, fall };
+type Clip = keyof typeof CLIPS;
+
+/** A recorded piece, or a bar of a marimba made on the spot. Several clips: any of them, so that moves do not all sound the same. */
+type Note = { at?: number; gain: number } & ({ clip: Clip[] } | { bell: number; fade: number });
+
+const PLACE: Clip[] = ['place1', 'place2', 'place3'];
+
+export type Sound = 'move' | 'capture' | 'castle' | 'check' | 'mate' | 'brilliant' | 'right' | 'wrong' | 'done';
+
+export const SOUNDS: Record<Sound, Note[]> = {
+  move: [{ clip: PLACE, gain: 0.8 }],
+  // The taken piece is knocked, then the taking one is put down.
+  capture: [{ clip: ['clack'], gain: 0.6 }, { at: 0.08, clip: PLACE, gain: 0.9 }],
+  castle: [{ clip: ['place1'], gain: 0.8 }, { at: 0.16, clip: ['place2'], gain: 0.8 }],
+  check: [{ clip: ['slam'], gain: 0.9 }, { at: 0.03, bell: 880, fade: 0.07, gain: 0.12 }],
+  // The king falls over.
+  mate: [{ clip: ['slam'], gain: 0.9 }, { at: 0.2, clip: ['fall'], gain: 0.8 }, { at: 0.25, bell: 392, fade: 0.2, gain: 0.16 }],
   brilliant: [783.99, 987.77, 1174.66, 1567.98].map((bell, i) => ({ at: 0.12 + i * 0.065, bell, fade: 0.17, gain: 0.3 })),
   right: [{ at: 0.12, bell: 659.25, fade: 0.1, gain: 0.42 }, { at: 0.21, bell: 987.77, fade: 0.15, gain: 0.42 }],
   wrong: [{ at: 0.12, bell: 233.08, fade: 0.08, gain: 0.55 }, { at: 0.22, bell: 207.65, fade: 0.09, gain: 0.5 }],
   done: [523.25, 659.25, 783.99].map((bell, i) => ({ at: i * 0.1, bell, fade: 0.2, gain: 0.32 })),
-} satisfies Record<string, Note[]>;
+};
 
-export type Sound = keyof typeof SOUNDS;
-
-/** Samples of a sound from -1 to 1. A partial is a sine that dies out; the higher it is, the sooner. */
-export function samples(name: Sound, rate: number): Float32Array<ArrayBuffer> {
-  const notes: Note[] = SOUNDS[name];
-  const lasts = (n: Note) => ('wood' in n ? (n.long ?? 0.16) : n.fade * 4);
-  const out = new Float32Array(Math.ceil(Math.max(...notes.map((n) => (n.at ?? 0) + lasts(n))) * rate));
-  for (const n of notes) {
-    const from = Math.floor((n.at ?? 0) * rate);
-    const length = Math.min(Math.floor(lasts(n) * rate), out.length - from);
-    const { wood: f, bright = 1, deep = 0.6 } = 'wood' in n ? n : { wood: 0 };
-    const partials: [number, number, number][] =
-      'wood' in n
-        ? [[f, 1, 0.03], [f * 2.41, 0.5 * bright, 0.016], [f * 3.9, 0.28 * bright, 0.009], [f * 5.7, 0.14 * bright, 0.005], [f * 0.32, deep, 0.035]]
-        : [[n.bell, 1, n.fade], [n.bell * 3.93, 0.25, n.fade * 0.22]];
-    const part = new Float32Array(length);
-    let contact = 0;
-    let peak = 1;
-    for (let i = 0; i < length; i++) {
-      const s = i / rate;
-      let x = 0;
-      for (const [hz, loud, fade] of partials) x += loud * Math.sin(2 * Math.PI * hz * s) * Math.exp(-s / fade);
-      if ('wood' in n) {
-        // The touch itself: a few milliseconds of dull noise.
-        contact += 0.37 * (Math.random() * 2 - 1 - contact);
-        x += 0.9 * contact * Math.exp(-s / 0.0035);
-      }
-      // Without a soft start and end there would be clicks.
-      part[i] = x * Math.min(1, i / 30, (length - i) / 300);
-      peak = Math.max(peak, Math.abs(part[i]));
-    }
-    for (let i = 0; i < length; i++) out[from + i] += (0.8 * n.gain * part[i]) / peak;
+/** A struck bar: two sines that die out, the higher one sooner. */
+export function bell(hz: number, fade: number, rate: number): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(Math.floor(fade * 4 * rate));
+  for (let i = 0; i < out.length; i++) {
+    const s = i / rate;
+    const x = Math.sin(2 * Math.PI * hz * s) * Math.exp(-s / fade) + 0.25 * Math.sin(2 * Math.PI * hz * 3.93 * s) * Math.exp(-s / fade / 0.22);
+    // Without a soft start and end there would be clicks.
+    out[i] = 0.8 * x * Math.min(1, i / 30, (out.length - i) / 300);
   }
   return out;
 }
 
 let audio: AudioContext | undefined;
-const made = new Map<Sound, AudioBuffer>();
+let loaded: Promise<void> | undefined;
+const clips = new Map<Clip, AudioBuffer>();
+
+/** The recordings are read as soon as sound is allowed, so that the first move is not late. */
+async function load(context: AudioContext) {
+  for (const [name, url] of Object.entries(CLIPS)) {
+    clips.set(name as Clip, await context.decodeAudioData(await (await fetch(url)).arrayBuffer()));
+  }
+}
+
+const start = () => {
+  if (audio || !soundOn()) return;
+  try {
+    audio = new AudioContext();
+    loaded = load(audio).catch(() => {});
+  } catch {
+    // No sound on this device.
+  }
+};
+// Browsers keep sound off until the first press.
+if (typeof document !== 'undefined') for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, start, { capture: true });
 
 export function play(name: Sound) {
   if (!soundOn()) return;
-  try {
-    audio ??= new AudioContext();
-    // Browsers keep sound off until the first click; a late knock would only confuse.
-    if (audio.state !== 'running') return void audio.resume();
-    let buffer = made.get(name);
-    if (!buffer) {
-      const data = samples(name, audio.sampleRate);
-      buffer = audio.createBuffer(1, data.length, audio.sampleRate);
-      buffer.copyToChannel(data, 0);
-      made.set(name, buffer);
-    }
+  start();
+  if (!audio) return;
+  // A late knock would only confuse.
+  if (audio.state !== 'running') return void audio.resume();
+  if (!clips.size) return void loaded?.then(() => clips.size && play(name));
+  for (const n of SOUNDS[name]) {
     const source = audio.createBufferSource();
-    source.buffer = buffer;
-    source.connect(audio.destination);
-    source.start();
-  } catch {
-    // No sound on this device.
+    if ('clip' in n) source.buffer = clips.get(n.clip[Math.floor(Math.random() * n.clip.length)]) ?? null;
+    else {
+      const data = bell(n.bell, n.fade, audio.sampleRate);
+      source.buffer = audio.createBuffer(1, data.length, audio.sampleRate);
+      source.buffer.copyToChannel(data, 0);
+    }
+    const gain = audio.createGain();
+    gain.gain.value = n.gain;
+    source.connect(gain).connect(audio.destination);
+    source.start(audio.currentTime + (n.at ?? 0));
   }
 }
