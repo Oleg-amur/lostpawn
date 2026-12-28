@@ -1,0 +1,100 @@
+import { sideOf, type Motif } from './stats';
+import { getItem, isStored, keysOf, removeItem, setItem } from './store';
+import type { Color, Review } from './types';
+import { newSession, packSession, unfinished, unpackSession, type Session, type Source } from './view-train';
+
+/** A set of puzzles and where it was started. */
+export type TrainSet = {
+  /** Which mistakes it is about; the same choice goes on with the same set. */
+  key: string;
+  games?: Source[];
+  motif?: Motif;
+  from?: 'review' | 'stats';
+  example?: boolean;
+  session: Session;
+  nick: string;
+};
+/** The same as text. Every set has an entry of its own, so that two tabs do not overwrite each other. */
+export type PackedSet = Omit<TrainSet, 'games' | 'session'> & { at: number; games?: [string, Color][]; session: ReturnType<typeof packSession> };
+
+const PREFIX = 'set:';
+const entry = (s: { nick: string; key: string }) => `${PREFIX}${s.nick.toLowerCase()}:${s.key}`;
+
+let reviews = new Map<string, Review>();
+/** Unfinished sets, the last one used first. They wait until they are finished, also over days. */
+let sets: TrainSet[] = [];
+
+export const newSet = (key: string, rest: Partial<TrainSet> = {}): TrainSet => ({ key, session: newSession(), nick: getItem('nick'), ...rest });
+
+/** Whose moves a set is about can be corrected in the review: what was the user's mistake may now be the rival's. */
+export const fits = (s: TrainSet) =>
+  s.session.puzzles.every((p) => {
+    const r = reviews.get(p.review.game.id);
+    return r && r.own !== false && p.move.color === (s.from === 'review' ? r.side : sideOf(r, s.nick.toLowerCase()));
+  });
+const goesOn = (s: TrainSet) => s.nick === getItem('nick') && unfinished(s.session) && fits(s);
+
+export const openSet = (key?: string) => sets.find((s) => goesOn(s) && (!key || s.key === key));
+export const otherSet = (than: TrainSet) => sets.find((s) => s.key !== than.key && goesOn(s));
+
+/** Called whenever a set changes: a begun one is kept, a finished one forgotten. */
+export function keepSet(set: TrainSet) {
+  if (set.example) return;
+  sets = sets.filter((s) => entry(s) !== entry(set));
+  if (!goesOn(set)) return removeItem(entry(set));
+  sets.unshift(set);
+  const { games, session, ...rest } = set;
+  const packed: PackedSet = { ...rest, at: Date.now(), games: games?.map((g) => [g.review.game.id, g.side]), session: packSession(session) };
+  setItem(entry(set), JSON.stringify(packed));
+}
+
+/** What is in the storage, newest first. Anything that is not a set is left out. */
+export const packedSets = (): PackedSet[] =>
+  keysOf(PREFIX)
+    .flatMap((k) => {
+      try {
+        return [JSON.parse(getItem(k)) as PackedSet];
+      } catch {
+        return [];
+      }
+    })
+    .sort((a, b) => b.at - a.at);
+
+/** Reads all sets anew. One that needs a missing review is passed over. */
+export function loadSets(from = reviews) {
+  reviews = from;
+  sets = packedSets().flatMap(({ games, session, at: _, ...rest }) => {
+    try {
+      return [
+        {
+          ...rest,
+          games: games?.flatMap(([id, side]) => (reviews.has(id) ? [{ review: reviews.get(id)!, side }] : [])),
+          session: unpackSession(session, reviews),
+        },
+      ];
+    } catch {
+      return [];
+    }
+  });
+}
+
+const unsavedSets = () => keysOf(PREFIX).filter((k) => !isStored(k));
+export const setsSaved = () => !unsavedSets().length;
+/** Tries again to store what the browser refused. */
+export const saveSets = () => unsavedSets().forEach((k) => setItem(k, getItem(k)));
+
+/** Adds sets from a backup file; those begun here stay as they are. The file comes from outside, so all of it is checked. */
+export function addSets(found: unknown) {
+  const texts = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === 'string');
+  for (const s of Array.isArray(found) ? (found as PackedSet[]) : []) {
+    const { puzzles, outcomes, returned, current } = s?.session ?? {};
+    const known = texts([s?.key, s?.nick]) && texts(puzzles) && texts(outcomes) && outcomes.every((o) => /^(clean|helped|missed)$/.test(o)) && texts(returned);
+    const games = s?.games === undefined || (Array.isArray(s.games) && s.games.every((g) => texts(g) && /^[wb]$/.test(g[1])));
+    if (!known || !games || (s.motif !== undefined && typeof s.motif !== 'string') || getItem(entry(s))) continue;
+    const { key, nick, motif, from } = s;
+    // Of the open position only the help given is taken over.
+    const helped = !!current && (current.hinted || current.state !== 'open' || !!current.wrong);
+    const session = { puzzles, outcomes, returned, before: undefined, current: helped ? { p: undefined, tries: [], wrong: 0, state: 'open' as const, searched: false, hinted: true, turn: 0 } : undefined };
+    setItem(entry(s), JSON.stringify({ key, nick, motif, from: from === 'review' || from === 'stats' ? from : undefined, games: s.games, at: Number(s.at) || 0, session }));
+  }
+}

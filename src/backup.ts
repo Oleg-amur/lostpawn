@@ -1,18 +1,19 @@
 import { regrade } from './review';
 import { loadDays, loadProgress, mergeProgress, today, type Progress } from './progress';
 import type { Review, ReviewedMove } from './types';
+import { addSets, packedSets, type PackedSet } from './sets';
 import { CLS } from './ui';
 
 /** `solved` is what files from before repetition had instead of `progress`. */
-type Backup = { app: 'lostpawn'; version: 1; reviews: Review[]; progress?: Progress; days?: number[]; solved?: string[] };
+type Backup = { app: 'lostpawn'; version: 1; reviews: Review[]; progress?: Progress; days?: number[]; sets?: PackedSet[]; solved?: string[] };
 
-/** Everything that cannot be downloaded again: reviews and training progress. */
+/** Everything that cannot be downloaded again: reviews, training progress and unfinished sets. */
 export function writeBackup(reviews: Iterable<Review>): string {
-  const backup: Backup = { app: 'lostpawn', version: 1, reviews: [...reviews], progress: loadProgress(), days: loadDays() };
+  const backup: Backup = { app: 'lostpawn', version: 1, reviews: [...reviews], progress: loadProgress(), days: loadDays(), sets: packedSets() };
   return JSON.stringify(backup);
 }
 
-/** Reads a backup file and adds its training progress. Throws before changing anything when the file is something else. */
+/** Reads a backup file and adds its training progress and sets. Throws before changing anything when the file is something else. */
 export function readBackup(text: string): Review[] {
   const data = JSON.parse(text) as Backup;
   const reviews = readReviews(data);
@@ -24,6 +25,7 @@ export function readBackup(text: string): Review[] {
     { ...Object.fromEntries(old.map((id) => [id, { level: 1, due: today() + 3 }])), ...Object.fromEntries(progress) },
     Array.isArray(data.days) ? data.days.filter(Number.isInteger) : [],
   );
+  addSets(data.sets);
   return reviews;
 }
 

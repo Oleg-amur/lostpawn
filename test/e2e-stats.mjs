@@ -9,7 +9,7 @@ const shots = process.argv[2];
 const port = Number(process.env.PORT ?? 4189);
 const server = await preview({ preview: { port, strictPort: true } });
 const browser = await chromium.launch();
-const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 860 } });
+const page = await (await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 860 } })).newPage();
 page.setDefaultTimeout(8000);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -125,6 +125,27 @@ try {
   assert.equal(await page.locator('text=/^Continue: position/').count(), 0);
   await page.locator('.filter button', { hasText: 'All' }).click();
   await page.waitForSelector('text=/^Continue: position 1 of/');
+  // Two tabs keep their sets apart, and each sees what the other began.
+  const tab = await page.context().newPage();
+  tab.setDefaultTimeout(8000);
+  await tab.goto(`http://localhost:${port}/`);
+  await tab.waitForSelector('.game');
+  const stored = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('zevok:set:')).sort());
+  const before = await stored();
+  await tab.click('nav >> text=Statistics');
+  await tab.locator('.filter button', { hasText: 'Rapid' }).click();
+  await tab.click('text=/^Practice [0-9] position/');
+  await tab.click('text=Hint');
+  const both = await stored();
+  assert.equal(both.length, before.length + 1, both.join());
+  // This tab knows it as well.
+  await page.locator('.filter button', { hasText: 'Rapid' }).click();
+  await page.click('text=/^Continue: position 1 of/');
+  await page.click('text=Show the answer');
+  assert.deepEqual(await stored(), both);
+  await page.click('nav >> text=Statistics');
+  await page.locator('.filter button', { hasText: 'All' }).click();
+  await tab.close();
   await page.click('nav >> text=Games');
   await page.waitForSelector('.game .badge');
   await shot('home-reviewed');

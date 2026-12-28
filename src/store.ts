@@ -68,6 +68,26 @@ export function getItem(key: string): string {
   }
 }
 
+/** Every key that starts like this, stored or refused. */
+export function keysOf(prefix: string): string[] {
+  let stored: string[] = [];
+  try {
+    stored = Object.keys(localStorage).flatMap((k) => (k.startsWith(`zevok:${prefix}`) ? [k.slice(6)] : []));
+  } catch {
+    // Storage is blocked: only what this tab remembers.
+  }
+  return [...new Set([...stored, ...[...memory.keys()].filter((k) => k.startsWith(prefix))])];
+}
+
+export function removeItem(key: string) {
+  memory.delete(key);
+  try {
+    localStorage.removeItem(`zevok:${key}`);
+  } catch {
+    // It was never stored.
+  }
+}
+
 /** Whether the browser has the newest value of a key. */
 export const isStored = (key: string) => !memory.has(key);
 

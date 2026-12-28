@@ -12,10 +12,11 @@ import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
 import { setSound, soundOn } from './sound';
-import { newSession, nextDay, packSession, stepOf, trainView, unfinished, unpackSession, waiting, type Session, type Source } from './view-train';
+import { fits, keepSet, loadSets, newSet, openSet, otherSet, type TrainSet } from './sets';
+import { nextDay, stepOf, trainView, waiting, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, sideOf, type Motif } from './stats';
-import { getItem, loadReviews, saveReview, setItem } from './store';
+import { getItem, loadReviews, saveReview } from './store';
 import { h, svg, toast } from './ui';
 import type { Color, Game, Review, ReviewedMove } from './types';
 
@@ -169,6 +170,8 @@ async function restoreReviews(found: Review[]): Promise<number> {
     added.set(r.game.id, r);
   }
   await Promise.all([...added.values()].map(saveReview));
+  // Sets from the same backup can need them.
+  loadSets();
   return added.size;
 }
 
@@ -192,29 +195,6 @@ async function showExample() {
   }
 }
 
-/** A set of puzzles and where it was started. */
-type TrainSet = {
-  /** Which mistakes it is about; the same choice goes on with the same set. */
-  key: string;
-  games?: Source[];
-  motif?: Motif;
-  from?: 'review' | 'stats';
-  example?: boolean;
-  session: Session;
-  nick: string;
-};
-
-/** Unfinished sets, the last one used first. They wait until they are finished, also over days. */
-let sets: TrainSet[] = [];
-
-/** Whose moves a set is about can be corrected in the review: what was the user's mistake may now be the rival's. */
-const fits = (s: TrainSet) =>
-  s.session.puzzles.every((p) => {
-    const r = reviews.get(p.review.game.id);
-    return r && r.own !== false && p.move.color === (s.from === 'review' ? r.side : sideOf(r, s.nick.toLowerCase()));
-  });
-const goesOn = (s: TrainSet) => s.nick === getItem('nick') && unfinished(s.session) && fits(s);
-const openSet = (key?: string) => sets.find((s) => goesOn(s) && (!key || s.key === key));
 const stepIn = (set?: TrainSet) => set && stepOf(set.session).toLowerCase();
 /** What a set is about and where it stopped: "Lost a piece, position 2 of 5". */
 function nameOf(set?: TrainSet) {
@@ -223,44 +203,12 @@ function nameOf(set?: TrainSet) {
   return `${game ? `${game.white} – ${game.black}` : set.motif ? t.stats.motifs[set.motif] : t.train.anyGame}, ${stepIn(set)}`;
 }
 
-/** Called whenever a set changes: begun ones are kept, finished ones forgotten. */
-function keepSet(set: TrainSet) {
-  if (set.example) return;
-  sets = sets.filter((s) => s.nick !== set.nick || (s.key !== set.key && goesOn(s)));
-  if (goesOn(set)) sets = [set, ...sets];
-  setItem('sets', JSON.stringify(sets.map(({ games, session, ...rest }) => ({ ...rest, games: games?.map((g) => [g.review.game.id, g.side]), session: packSession(session) }))));
-}
-
-function loadSets() {
-  type Packed = Omit<TrainSet, 'games' | 'session'> & { games?: [string, Color][]; session: ReturnType<typeof packSession> };
-  const unpack = ({ games, session, ...rest }: Packed): TrainSet => ({
-    ...rest,
-    games: games?.flatMap(([id, side]) => (reviews.has(id) ? [{ review: reviews.get(id)!, side }] : [])),
-    session: unpackSession(session, reviews),
-  });
-  let saved: Packed[] = [];
-  try {
-    saved = JSON.parse(getItem('sets') || '[]');
-  } catch {
-    // Not ours or cut short: start with none.
-  }
-  sets = saved.flatMap((s) => {
-    try {
-      return [unpack(s)];
-    } catch {
-      // A review it needs is gone: this set starts anew.
-      return [];
-    }
-  });
-}
-
 /** The mistakes of one game. */
 function trainGame(r: Review, example = false) {
   const key = `game:${r.game.id}`;
   showTrain((!example && openSet(key)) || newSet(key, { games: [{ review: r, side: r.side }], from: 'review', example }));
 }
 const openTrain = () => showTrain(openSet() ?? newSet('all'));
-const newSet = (key: string, rest: Partial<TrainSet> = {}): TrainSet => ({ key, session: newSession(), nick: getItem('nick'), ...rest });
 
 function showTrain(set: TrainSet) {
   const { games, motif, from, example, session } = set;
@@ -281,7 +229,7 @@ function showTrain(set: TrainSet) {
       example,
       changed: () => keepSet(set),
       other: () => {
-        const left = example ? undefined : sets.find((s) => s !== set && goesOn(s));
+        const left = example ? undefined : otherSet(set);
         return left && { step: nameOf(left)!, go: () => showTrain(left) };
       },
     }),
@@ -404,5 +352,11 @@ for (const r of await loadReviews()) {
   reviews.set(r.game.id, r);
 }
 await restore(getItem('nick'));
-loadSets();
+loadSets(reviews);
+// Another tab changed a set.
+addEventListener('storage', (e) => {
+  if (!e.key?.startsWith('zevok:set:')) return;
+  loadSets();
+  current?.refresh?.();
+});
 showHome();

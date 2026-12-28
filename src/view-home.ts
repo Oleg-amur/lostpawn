@@ -7,7 +7,8 @@ import type { View } from './main';
 import { formatTimeControl, modeOf, openInput } from './sources';
 import { playerSide } from './results';
 import { sideOf } from './stats';
-import { getItem, isStored, refused, saveReview, setItem } from './store';
+import { saveSets, setsSaved } from './sets';
+import { getItem, refused, saveReview, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { Board } from './board';
 import { progressSaved, saveProgress, streak } from './progress';
@@ -101,7 +102,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     );
     list.replaceChildren(...games.slice(0, shown).map(row));
     more.hidden = games.length <= shown && !archive?.older.length;
-    status.textContent = all.length && !games.length ? t.home.emptyMode : '';
+    status.textContent = first && archive ? t.home.noGames(archive.nick) : all.length && !games.length ? t.home.emptyMode : '';
   }
 
   function row(g: Game) {
@@ -166,7 +167,6 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     load.disabled = false;
     draw();
     if (error) status.textContent = error;
-    else if (first) status.textContent = t.home.noGames(name);
   }
 
   async function openPasted() {
@@ -278,14 +278,14 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
 
   /** Stays until the browser has everything, so that leaving the page does not hide a loss. */
   function unsavedNote() {
-    const saved = progressSaved() && isStored('sets');
+    const saved = progressSaved() && setsSaved();
     if (!refused.size && saved) return '';
     const again = async () => {
       saveProgress();
-      if (!isStored('sets')) setItem('sets', getItem('sets'));
+      saveSets();
       await Promise.all([...refused.values()].map(saveReview));
       draw();
-      if (!refused.size && progressSaved()) toast(t.backup.saved);
+      if (!refused.size && progressSaved() && setsSaved()) toast(t.backup.saved);
     };
     return h('div', { class: 'today unsaved' }, h('p', { class: 'error' }, t.backup.refused(refused.size, saved)), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: again }, t.backup.again), h('button', { class: 'btn', onclick: saveBackup }, t.backup.save)));
   }
