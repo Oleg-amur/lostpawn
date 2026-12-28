@@ -18,8 +18,8 @@ const TOLERANCE = 5;
 
 const NODES = 300_000;
 
-/** Moves of a line on a card. */
-const SHOWN = 8;
+/** Moves of a line on a card, as many as the review has: with fewer the two could disagree on what a line wins. */
+const SHOWN = 11;
 
 /** A move that was tried or shown, and where it leads. `line` starts with the move itself. */
 type Try = { uci: string; san: string; cls: Cls; loss: number; after: Score; line: string[] };

@@ -1,7 +1,7 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { t } from './i18n';
 import { openingName } from './openings';
-import { captureOn, findMotifs, forked, forkTargets, formatScore, isError, lineGain, lineGap, mateFor, numbered, passed, sacrifice, threat } from './review';
+import { captureOn, findMotifs, forked, forkTargets, formatScore, isError, lineGain, lineGap, mateFor, numbered, passed, sacrifice, threat, VALUE } from './review';
 import type { Color, Review, ReviewedMove, Score } from './types';
 
 /** One or two sentences about a move, built from engine facts in the current language. `scored` adds the numbers. */
@@ -138,11 +138,30 @@ function helps(m: ReviewedMove): { text: string; point: Point } | null {
     return next && { text: e.threatens(san, next.piece, next.san), point: answered(m.bestLine, 1, next.next) };
   }
   if (wins) return null;
-  if (loses) return lineGain(m.fenBefore, m.bestLine, m.color).gain === 0 && m.bestLine.length >= loses.line.length ? said(e.losesNothing(san)) : null;
+  if (loses) {
+    const even = evens(m, loses.line.length);
+    return even && said(even.then ? e.evens(san, even.first!, even.then) : e.losesNothing(san), even.until, !!even.then);
+  }
   const { theirs } = answerThreat(m) ? { theirs: null } : runners(m);
   if (!theirs) return null;
   const taken = pawnTaken(m, theirs.at);
   return taken ? said(e.stopsPawn(san, endOf(m.fenBefore, m.bestLine.slice(0, taken))), taken, true) : m.bestLine.length >= theirs.at ? said(e.holdsPawn(san), theirs.at) : null;
+}
+
+/** How the better line keeps the material: the capture that upsets the balance and the one that restores it, or none for as long as the mistake takes to cost something. */
+function evens(m: ReviewedMove, long: number): { until: number; first?: string; then?: string } | null {
+  const chess = new Chess(m.fenBefore);
+  let [sum, upset] = [0, 0];
+  for (const [i, san] of m.bestLine.entries()) {
+    const { captured, promotion, color } = chess.move(san);
+    const gain = (captured ? VALUE[captured] : 0) + (promotion ? VALUE[promotion] - 1 : 0);
+    sum += color === m.color ? gain : -gain;
+    const until = i + 1;
+    if (sum) upset ||= until;
+    else if (upset) return { until, first: endOf(m.fenBefore, m.bestLine.slice(0, upset)), then: endOf(m.fenBefore, m.bestLine.slice(0, until)) };
+    else if (until >= long) return { until };
+  }
+  return null;
 }
 
 /** The move of the better line that takes the pawn which gets through after the mistake. */
@@ -317,7 +336,7 @@ export function leadsTo(m: { color: Color; uci: string; fenBefore: string; fenAf
 }
 
 /** What the best move brings when its line wins nothing that the mistake would not win as well: a threat, a pawn or the evaluation. */
-export function whyBest(m: ReviewedMove): { text: string; point: Point } | null {
+export function whyBest(m: ReviewedMove): { text: string; point: Point; /** Only the evaluation says it. */ bare?: boolean } | null {
   const f = findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] });
   if (mateFor(m.before, m.color) || f.missedCapture || f.missedFork || lineGap(m).wins) return null;
   const help = helps(m);
@@ -327,7 +346,7 @@ export function whyBest(m: ReviewedMove): { text: string; point: Point } | null 
   const { mine } = runners(m);
   return mine
     ? { text: t.explain.ownPawn(m.best!.san, endOf(m.fenBefore, m.bestLine.slice(0, mine.at)), mine.promotes), point: point(m.bestLine, mine.at, true) }
-    : { text: t.explain.outcome(standing(m.before)), point: point(m.bestLine, 1, false) };
+    : { text: t.explain.outcome(standing(m.before)), point: point(m.bestLine, 1, false), bare: true };
 }
 
 /** Who stands better and how much: 0 for equal up to 3 for winning. */

@@ -281,6 +281,16 @@ describe('games', () => {
     expect(say('r1bq2k1/pppp1nbp/2n3p1/8/3PP3/8/PP3PPP/RNBQK2R w KQ - 0 10', 'O-O', ['Be3', 'd5'], ['Nxd4'])).toMatch(/Be3 protects the pawn\.$/);
     expect(say('r1b1kbnr/pppp1ppp/2q5/4p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 5', 'Nxe5', ['O-O', 'd6'], ['Qxe4+'])).toMatch(/After O-O there is no double attack Qxe4\+\.$/);
   });
+  it('plays the better line up to the move that restores the balance', () => {
+    setLang('en');
+    const fenBefore = '8/R7/6k1/2pp4/P7/2P1r3/1P4KP/8 w - - 0 39';
+    const m = {
+      color: 'w', san: 'a5', uci: 'a4a5', cls: 'mistake', loss: 20, before: cp(390), after: cp(120), fenBefore, fenAfter: new Chess(fenBefore).move('a5').after, best: { uci: 'a7d7', san: 'Rd7' },
+      bestLine: ['Rd7', 'Re2+', 'Kg3', 'Rxb2', 'Rd6+', 'Kf7', 'Rxd5', 'Ra2', 'Rxc5', 'Rxa4'], replyLine: ['Re2+', 'Kg3', 'Rxb2', 'Rc7', 'd4', 'Rxc5', 'Rb3', 'Kf4', 'dxc3'],
+    } as unknown as ReviewedMove;
+    expect(why(m)).toMatch(/After Rd7 nothing is lost in the end: 40\.\.\.Rxb2, then 42\.Rxd5\.$/);
+    expect(proof(m).better).toEqual({ until: 7, real: true });
+  });
   it('does not blame a capture when both lines end with the same balance', () => {
     const fenBefore = 'rnbqkb1r/pppp1ppp/5n2/4p3/4P1P1/8/PPPP1P1P/RNBQKBNR w KQkq - 0 3';
     const m = { color: 'w', san: 'Na3', uci: 'b1a3', fenBefore, fenAfter: 'rnbqkb1r/pppp1ppp/5n2/4p3/4P1P1/N7/PPPP1P1P/R1BQKBNR b KQkq - 1 3', before: cp(-160), after: cp(-480), bestSan: 'Nc3', reply: 'Nxe4', replyLine: ['Nxe4', 'd3', 'Nf6'] };

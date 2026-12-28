@@ -3,7 +3,7 @@ import type { Position } from './engine';
 import { t } from './i18n';
 import type { Cls, Color, Game, Line, Review, ReviewedMove, Score } from './types';
 
-const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+export const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 export const epd = (fen: string) => fen.split(' ').slice(0, 4).join(' ');
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
