@@ -229,6 +229,7 @@ export const en = {
     takesBack: 'Takes the material back.',
     forks: (ps: PieceSymbol[]) => `A double attack on the ${both(ps)}.`,
     outcome: (standing: string) => `Then: ${standing}.`,
+    leaves: (san: string, standing: string) => `After ${san}: ${standing}.`,
     standing: (side: Color, level: number) =>
       level ? `${side === 'w' ? 'White' : 'Black'} is ${['', 'slightly better', 'clearly better', 'winning'][level]}` : 'about equal',
   },
@@ -305,8 +306,8 @@ export const en = {
     hinted: 'The highlighted piece has a stronger move.',
     showPiece: 'Show the piece',
     onBoard: 'On the board',
-    reviewMove: (move: string) => `Review ${move}`,
     after: (move: string) => `After ${move}`,
+    reviewMove: (move: string) => `Review ${move}`,
     ask: {
       allowedMate: (san: string, by: Color) => `How does ${rival[by]} get to your king after ${san}?`,
       lostPiece: (san: string, by: Color) => `What can ${rival[by]} take after ${san}?`,

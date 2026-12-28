@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import { parseInfo } from '../src/engine';
-import { chatPrompt, drift, explain, leadsTo, proof, why } from '../src/explain';
+import { beside, chatPrompt, drift, explain, leadsTo, proof, why } from '../src/explain';
 import { movesText, reviewPgn } from '../src/export';
 import { setLang } from '../src/i18n';
 import { bestCapture, buildReview, classify, epd, findMotifs, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
@@ -160,13 +160,13 @@ describe('games', () => {
     const [first, second, lost] = [paste('2026.12.01', '1-0'), paste('2026.12.02', '1-0'), paste('2026.12.01', '0-1')];
     expect(new Set([first.id, second.id, lost.id]).size).toBe(3);
     const old = { ...first, id: 'pgn:e4 e5:A:B' };
-    const saved = [{ game: old }] as Review[];
+    const saved = [old];
     expect([first, second, lost].map((g) => asSaved(g, saved).id)).toEqual([old.id, second.id, lost.id]);
     // Two of them on one day differ by the hour.
     const at = (time: string) => fromPgn(`[White "A"]\n[Black "B"]\n[UTCDate "2026.12.01"]\n[UTCTime "${time}"]\n[Result "1-0"]\n\n1. e4 e5 1-0`);
     const [noon, night] = [at('12:00:00'), at('23:00:00')];
     expect(noon.id).not.toBe(night.id);
-    const before = [{ game: { ...noon, id: first.id } }] as Review[];
+    const before = [{ ...noon, id: first.id }];
     expect([noon, night].map((g) => asSaved(g, before).id)).toEqual([first.id, night.id]);
     // A copy without its link is the game it was copied from, when there is only one like it.
     const copy = fromPgn('[White "a"]\n[Black "B"]\n\n1. e4 e5 1-0');
@@ -421,4 +421,16 @@ describe('games', () => {
     const g = { url: 'u', end_time: 0, time_control: '600', rules: 'chess', white: side('agreed'), black: side('agreed') };
     expect(fromApi(g).result).toBe('½-½');
   });
+});
+
+it('puts what each line shows beside that line', () => {
+  setLang('en');
+  const fenBefore = '8/R7/6k1/2pp4/P7/2P1r3/1P4KP/8 w - - 0 39';
+  const m = {
+    color: 'w', san: 'a5', uci: 'a4a5', cls: 'mistake', loss: 20, before: cp(390), after: cp(120), fenBefore, fenAfter: new Chess(fenBefore).move('a5').after, best: { uci: 'a7d7', san: 'Rd7' },
+    bestLine: ['Rd7', 'Re2+', 'Kg3', 'Rxb2', 'Rd6+', 'Kf7', 'Rxd5', 'Ra2', 'Rxc5', 'Rxa4'], replyLine: ['Re2+', 'Kg3', 'Rxb2', 'Rc7', 'd4', 'Rxc5', 'Rb3', 'Kf4', 'dxc3'],
+  } as unknown as ReviewedMove;
+  expect(beside(m)).toEqual({ played: 'After a5 it costs a pawn: 43...dxc3.', better: 'After Rd7 nothing is lost in the end: 40...Rxb2, then 42.Rxd5.' });
+  // Where only the evaluation differs there is nothing to put beside them.
+  expect(beside({ ...m, bestLine: ['Rd7'], replyLine: ['Kf6'] })).toBeNull();
 });

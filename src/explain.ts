@@ -49,14 +49,15 @@ export function why(m: ReviewedMove, scored = false, paired = false): string {
   else if (f.lost) parts.push(e.loses(f.lost, reply));
 
   if (best) {
-    if (paired && (f.missedMate || f.missedCapture || f.missedFork)) return parts.join(' ');
+    if (paired && (f.missedMate || f.missedCapture || f.missedFork)) return [...parts, ...(f.missedCapture && takenBack(m) ? [e.takenBack(m.san, reply)] : [])].join(' ');
     if (f.missedMate) parts.push(e.missedMate(f.missedMate, best));
     else if (f.missedCapture) parts.push(e.missedCapture(f.missedCapture, best), ...(takenBack(m) ? [e.takenBack(m.san, reply)] : []));
     else if (f.missedFork) parts.push(e.missedFork(best, f.missedFork.slice(0, 2)));
     else {
       const help = helps(m)?.text;
-      const why = parts.length && !vague(m) ? [] : reasons(m);
-      parts.push(...(paired ? why : help ? [...why, help] : [e.stronger(best), ...why]));
+      const { better, played, none } = reasons(m);
+      const why = parts.length && !vague(m) ? [] : [...better, ...played, ...none];
+      parts.push(...(paired ? why.filter((x) => !better.includes(x)) : help ? [...why, help] : [e.stronger(best), ...why]));
     }
   }
   return parts.filter(Boolean).join(' ');
@@ -257,7 +258,7 @@ export function proof(m: ReviewedMove): { played: Point; better: Point } {
 }
 
 /** The last move of a line with its number, such as 45...Rxc3. */
-function endOf(fen: string, sans: string[]): string {
+export function endOf(fen: string, sans: string[]): string {
   const chess = new Chess(fen);
   for (const san of sans) chess.move(san);
   const { before, color, san } = chess.history({ verbose: true }).at(-1)!;
@@ -287,24 +288,34 @@ export function idea(m: ReviewedMove): 'theirThreat' | 'theirPawn' | 'ownThreat'
   return theirs ? 'theirPawn' : threat(m.fenBefore, m.best.uci) ? 'ownThreat' : mine ? 'ownPawn' : null;
 }
 
-/** Why the best move is better when no single tactic says it: compares where the two lines lead. */
-function reasons(m: ReviewedMove): string[] {
+/** Why the best move is better when no single tactic says it: compares where the two lines lead, each with its own words. */
+function reasons(m: ReviewedMove): { better: string[]; played: string[]; none: string[] } {
   const e = t.explain;
   const { wins, loses } = lineGap(m);
-  const out: string[] = [];
-  if (wins) out.push(e.lineWins(wins.line, wins.gain, endOf(m.fenBefore, wins.line)));
-  if (loses) out.push(e.lineLoses(loses.line, -loses.gain, endOf(m.fenBefore, loses.line)));
-  if (out.length) return out;
+  const say = (better: string | false, played: string | false = false, none: string | false = false) => ({ better: better ? [better] : [], played: played ? [played] : [], none: none ? [none] : [] });
+  if (wins || loses) return say(!!wins && e.lineWins(wins.line, wins.gain, endOf(m.fenBefore, wins.line)), !!loses && e.lineLoses(loses.line, -loses.gain, endOf(m.fenBefore, loses.line)));
   const attack = answerThreat(m);
-  if (attack) return [e.answerThreatens(attack.answer, attack.piece, attack.san)];
+  if (attack) return say(false, e.answerThreatens(attack.answer, attack.piece, attack.san));
   const next = threat(m.fenBefore, m.best!.uci);
   const { theirs, mine } = runners(m);
-  if (theirs) return [e.theirPawn(m.san, endOf(m.fenBefore, [m.san, ...m.replyLine].slice(0, theirs.at)), theirs.promotes)];
-  if (next) return [e.threatens(m.best!.san, next.piece, next.san)];
-  if (mine) return [e.ownPawn(m.best!.san, endOf(m.fenBefore, m.bestLine.slice(0, mine.at)), mine.promotes)];
+  if (theirs) return say(false, e.theirPawn(m.san, endOf(m.fenBefore, [m.san, ...m.replyLine].slice(0, theirs.at)), theirs.promotes));
+  if (next) return say(e.threatens(m.best!.san, next.piece, next.san));
+  if (mine) return say(e.ownPawn(m.best!.san, endOf(m.fenBefore, m.bestLine.slice(0, mine.at)), mine.promotes));
   // Saves the reader from looking for a tactic that is not there.
-  if (m.replyLine.length < 2 || loses) return [];
-  return [e.quiet];
+  return say(false, false, m.replyLine.length >= 2 && e.quiet);
+}
+
+/** The reasons of a mistake split between the two lines that show them; nothing when only the evaluation tells the moves apart. */
+export function beside(m: ReviewedMove): { played: string; better: string } | null {
+  if (!m.best || !m.replyLine.length || !(isError(m.cls) || m.cls === 'inaccuracy') || vague(m)) return null;
+  const e = t.explain;
+  const { san } = m.best;
+  const f = findMotifs({ ...m, bestSan: san, reply: m.replyLine[0] });
+  const help = whyBest(m);
+  const better = f.missedMate ? e.missedMate(f.missedMate, san) : f.missedCapture ? e.missedCapture(f.missedCapture, san) : f.missedFork ? e.missedFork(san, f.missedFork.slice(0, 2)) : help && !help.bare ? help.text : reasons(m).better.join(' ');
+  // With nothing to tell about a line its outcome is said, unless it is the same for both.
+  const outcome = (move: string, s: Score) => (sameSide(m) ? '' : e.leaves(move, standing(s, false)));
+  return { played: why(m, false, true) || outcome(m.san, m.after), better: better || outcome(san, m.before) };
 }
 
 /**

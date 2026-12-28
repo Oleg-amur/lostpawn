@@ -224,6 +224,7 @@ export const uk: Messages = {
     takesBack: 'Повертає матеріал.',
     forks: (ps) => `Подвійний удар: на ${both(ps)}.`,
     outcome: (standing) => `Підсумок: ${standing}.`,
+    leaves: (san, standing) => `Після ${san}: ${standing}.`,
     standing: (side, level) =>
       level === 3 ? `у ${side === 'w' ? 'білих' : 'чорних'} виграна позиція` : level ? `${side === 'w' ? 'білим' : 'чорним'} ${level === 1 ? 'трохи' : 'помітно'} краще` : 'приблизно рівно',
   },
@@ -300,8 +301,8 @@ export const uk: Messages = {
     hinted: 'У виділеної фігури є сильніший хід.',
     showPiece: 'Чим ходити?',
     onBoard: 'На дошці',
-    reviewMove: (move) => `Розбір ${move}`,
     after: (move) => `Після ${move}`,
+    reviewMove: (move) => `Розбір ${move}`,
     ask: {
       allowedMate: (san, by) => `Як ${rival[by]} дістануться короля після ${san}?`,
       lostPiece: (san, by) => `Що ${rival[by]} можуть забрати після ${san}?`,

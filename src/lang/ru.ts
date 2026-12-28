@@ -224,6 +224,7 @@ export const ru: Messages = {
     takesBack: 'Возвращает материал.',
     forks: (ps) => `Двойной удар: на ${both(ps)}.`,
     outcome: (standing) => `Итог: ${standing}.`,
+    leaves: (san, standing) => `После ${san}: ${standing}.`,
     standing: (side, level) =>
       level === 3 ? `у ${side === 'w' ? 'белых' : 'чёрных'} выигранная позиция` : level ? `${side === 'w' ? 'белым' : 'чёрным'} ${level === 1 ? 'чуть' : 'заметно'} лучше` : 'примерно равно',
   },
@@ -300,8 +301,8 @@ export const ru: Messages = {
     hinted: 'У выделенной фигуры есть ход сильнее.',
     showPiece: 'Какой фигурой?',
     onBoard: 'На доске',
-    reviewMove: (move) => `Разбор ${move}`,
     after: (move) => `После ${move}`,
+    reviewMove: (move) => `Разбор ${move}`,
     ask: {
       allowedMate: (san, by) => `Как ${rival[by]} доберутся до короля после ${san}?`,
       lostPiece: (san, by) => `Что ${rival[by]} могут забрать после ${san}?`,

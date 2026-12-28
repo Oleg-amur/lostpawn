@@ -1,7 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { answerThreat, chatPrompt, concrete, explain, drift, idea, proof, sameSide, shift, why, type Point } from './explain';
+import { beside, answerThreat, chatPrompt, concrete, explain, drift, idea, proof, sameSide, shift, why, type Point } from './explain';
 import { movesText, reviewPgn } from './export';
 import { t } from './i18n';
 import type { View } from './main';
@@ -212,6 +212,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     });
     const at = moments.indexOf(m);
     const points = proof(m);
+    const parts = better ? beside(m) : null;
     coach.replaceChildren(
       h(
         'div',
@@ -223,10 +224,10 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         m.replyLine.length ? null : h('span', { class: 'score' }, formatScore(m.after)),
         at < 0 ? '' : h('small', {}, t.game.moment(at + 1, moments.length)),
       ),
-      h('p', {}, m.replyLine.length ? why(m) : explain(m)),
-      h('div', { class: 'lines' }, m.replyLine.length ? replay('played', t.game.played, points.played) : '', better ? replay('better', t.game.better, points.better) : '', h('button', { class: 'link undo', hidden: true, title: t.game.undo(numbered(m)), onclick: () => go(ply, guided) }, h('span', {}, t.game.undo(numbered(m))))),
+      h('p', {}, parts ? [`${gist(m)}.`, sameSide(m) && shift(m.before, m.after, false)].filter(Boolean).join(' ') : m.replyLine.length ? why(m) : explain(m)),
+      h('div', { class: 'lines' }, m.replyLine.length ? replay('played', t.game.played, points.played, parts?.played) : '', better ? replay('better', t.game.better, points.better, parts?.better) : '', h('button', { class: 'link undo', hidden: true, title: t.game.undo(numbered(m)), onclick: () => go(ply, guided) }, h('span', {}, t.game.undo(numbered(m))))),
       // The numbers stand next to the lines.
-      m.replyLine.length && (isError(m.cls) || m.cls === 'inaccuracy') && concrete(m) && sameSide(m) ? h('p', { class: 'muted' }, shift(m.before, m.after, false)) : '',
+      !parts && m.replyLine.length && (isError(m.cls) || m.cls === 'inaccuracy') && concrete(m) && sameSide(m) ? h('p', { class: 'muted' }, shift(m.before, m.after, false)) : '',
       onward(),
       actions.example ? exampleNote() : '',
     );
@@ -250,8 +251,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     return h('div', { class: 'row' }, on(), out());
   }
 
-  /** A line that plays on the board: first only as far as the point, the rest on request. */
-  function replay(kind: Demo['kind'], label: string, point: Point) {
+  /** A line that plays on the board: first only as far as the point, the rest on request; `says`: what it shows. */
+  function replay(kind: Demo['kind'], label: string, point: Point, says?: string) {
     const score = kind === 'better' ? r.moves[ply - 1].before : r.moves[ply - 1].after;
     return h(
       'div',
@@ -259,6 +260,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h('button', { class: 'play', onclick: () => playDemo(kind, point.until) }, label),
       lineRow(sansOf(kind), point, kind, (at) => showDemo(kind, at)),
       h('span', { class: 'score' }, formatScore(score)),
+      says ? h('p', {}, says) : null,
     );
   }
 
@@ -342,6 +344,13 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     return h('p', { class: 'story' }, t.story.kinds[s.kind], t.story.kinds[s.kind] && turn ? ' ' : '', ...(turn ?? []));
   }
 
+  /** A mistake in a few words, the same in the list of moments and above its lines. */
+  function gist(m: ReviewedMove) {
+    const motif = motifOf(m);
+    const about = idea(m);
+    return motif !== 'other' ? t.stats.motifs[motif] : about ? t.game.ideas[about] : t.game.drifts[drift(m)];
+  }
+
   function momentRows() {
     if (!moments.length) return null;
     return h(
@@ -349,14 +358,12 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       { class: 'moments' },
       h('h3', {}, t.game.keyMoments),
       ...moments.map((m) => {
-        const motif = isError(m.cls) ? motifOf(m) : 'other';
-        const about = isError(m.cls) && idea(m);
         return h(
           'button',
           { onclick: () => go(m.ply, true) },
           badge(m.cls, false),
           h('b', {}, numbered(m)),
-          h('span', {}, motif !== 'other' ? t.stats.motifs[motif] : about ? t.game.ideas[about] : isError(m.cls) ? t.game.drifts[drift(m)] : t.cls[m.cls]),
+          h('span', {}, isError(m.cls) ? gist(m) : t.cls[m.cls]),
           h('small', {}, `${formatScore(m.before)} → ${formatScore(m.after)}`),
         );
       }),
