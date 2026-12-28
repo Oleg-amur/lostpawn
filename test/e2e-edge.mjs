@@ -89,7 +89,8 @@ async function rareCases() {
   assert.match(await page.textContent('.results h2'), /2 games/);
   await page.click('text=All kinds of mistakes');
   await page.click('button.bar');
-  await page.waitForSelector('.train, .empty');
+  await page.click('.focus .btn');
+  await page.waitForSelector('.train');
 
   // A backup moves everything to another browser.
   await page.click('nav >> text=Games');
@@ -308,7 +309,7 @@ async function repetition() {
     await page.click('text=Show the answer');
     await page.click('.train .btn.primary');
   }
-  await page.waitForSelector(`text=You remembered 1 of ${count}`);
+  await page.waitForSelector(`text=/^Remembered without help: 1 of ${count} /`);
 }
 
 /** A check that is still running must not overwrite the answer the user asked for. */
@@ -468,8 +469,8 @@ async function hint() {
 
 try {
   await Promise.all([closedStorage(), silentEngine(), whoseGame(), hint(), answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
-  console.log('ok');
   assert.deepEqual(refused.flat(), []);
+  console.log('ok');
 } finally {
   await browser.close();
   await server.close();

@@ -12,8 +12,8 @@ import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
 import { setSound, soundOn } from './sound';
-import { fits, keepSet, loadSets, newSet, openSet, otherSet, type TrainSet } from './sets';
-import { nextDay, stepOf, trainView, waiting, type Source } from './view-train';
+import { fits, keepSet, loadSets, newSet, openSet, otherSets, sameStep, type TrainSet } from './sets';
+import { nextDay, stepOf, trainView, unfinished, waiting, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, sideOf, type Motif } from './stats';
 import { getItem, loadReviews, saveReview } from './store';
@@ -97,6 +97,8 @@ const batch = new Batch(
   },
 );
 let current: View | undefined;
+/** The set on the screen. */
+let training: TrainSet | undefined;
 /** Draws the current screen again, for a language switch. Unset while a game is being analysed. */
 let reopen: (() => void) | undefined;
 
@@ -129,6 +131,7 @@ function show(view: View, tab?: Tab, again?: () => void) {
   }
   current?.destroy?.();
   current = view;
+  training = undefined;
   reopen = again;
   main.replaceChildren(view.el);
   drawHeader(tab);
@@ -153,7 +156,7 @@ addEventListener('popstate', (e) => {
 });
 
 function showHome() {
-  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()), open: nameOf(openSet()) }) };
+  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()), open: nameOf(openSet()), others: others(openSet()) }) };
   // Coming from a game, the list is where it was left; pressing "Games" in the list goes to its top.
   const y = inList ? 0 : listY;
   show(homeView(reviews, actions), 'home', showHome);
@@ -203,6 +206,8 @@ function nameOf(set?: TrainSet) {
   return `${game ? `${game.white} – ${game.black}` : set.motif ? t.stats.motifs[set.motif] : t.train.anyGame}, ${stepIn(set)}`;
 }
 
+const others = (set?: TrainSet) => (set && !set.example ? otherSets(set).map((s) => ({ name: nameOf(s)!, go: () => showTrain(s) })) : []);
+
 /** The mistakes of one game. */
 function trainGame(r: Review, example = false) {
   const key = `game:${r.game.id}`;
@@ -228,14 +233,12 @@ function showTrain(set: TrainSet) {
       back: from && back[from],
       example,
       changed: () => keepSet(set),
-      other: () => {
-        const left = example ? undefined : otherSet(set);
-        return left && { step: nameOf(left)!, go: () => showTrain(left) };
-      },
+      others: () => others(set),
     }),
     'train',
     resume,
   );
+  training = set;
 }
 
 function showStats() {
@@ -353,10 +356,18 @@ for (const r of await loadReviews()) {
 }
 await restore(getItem('nick'));
 loadSets(reviews);
-// Another tab changed a set.
-addEventListener('storage', (e) => {
-  if (!e.key?.startsWith('zevok:set:')) return;
+/** Another tab may have gone on with the set on the screen: this one follows instead of answering from behind. */
+function follow() {
   loadSets();
-  current?.refresh?.();
-});
+  const mine = training;
+  if (!mine) return current?.refresh?.();
+  if (mine.example || mine.session.outcomes.length >= mine.session.puzzles.length) return;
+  const theirs = openSet(mine.key);
+  if (theirs ? sameStep(mine, theirs) : !unfinished(mine.session)) return;
+  redraw(theirs ? () => showTrain(theirs) : showHome);
+  trail[here].again = reopen!;
+}
+addEventListener('storage', (e) => e.key?.startsWith('zevok:set:') && follow());
+// A sleeping tab can miss the message.
+document.addEventListener('visibilitychange', () => !document.hidden && training && follow());
 showHome();

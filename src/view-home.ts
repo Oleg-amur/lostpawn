@@ -12,7 +12,7 @@ import { getItem, refused, saveReview, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { Board } from './board';
 import { progressSaved, saveProgress, streak } from './progress';
-import { badge, h, toast } from './ui';
+import { alsoOpen, badge, h, toast } from './ui';
 
 const PAGE = 50;
 
@@ -24,7 +24,7 @@ type Actions = {
   example: () => void;
   train: () => void;
   /** The next training session and, when nothing waits today, the day the next puzzle returns. */
-  plan: () => { due: number; fresh: number; next?: number; /** Where an unfinished set stopped. */ open?: string };
+  plan: () => { due: number; fresh: number; next?: number; /** Where an unfinished set stopped. */ open?: string; /** The other unfinished ones. */ others: { name: string; go: () => void }[] };
 };
 
 /** A position from the example game where both players missed a free queen. */
@@ -204,6 +204,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     if (!picked) return;
     try {
       const added = await add(readBackup(await picked.text()));
+      nick.value ||= getItem('nick');
       draw();
       toast(t.backup.done(added));
     } catch {
@@ -293,9 +294,20 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
   /** What to do today; nothing to show until there are own mistakes. */
   function todayCard() {
     const days = streak();
-    const { due, fresh, next, open: step } = plan();
+    const { due, fresh, next, open: step, others } = plan();
     if (step) {
-      return h('div', { class: 'today' }, h('div', {}, h('b', {}, t.home.unfinished), h('span', { class: 'muted' }, step)), h('button', { class: 'btn primary', onclick: train }, t.home.goOn));
+      return h(
+        'div',
+        { class: 'today' },
+        h(
+          'div',
+          {},
+          h('b', {}, t.home.unfinished),
+          h('span', { class: 'muted' }, step),
+          alsoOpen(others),
+        ),
+        h('button', { class: 'btn primary', onclick: train }, t.home.goOn),
+      );
     }
     const count = due + fresh;
     if (!count && next === undefined) return '';

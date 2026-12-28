@@ -1,15 +1,16 @@
-import { regrade } from './review';
+import { isScore, regrade } from './review';
 import { loadDays, loadProgress, mergeProgress, today, type Progress } from './progress';
 import type { Review, ReviewedMove } from './types';
 import { addSets, packedSets, type PackedSet } from './sets';
+import { getItem, setItem } from './store';
 import { CLS } from './ui';
 
 /** `solved` is what files from before repetition had instead of `progress`. */
-type Backup = { app: 'lostpawn'; version: 1; reviews: Review[]; progress?: Progress; days?: number[]; sets?: PackedSet[]; solved?: string[] };
+type Backup = { app: 'lostpawn'; version: 1; reviews: Review[]; progress?: Progress; days?: number[]; sets?: PackedSet[]; nick?: string; solved?: string[] };
 
 /** Everything that cannot be downloaded again: reviews, training progress and unfinished sets. */
 export function writeBackup(reviews: Iterable<Review>): string {
-  const backup: Backup = { app: 'lostpawn', version: 1, reviews: [...reviews], progress: loadProgress(), days: loadDays(), sets: packedSets() };
+  const backup: Backup = { app: 'lostpawn', version: 1, reviews: [...reviews], progress: loadProgress(), days: loadDays(), sets: packedSets(), nick: getItem('nick') };
   return JSON.stringify(backup);
 }
 
@@ -25,6 +26,8 @@ export function readBackup(text: string): Review[] {
     { ...Object.fromEntries(old.map((id) => [id, { level: 1, due: today() + 3 }])), ...Object.fromEntries(progress) },
     Array.isArray(data.days) ? data.days.filter(Number.isInteger) : [],
   );
+  // Sets and statistics belong to a player: a browser without one takes the player from the file.
+  if (!getItem('nick') && typeof data.nick === 'string') setItem('nick', data.nick);
   addSets(data.sets);
   return reviews;
 }
@@ -38,7 +41,6 @@ export function readReviews(data: Backup): Review[] {
 
 const text = (...values: unknown[]) => values.every((v) => typeof v === 'string');
 const maybe = (type: string, ...values: unknown[]) => values.every((v) => v === undefined || typeof v === type);
-const isScore = (s?: { type: string; v: number }) => !!s && /^(cp|mate|over)$/.test(s.type) && Number.isFinite(s.v);
 
 /** The file comes from outside, so everything the screens rely on is checked, links included. */
 function isReview(r: Review): boolean {

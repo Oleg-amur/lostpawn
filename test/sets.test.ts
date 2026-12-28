@@ -62,3 +62,25 @@ it('takes sets from a backup, but only sound ones, and leaves its own alone', ()
   loadSets();
   expect(openSet('one')?.session.outcomes).toEqual([]);
 });
+
+it('brings an answered position back answered, with moves that can be played', () => {
+  const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const cp = { type: 'cp', v: 0 } as const;
+  const played = { ...move(1), uci: 'g2g4', san: 'g4', loss: 30, before: cp, after: cp, fenBefore: fen, best: { uci: 'e2e4', san: 'e4' }, bestLine: ['e4', 'e5'], replyLine: ['d5'] };
+  const r = { ...review('c'), moves: [played, move(2), move(3)] } as unknown as Review;
+  loadSets(new Map([...reviews, ['c', r]]));
+  const set = newSet('answered');
+  const p = { id: 'c#1', review: r, move: r.moves[0] } as Puzzle;
+  set.session.puzzles = [p];
+  const tried = { uci: 'd2d4', san: 'd4', cls: 'excellent', loss: 1, after: cp, line: ['d4', 'd5'] } as const;
+  set.session.current = { p, tries: [{ ...tried, line: [...tried.line] }], wrong: 1, state: 'solved', by: 'd2d4', searched: false, hinted: false, turn: 4 };
+  keepSet(set);
+  const file = JSON.parse(JSON.stringify(packedSets()));
+  file[0].session.current.tries.push({ ...tried, uci: 'a1a8', san: 'Ra8', line: ['Ra8'] });
+  removeItem('set:me:answered');
+  addSets(file);
+  loadSets();
+  const back = openSet('answered')!.session.current!;
+  expect(back).toMatchObject({ state: 'solved', wrong: 1, by: 'd2d4' });
+  expect(back.tries.map((x) => x.san)).toEqual(['e4', 'd4', 'g4']);
+});

@@ -298,6 +298,9 @@ export function byLoss(loss: number): Cls {
   return loss < 2 ? 'excellent' : loss < 5 ? 'good' : loss < 10 ? 'inaccuracy' : loss < 20 ? 'mistake' : 'blunder';
 }
 
+/** Whether something read from a file is a score. */
+export const isScore = (s?: { type: string; v: number }) => !!s && /^(cp|mate|over)$/.test(s.type) && Number.isFinite(s.v);
+
 /** What a move captured, in pawns. */
 export const captured = (m: { fenBefore: string; uci: string }) => {
   const taken = new Chess(m.fenBefore).move(m.uci).captured;

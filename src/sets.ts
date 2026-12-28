@@ -1,6 +1,8 @@
+import { isScore } from './review';
 import { sideOf, type Motif } from './stats';
 import { getItem, isStored, keysOf, removeItem, setItem } from './store';
 import type { Color, Review } from './types';
+import { CLS } from './ui';
 import { newSession, packSession, unfinished, unpackSession, type Session, type Source } from './view-train';
 
 /** A set of puzzles and where it was started. */
@@ -35,7 +37,9 @@ export const fits = (s: TrainSet) =>
 const goesOn = (s: TrainSet) => s.nick === getItem('nick') && unfinished(s.session) && fits(s);
 
 export const openSet = (key?: string) => sets.find((s) => goesOn(s) && (!key || s.key === key));
-export const otherSet = (than: TrainSet) => sets.find((s) => s.key !== than.key && goesOn(s));
+export const otherSets = (than: TrainSet) => sets.filter((s) => s.key !== than.key && goesOn(s));
+/** Whether both stand at the same place. */
+export const sameStep = (a: TrainSet, b: TrainSet) => JSON.stringify(packSession(a.session)) === JSON.stringify(packSession(b.session));
 
 /** Called whenever a set changes: a begun one is kept, a finished one forgotten. */
 export function keepSet(set: TrainSet) {
@@ -60,9 +64,25 @@ export const packedSets = (): PackedSet[] =>
     })
     .sort((a, b) => b.at - a.at);
 
+let split = false;
+/** All sets once shared one entry, the last one used first. It goes only when each has its own. */
+function splitOld() {
+  if (split) return;
+  split = true;
+  let old: Omit<PackedSet, 'at'>[] = [];
+  try {
+    old = JSON.parse(getItem('sets') || '[]');
+  } catch {
+    // Damaged: nothing to take over.
+  }
+  old.forEach((s, i) => getItem(entry(s)) || setItem(entry(s), JSON.stringify({ ...s, at: Date.now() - i })));
+  if (setsSaved()) removeItem('sets');
+}
+
 /** Reads all sets anew. One that needs a missing review is passed over. */
 export function loadSets(from = reviews) {
   reviews = from;
+  splitOld();
   sets = packedSets().flatMap(({ games, session, at: _, ...rest }) => {
     try {
       return [
@@ -92,9 +112,18 @@ export function addSets(found: unknown) {
     const games = s?.games === undefined || (Array.isArray(s.games) && s.games.every((g) => texts(g) && /^[wb]$/.test(g[1])));
     if (!known || !games || (s.motif !== undefined && typeof s.motif !== 'string') || getItem(entry(s))) continue;
     const { key, nick, motif, from } = s;
-    // Of the open position only the help given is taken over.
-    const helped = !!current && (current.hinted || current.state !== 'open' || !!current.wrong);
-    const session = { puzzles, outcomes, returned, before: undefined, current: helped ? { p: undefined, tries: [], wrong: 0, state: 'open' as const, searched: false, hinted: true, turn: 0 } : undefined };
+    // Whether the moves are legal is checked with the review at hand.
+    const c = current && {
+      p: undefined,
+      tries: (Array.isArray(current.tries) ? current.tries : []).filter((x) => texts([x?.uci, x?.san]) && x.cls in CLS && Number.isFinite(x.loss) && isScore(x.after) && texts(x.line)),
+      wrong: Number(current.wrong) || 0,
+      state: current.state === 'solved' || current.state === 'shown' ? current.state : ('open' as const),
+      searched: !!current.searched,
+      hinted: !!current.hinted,
+      turn: 0,
+      by: typeof current.by === 'string' ? current.by : undefined,
+    };
+    const session = { puzzles, outcomes, returned, before: undefined, current: c };
     setItem(entry(s), JSON.stringify({ key, nick, motif, from: from === 'review' || from === 'stats' ? from : undefined, games: s.games, at: Number(s.at) || 0, session }));
   }
 }

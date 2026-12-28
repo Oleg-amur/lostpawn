@@ -122,3 +122,7 @@ export async function copy(text: string, done: string) {
     area.select();
   }
 }
+
+/** Unfinished sets besides the one offered first. */
+export const alsoOpen = (sets: { name: string; go: () => void }[]) =>
+  sets.length ? h('details', { class: 'also' }, h('summary', {}, t.home.others(sets.length)), ...sets.map(({ name, go }) => h('button', { class: 'link', onclick: go }, name))) : '';

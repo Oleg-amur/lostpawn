@@ -98,6 +98,8 @@ try {
   await page.waitForSelector('text=Brilliant');
   await page.click('nav >> text=Statistics');
   await page.click('text=All kinds of mistakes');
+  // The chosen kind is what to work on, and it stays that even when it no longer happens.
+  const seen = await page.locator('.bars button.bar span:first-child').allTextContents();
   await page.click('button.bar');
   assert.ok((await page.textContent('.focus .insight')).includes(seen[0].toLowerCase()));
   const [kind] = Object.entries({ allowedMate: 'Allowed mate', missedFork: 'Missed a double attack', forked: 'Walked into a double attack' }).find(([, name]) => !seen.includes(name));
@@ -122,6 +124,9 @@ try {
   await page.locator('.game').first().click();
   await page.click('text=Retry mistakes');
   await page.click('text=Hint');
+  await page.click('nav >> text=Games');
+  await page.click('text=Also unfinished: 1');
+  await page.waitForSelector('.today .also button >> text=/, position 1 of/');
   await page.reload();
   await page.click('nav >> text=Statistics');
   await page.click('text=/^Continue: position 1 of/');
@@ -152,9 +157,30 @@ try {
   await page.click('text=/^Continue: position 1 of/');
   await page.click('text=Show the answer');
   assert.deepEqual(await stored(), both);
+  // The other tab stands at the same position: it follows instead of answering from behind.
+  await tab.waitForSelector('text=/^The answer is/');
+  const size = await tab.locator('.dots li').count();
+  console.log('positions in the shared set:', size);
+  await page.click('.train .btn.primary >> visible=true');
+  // How many there are depends on the engine; when that was the last one, the other tab has nothing to go on with.
+  if (size > 1) {
+    await tab.waitForSelector('.dots li.missed');
+    await tab.waitForSelector('.search >> text=Show the answer');
+  } else await tab.waitForSelector('.home');
   await page.click('nav >> text=Statistics');
   await page.locator('.filter button', { hasText: 'All' }).click();
   await tab.close();
+  // Sets saved the way an earlier version did, all in one entry, get their own.
+  const kept = await stored();
+  await page.evaluate(() => {
+    const keys = Object.keys(localStorage).filter((k) => k.startsWith('zevok:set:'));
+    localStorage.setItem('zevok:sets', JSON.stringify(keys.map((k) => ({ ...JSON.parse(localStorage.getItem(k)), at: undefined }))));
+    for (const k of keys) localStorage.removeItem(k);
+  });
+  await page.reload();
+  await page.waitForSelector('text=You are in the middle of a set');
+  assert.deepEqual(await stored(), kept);
+  assert.equal(await page.evaluate(() => localStorage.getItem('zevok:sets')), null);
   await page.click('nav >> text=Games');
   await page.waitForSelector('.game .badge');
   await shot('home-reviewed');
@@ -204,6 +230,7 @@ try {
   await page.click('nav button >> nth=1');
   await page.waitForSelector('.empty');
   assert.deepEqual(errors, []);
+  assert.deepEqual(refused, []);
   console.log('ok');
 } catch (e) {
   await shot('failure-stats');
@@ -214,4 +241,3 @@ try {
   await browser.close();
   await server.close();
 }
-  assert.deepEqual(refused, []);

@@ -1,14 +1,14 @@
 import { Chess } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { leadsTo, pointOf } from './explain';
+import { leadsTo, pointOf, whyBest, why } from './explain';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winFor } from './review';
 import { loadProgress, progressSaved, record, saveProgress, sortOut, streak, today, unsaved } from './progress';
 import { motifOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
-import { badge, h, toast, lineRow, uncover } from './ui';
+import { alsoOpen, badge, h, toast, lineRow, uncover } from './ui';
 import { keyMoments, storyOf } from './story';
 
 export type Puzzle = { review: Review; move: ReviewedMove; id: string };
@@ -98,7 +98,7 @@ export const packSession = ({ puzzles, outcomes, returned, before, current }: Se
   outcomes,
   returned: [...returned].map((p) => p.id),
   before: before && [...before].map(([p, o]) => [p.id, o] as const),
-  current: current && { ...current, p: undefined },
+  current: current && { ...current, p: undefined, turn: 0 },
 });
 export function unpackSession(data: ReturnType<typeof packSession>, reviews: Map<string, Review>): Session {
   const found = new Map(
@@ -109,14 +109,44 @@ export function unpackSession(data: ReturnType<typeof packSession>, reviews: Map
     }),
   );
   const puzzles = [...found.values()];
+  const p = puzzles[data.outcomes.length];
   return {
     puzzles,
     outcomes: data.outcomes,
     returned: new Set(data.returned.map((id) => found.get(id)!)),
     before: data.before && new Map(data.before.flatMap(([id, o]) => (found.has(id) ? [[found.get(id)!, o] as const] : []))),
-    current: data.current && { ...data.current, p: puzzles[data.outcomes.length] },
+    current: data.current && restored({ ...data.current, p }),
   };
 }
+
+/** Only moves that can be played are kept, and an answered position has its answer. */
+function restored(c: Current): Current {
+  const { fenBefore, best } = c.p.move;
+  c.tries = c.tries.filter(({ uci, line }) => {
+    try {
+      const chess = new Chess(fenBefore);
+      return line.map((san) => chess.move(san))[0].lan === uci;
+    } catch {
+      return false;
+    }
+  });
+  if (c.state === 'open') return c;
+  add(c, bestTry(c.p));
+  add(c, gameTry(c.p));
+  if (c.state === 'solved' && !c.tries.some((x) => x.uci === c.by)) c.by = best!.uci;
+  return c;
+}
+
+/** Adds a move to the list, strongest first. */
+function add(c: Current, x: Try) {
+  if (c.tries.some((y) => y.uci === x.uci)) return;
+  c.tries.push(x);
+  const { best } = c.p.move;
+  c.tries.sort((a, b) => Number(b.uci === best!.uci) - Number(a.uci === best!.uci) || a.loss - b.loss);
+}
+
+const bestTry = ({ move: m }: Puzzle): Try => ({ ...m.best!, cls: 'best', loss: 0, after: m.before, line: m.bestLine.slice(0, SHOWN) });
+const gameTry = ({ move: m }: Puzzle): Try => ({ uci: m.uci, san: m.san, cls: m.cls, loss: m.loss, after: m.after, line: [m.san, ...m.replyLine].slice(0, SHOWN) });
 
 export const stepOf = ({ puzzles, outcomes }: Session) => t.train.step(Math.min(outcomes.length + 1, puzzles.length), puzzles.length);
 
@@ -134,11 +164,11 @@ type Options = {
   example?: boolean;
   /** Called after every change of the session. */
   changed: () => void;
-  /** Another set that was left unfinished. */
-  other: () => { step: string; go: () => void } | undefined;
+  /** Other sets that were left unfinished. */
+  others: () => { name: string; go: () => void }[];
 };
 
-export function trainView(sources: Source[], session: Session, { openReview, home, chosen = false, only, back, from, example, changed, other }: Options): View {
+export function trainView(sources: Source[], session: Session, { openReview, home, chosen = false, only, back, from, example, changed, others }: Options): View {
   const all = puzzlesFrom(sources).filter((p) => !only || only.test(p.move));
   if (!all.length) {
     return {
@@ -221,8 +251,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     if (!progressSaved() && !example) row.push([t.train.saveAgain, () => (saveProgress() ? summary() : toast(t.errors.progress, 10_000))]);
     if (example) row.push([t.train.ownGame, home]);
     if (more.length) row.push([t.train.more5(due.length, fresh.length), () => begin(more)]);
-    const left = other();
-    if (left) row.push([`${t.home.goOn}: ${left.step}`, left.go]);
+    for (const { name, go } of others().slice(0, 1)) row.push([`${t.home.goOn}: ${name}`, go]);
     if (!puzzles.length) row.push([t.train.anyway, () => begin(choose(true))]);
     if (back) row.push([from === 'stats' ? t.train.toStats : t.train.toReview, back]);
     else if (!example) row.push([t.train.toGames, home]);
@@ -232,7 +261,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     const kept = puzzles.filter((p, i) => returned.has(p) && outcomes[i] === 'clean').length;
     const better = puzzles.filter((p, i) => before && before.get(p) !== 'clean' && outcomes[i] === 'clean').length;
     const text = puzzles.length
-      ? better ? t.train.improved(better, puzzles.length) : example ? t.train.exampleDone : kept ? t.train.kept(kept, returned.size) : clean ? '' : t.train.noneSolved
+      ? better ? t.train.improved(better, puzzles.length) : example ? t.train.exampleDone : clean || returned.size ? '' : t.train.noneSolved
       : t.train.comeBack(formatDate(new Date(nextDay(sources)! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
     panel.scrollTop = 0;
@@ -240,8 +269,10 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     panel.replaceChildren(
       puzzles.length ? dots() : '',
       title,
+      // What came back shows whether training stays: it is said even when nothing did.
+      returned.size ? h('p', { class: 'insight' }, t.train.kept(kept, returned.size)) : '',
       missed.length ? h('p', {}, t.train.rest(count('helped'), count('missed'))) : '',
-      text && h('p', { class: better || kept ? 'insight' : '' }, text),
+      text && h('p', { class: better ? 'insight' : '' }, text),
       h('div', { class: 'row' }, ...row.map(([label, onclick], i) => h('button', { class: `btn${i ? '' : ' primary'}`, onclick }, label))),
       puzzles.length ? results() : '',
       days > 1 ? h('p', { class: 'streak' }, t.train.streak(days)) : '',
@@ -360,6 +391,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       c.tries.length ? h('div', { class: 'tries' }, ...c.tries.map((x) => card(c, x, text))) : '',
       open ? '' : h('div', { class: 'row' }, goOn(), btn(t.train.another, again), c.searched ? null : btn(t.train.more, () => void more(c))),
       h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply, () => t.train.backTo(step())) }, t.train.open(game.white, game.black)),
+      alsoOpen(others()),
     );
     mark();
     changed();
@@ -368,6 +400,10 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
   /** Where a tried move leads, in words. */
   function meaning(c: Current, x: Try): string {
     const { move, review } = c.p;
+    // With the answer open, the two moves are compared in the words of the review.
+    if (c.state !== 'open' && x.uci === move.uci) return why(move, false, true);
+    const plain = c.state !== 'open' && x.uci === move.best!.uci && whyBest(move);
+    if (plain) return plain;
     const chess = new Chess(move.fenBefore);
     chess.move(x.uci);
     const [mine, theirs] = [review.moves[move.ply - 3], review.moves[move.ply - 2]].map((m) => (m ? captured(m) : 0));
@@ -387,17 +423,6 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       h('div', { class: 'line' }, lineRow(x.line, point(c, x), x.uci, (at) => go(c, x, at))),
     );
   }
-
-  /** Adds a move to the list, strongest first. */
-  function add(c: Current, x: Try) {
-    if (c.tries.some((y) => y.uci === x.uci)) return;
-    c.tries.push(x);
-    const { best } = c.p.move;
-    c.tries.sort((a, b) => Number(b.uci === best!.uci) - Number(a.uci === best!.uci) || a.loss - b.loss);
-  }
-
-  const bestTry = ({ move: m }: Puzzle): Try => ({ ...m.best!, cls: 'best', loss: 0, after: m.before, line: m.bestLine.slice(0, SHOWN) });
-  const gameTry = ({ move: m }: Puzzle): Try => ({ uci: m.uci, san: m.san, cls: m.cls, loss: m.loss, after: m.after, line: [m.san, ...m.replyLine].slice(0, SHOWN) });
 
   function makeTry(p: Puzzle, uci: string, san: string, after: Score, rest: string[]): Try {
     const loss = Math.max(0, winFor(p.move.before, p.move.color) - winFor(after, p.move.color));

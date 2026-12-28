@@ -128,6 +128,9 @@ figcaption { display: flex; align-items: center; gap: .5rem; margin-top: .75rem;
 .today { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem; margin: 0 0 1.5rem; border-radius: 8px; background: var(--panel); }
 .today div { display: grid; }
 .today .btn { flex: none; }
+.also { font-size: .9375rem; }
+.today .also { margin-top: .5rem; }
+.also .link { display: block; min-height: 2.25rem; text-align: left; }
 .sound { display: grid; padding: .5rem; border-radius: 6px; color: var(--muted); }
 .sound svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sound:hover { background: var(--panel); }

@@ -10,8 +10,8 @@ export function explain(m: ReviewedMove, scored = true): string {
   return [why(m, scored), (wrong || isError(m.cls)) && !vague(m) && shift(m.before, m.after, scored)].filter(Boolean).join(' ');
 }
 
-/** The reason alone, without the change of the evaluation. */
-export function why(m: ReviewedMove, scored = false): string {
+/** The reason alone, without the change of the evaluation. `paired`: the better move stands next to it with its own words, so only what this one costs is said. */
+export function why(m: ReviewedMove, scored = false, paired = false): string {
   const e = t.explain;
   const best = m.best?.san;
   const wrong = isError(m.cls) || m.cls === 'inaccuracy';
@@ -49,12 +49,13 @@ export function why(m: ReviewedMove, scored = false): string {
   else if (f.lost) parts.push(e.loses(f.lost, reply));
 
   if (best) {
+    if (paired && (f.missedMate || f.missedCapture || f.missedFork)) return parts.join(' ');
     if (f.missedMate) parts.push(e.missedMate(f.missedMate, best));
     else if (f.missedCapture) parts.push(e.missedCapture(f.missedCapture, best), ...(takenBack(m) ? [e.takenBack(m.san, reply)] : []));
     else if (f.missedFork) parts.push(e.missedFork(best, f.missedFork.slice(0, 2)));
-    else parts.push(e.stronger(best), ...(parts.length && !vague(m) ? [] : reasons(m)));
+    else parts.push(paired ? '' : e.stronger(best), ...(parts.length && !vague(m) ? [] : reasons(m)));
   }
-  return parts.join(' ');
+  return parts.filter(Boolean).join(' ');
 }
 
 /** The move took something and the answer takes it back, so nothing is won. */
@@ -218,6 +219,10 @@ export function leadsTo(m: { color: Color; uci: string; fenBefore: string; fenAf
   if (!parts.length) parts.push(m.loss >= 5 ? shift(m.before, m.after) : e.outcome(standing(m.after)));
   return parts.join(' ');
 }
+
+/** What the best move brings when its line wins nothing that the mistake would not: only the evaluation tells them apart. */
+export const whyBest = (m: ReviewedMove): string | null =>
+  !concrete(m) || lineGain(m.fenBefore, m.bestLine, m.color).gain < 0 ? t.explain.outcome(standing(m.before)) : null;
 
 /** Who stands better and how much: 0 for equal up to 3 for winning. */
 function level(s: Score): { side: Color; size: number } {
