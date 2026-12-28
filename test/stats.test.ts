@@ -52,11 +52,11 @@ it('compares halves by mistakes per 100 moves, so that long games do not look wo
   expect(collect(games(4, 'w')).change).toBeUndefined();
   expect(collect([...games(5, 'b'), ...games(5, 'w')]).change).toMatchObject({ games: 5, errors: [0, expect.closeTo(100 / 7)] });
   // Blitz before and rapid after is a change of games, not of play.
-  const timed = (...modes: string[]) => collect(games(modes.length, 'w').map((g, i) => ({ ...g, review: { ...g.review, game: { ...g.review.game, timeControl: modes[i] } } }))).change!.mixed;
-  expect(timed('180', '180', '180', '180', '600', '180', '600', '600', '600', '600')).toEqual([{ blitz: 4, rapid: 1 }, { blitz: 1, rapid: 4 }]);
-  expect(timed('180', '600', '600', '180', '600', '180', '600', '600', '600', '600')).toBeUndefined();
+  const timed = (...modes: string[]) => (({ change, apart }) => [change?.games, apart])(collect(games(modes.length, 'w').map((g, i) => ({ ...g, review: { ...g.review, game: { ...g.review.game, timeControl: modes[i] } } }))));
+  expect(timed('180', '180', '180', '180', '600', '180', '600', '600', '600', '600')).toEqual([undefined, ['blitz', 'rapid']]);
+  expect(timed(...Array(10).fill('600'))).toEqual([5, undefined]);
   // Pasted games may not say how long they were.
-  expect(timed('600', '600', '600', '600', '600', '-', '-', '600', '600', '600')).toEqual([{ rapid: 5 }, { unknown: 2, rapid: 3 }]);
+  expect(timed('600', '600', '600', '600', '600', '-', '-', '600', '600', '600')).toEqual([undefined, ['rapid']]);
 });
 
 it('compares only games in a row, not those picked for a review', () => {

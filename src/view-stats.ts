@@ -6,14 +6,15 @@ import type { View } from './main';
 import { openingName } from './openings';
 import { formatScore, numbered, scoreAt } from './review';
 import { inPeriod, playerSide, since } from './results';
-import { MODES, modeOf, type Mode } from './sources';
-import { afterGaps, collect, lastRun, mine, mistakeRate, motifOf, sideOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
+import { modeOf, type Mode } from './sources';
+import { afterGaps, collect, lastRun, mine, mistakeRate, modesOf, motifOf, sideOf, rate, type Bucket, type Mine, type Motif, type Stats } from './stats';
 import { getItem, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { badge, fold, h, svg } from './ui';
 import { resultsSection } from './view-results';
 import { loadProgress, sortOut, today } from './progress';
 import { puzzlesFrom, SESSION } from './view-train';
+import { describe } from './unite';
 
 type Actions = {
   open: (r: Review, ply?: number) => void;
@@ -141,8 +142,8 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
   }
 
   function draw() {
-    drawControl();
     describe(reviews);
+    drawControl();
     const mode = savedMode();
     const from = since(savedPeriod());
     // Every known game of this player: loaded ones, plus reviewed ones that came from elsewhere.
@@ -174,7 +175,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     results.replaceChildren(resultsSection(shown, sideIn, s.flagged));
     const undated = from ? mine(reviews.values(), nick(), mode).filter((g) => !g.review.game.date).length : 0;
     note.replaceChildren(t.results.qualityNote(games.length, Math.max(shown.length, games.length)));
-    if (skipped && !s.change) note.append(' ', t.stats.skipped(skipped));
+    if (skipped && !s.change && !s.apart) note.append(' ', t.stats.skipped(skipped));
     if (later && s.change) note.append(' ', t.stats.through(shortDate(run.at(-1)!)));
     if (undated && games.length) note.append(' ', t.stats.undated(undated), ' ', h('button', { class: 'link', onclick: allTime }, t.stats.period.all));
     if (!games.length) {
@@ -204,7 +205,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       actions.train(motif, games);
     };
     const only = (modes: Mode[]) => modes.flatMap((m) => [' ', h('button', { class: 'link', onclick: () => (setItem('mode', m), draw()) }, t.modes[m])]);
-    focus.replaceChildren(...focusOn(s, train, pick, actions, mixNote(s, only)));
+    focus.replaceChildren(...focusOn(s, train, pick, actions, apartNote(s, only)));
     kinds.replaceChildren(motifs(s, pick));
     focus.hidden = kinds.hidden = false;
     const known_ = [...s.clock, ...s.thinking].some((b) => b.moves);
@@ -259,7 +260,7 @@ function focusOn(s: Stats, train: (m: Motif) => void, pick: (m: Motif | '') => v
       {},
       ...(worst ? [t.stats.forExample, ' ', h('button', { class: 'link', onclick: () => open(worst.review, worst.move.ply) }, numbered(worst.move)), '.'] : []),
     ),
-    half ? h('p', { class: 'muted' }, t.stats.per100, ' ', halves([seen(run.slice(-2 * half, -half)), seen(run.slice(-half))], half, -1, !s.change!.mixed)) : '',
+    half ? h('p', { class: 'muted' }, t.stats.per100, ' ', halves([seen(run.slice(-2 * half, -half)), seen(run.slice(-half))], half, -1)) : '',
     apart,
     h(
       'p',
@@ -289,20 +290,16 @@ const tile = (label: string, value: string, note = '', more?: HTMLElement) => h(
 const ENOUGH = 10;
 
 /** "7 games before: 69.9 → latest 7: 69.4", apart from the average over everything; `good` is the direction that means improvement. */
-function halves([before, now]: [number, number], games: number, good: 1 | -1, alike = true) {
+function halves([before, now]: [number, number], games: number, good: 1 | -1) {
   const [a, b] = [before, now].map((x) => x.toFixed(1));
-  return h('small', { class: 'halves' }, `${t.stats.before(games)} ${a} → ${t.stats.latest(games)} `, h('span', { class: a === b || games < ENOUGH || !alike ? '' : (now - before) * good > 0 ? 'up' : 'down' }, b));
+  return h('small', { class: 'halves' }, `${t.stats.before(games)} ${a} → ${t.stats.latest(games)} `, h('span', { class: a === b || games < ENOUGH ? '' : (now - before) * good > 0 ? 'up' : 'down' }, b));
 }
 
 /** Links that show one time control alone. */
 type Only = (modes: Mode[]) => (string | HTMLElement)[];
 
-/** Says that the halves differ in time controls and offers each of them alone. */
-function mixNote(s: Stats, only: Only): HTMLElement | string {
-  if (!s.change?.mixed) return '';
-  const [a, b] = s.change.mixed.map((sum) => [...MODES.filter((m) => sum[m]).map((m) => `${t.modes[m]} ${sum[m]}`), ...(sum.unknown ? [`${t.stats.noMode} ${sum.unknown}`] : [])].join(', '));
-  return h('p', { class: 'muted mix' }, t.stats.mixed(a, b), ...only(MODES.filter((m) => s.change!.mixed!.some((sum) => sum[m]))));
-}
+/** Says why nothing is compared and offers each time control alone. */
+const apartNote = (s: Stats, only: Only) => (s.apart ? h('p', { class: 'muted mix' }, t.stats.apart(!!s.apart.length), ...only(s.apart)) : '');
 
 function phaseTiles(s: Stats) {
   return h(
@@ -321,8 +318,8 @@ function tiles(s: Stats) {
   return h(
     'div',
     { class: 'tiles' },
-    tile(t.stats.accuracy, `${s.accuracy.toFixed(1)}%`, t.stats.games(s.games.length), s.change && halves(s.change.accuracy, s.change.games, 1, !s.change.mixed)),
-    tile(t.stats.rates, s.average.toFixed(1), t.stats.games(s.games.length), s.change && halves(s.change.errors, s.change.games, -1, !s.change.mixed)),
+    tile(t.stats.accuracy, `${s.accuracy.toFixed(1)}%`, t.stats.games(s.games.length), s.change && halves(s.change.accuracy, s.change.games, 1)),
+    tile(t.stats.rates, s.average.toFixed(1), t.stats.games(s.games.length), s.change && halves(s.change.errors, s.change.games, -1)),
     tile(t.stats.converted, s.winning.had ? t.stats.ofGames(s.winning.won, s.winning.had) : '–', t.stats.convertedNote),
   );
 }
@@ -432,9 +429,7 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open'], only: Only
   const games = all.filter((g) => g.review.game.date);
   if (games.length < 3) return '';
   // An average over blitz and rapid would show which of them was played, not how well.
-  const modes = new Set(games.map((g) => modeOf(g.review.game.timeControl)));
-  const alike = modes.size === 1 && !modes.has(undefined);
-  const known = MODES.filter((m) => modes.has(m));
+  const { modes, alike } = modesOf(games);
   const values = games.map((g) => g.review.accuracy[g.side]);
   const starts = games.map((g, i) => (!i || gaps.has(g.review.game.id) ? i : -1));
   const average = values.map((_, i) => {
@@ -508,7 +503,7 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open'], only: Only
     'section',
     { class: 'trend' },
     h('h3', {}, t.stats.trend),
-    h('p', { class: 'muted' }, ...(alike ? [t.stats.trendNote] : [t.stats.trendDots(!!known.length), ...only(known)]), alike && starts.some((i) => i > 0) && ` ${t.stats.breaks}`, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
+    h('p', { class: 'muted' }, ...(alike ? [t.stats.trendNote] : [t.stats.trendDots(!!modes.length), ...only(modes)]), alike && starts.some((i) => i > 0) && ` ${t.stats.breaks}`, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
     area,
     h('div', { class: 'ends' }, ...[games[0], games.at(-1)!].map((g) => h('small', {}, shortDate(g)))),
     chosen,

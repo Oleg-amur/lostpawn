@@ -33,7 +33,9 @@ export type Stats = {
   openings: { name: string; side: Color; games: number; scored: number; points: number; accuracy: number; after: number }[];
   brilliant: { review: Review; move: ReviewedMove }[];
   /** Later half of the last unbroken run of reviewed games against the earlier half; missing until both have enough games. */
-  change?: { games: number; /** The earlier half and the later one. */ accuracy: [number, number]; errors: [number, number]; /** What was compared, oldest first. */ run: Mine[]; /** Games by time control in each half, when these differ so much that the figures say little about the play. */ mixed?: [Tally, Tally] };
+  change?: { games: number; /** The earlier half and the later one. */ accuracy: [number, number]; errors: [number, number]; /** What was compared, oldest first. */ run: Mine[] };
+  /** Known time controls of that run when they differ and so nothing is compared. */
+  apart?: Mode[];
   /** Mistakes per 100 moves over everything. */
   average: number;
   insight: Insight;
@@ -247,7 +249,7 @@ export function collect(games: Mine[], run = games): Stats {
     flagged,
     openings: [...openings.values()].sort((a, b) => b.games - a.games).slice(0, 6),
     brilliant: brilliant.reverse(),
-    change: change(run.filter((g) => g.review.game.date)),
+    ...change(run.filter((g) => g.review.game.date)),
     average: rate(all),
     insight: insight(games.length, rate(all), [...phases, ...clock, ...thinking]),
   };
@@ -286,28 +288,20 @@ export function afterGaps(played: Game[], games: Mine[]): Set<string> {
   return new Set(order.filter((g, i) => i && reviewed.has(g.id) && !reviewed.has(order[i - 1].id)).map((g) => g.id));
 }
 
-type Tally = Partial<Record<Mode | 'unknown', number>>;
-const MIXED = 0.3;
-/** Blitz has more mistakes than rapid, so a half with more blitz looks worse with the same play. */
-function mixed(a: Mine[], b: Mine[]): [Tally, Tally] | undefined {
-  const [x, y] = [a, b].map((games) => {
-    const sum: Tally = {};
-    for (const { review } of games) {
-      const mode = modeOf(review.game.timeControl) ?? 'unknown';
-      sum[mode] = (sum[mode] ?? 0) + 1;
-    }
-    return sum;
-  });
-  const moved = ([...MODES, 'unknown'] as const).reduce((sum, m) => sum + Math.max(0, (x[m] ?? 0) - (y[m] ?? 0)), 0);
-  return moved / a.length >= MIXED ? [x, y] : undefined;
+/** Known time controls of these games, and whether all have the same: blitz has more mistakes than rapid with the same play. */
+export function modesOf(games: Mine[]): { modes: Mode[]; alike: boolean } {
+  const found = new Set(games.map((g) => modeOf(g.review.game.timeControl)));
+  return { modes: MODES.filter((m) => found.has(m)), alike: found.size === 1 && !found.has(undefined) };
 }
 
-function change(games: Mine[]): Stats['change'] {
+function change(games: Mine[]): Pick<Stats, 'change' | 'apart'> {
   const half = Math.min(20, Math.floor(games.length / 2));
-  if (half < HALF) return undefined;
+  if (half < HALF) return {};
+  const { modes, alike } = modesOf(games.slice(-2 * half));
+  if (!alike) return { apart: modes };
   const mean = (list: Mine[], of: (g: Mine) => number) => list.reduce((sum, g) => sum + of(g), 0) / list.length;
   const both = (of: (list: Mine[]) => number): [number, number] => [of(games.slice(-2 * half, -half)), of(games.slice(-half))];
-  return { games: half, run: games, mixed: mixed(games.slice(-2 * half, -half), games.slice(-half)), accuracy: both((list) => mean(list, (g) => g.review.accuracy[g.side])), errors: both((list) => mistakeRate(list)) };
+  return { change: { games: half, run: games, accuracy: both((list) => mean(list, (g) => g.review.accuracy[g.side])), errors: both((list) => mistakeRate(list)) } };
 }
 
 /** Names the weakest spot, but only when there is enough data to mean something. */
