@@ -225,7 +225,7 @@ async function example() {
   await shot('example');
   // One position can be tried before the walk; its answer leads into the walk. A look at the review counts as help.
   await page.click('.coach >> text=Summary');
-  await page.click('text=Guess the key move first');
+  await page.click('text=Try one of your mistakes');
   await page.click('text=See the answer in the review');
   await page.click('.return');
   await page.waitForSelector('.feedback >> text=The highlighted piece');
@@ -398,12 +398,12 @@ async function otherTab() {
 
   // An open review follows when another tab says whose moves they are, and training does not promise a day without games.
   await page.click('.controls button >> nth=0');
-  await page.waitForSelector('text=/^(Guess the key move first|Continue: )/');
+  await page.waitForSelector('text=/^(Try one of your mistakes|Continue: )/');
   await tab.click('nav >> text=Games');
   await tab.click('.game');
   await tab.selectOption('.right select', 'none');
   await page.waitForFunction(() => document.querySelector('.right select').value === 'none');
-  assert.equal(await page.locator('text=/^(Guess the key move first|Retry mistakes|Continue: )/').count(), 0);
+  assert.equal(await page.locator('text=/^(Try one of your mistakes|Retry mistakes|Continue: )/').count(), 0);
   await tab.click('nav >> text=Training');
   await tab.waitForSelector('text=Your mistakes will appear here');
   assert.deepEqual(errors, []);
@@ -451,7 +451,7 @@ async function whoseGame() {
   assert.match(await page.textContent('.story'), /your opponent’s move: 2\.g4/);
   await paste(STALEMATE, 2);
   await page.waitForSelector('.summary');
-  assert.equal(await page.locator('text=/Retry mistakes|Guess the key move/').count(), 0);
+  assert.equal(await page.locator('text=/Retry mistakes|Try one of your/').count(), 0);
   // A name typed but never searched still says whose side it is.
   await page.click('.logo');
   await page.fill('#nick', 'Rival');

@@ -341,6 +341,7 @@ function showReview(r: Review, ply = 0, example = false, back?: { label: () => s
       moved: (to) => (ply = to),
       train: () => trainGame(r, example),
       guess: () => guessFirst(r, example),
+      guessing: () => !example && !!openSet(`one:${r.game.id}`),
       step: () => (example ? undefined : stepIn(openSet(`game:${r.game.id}`))),
       back,
     }),
