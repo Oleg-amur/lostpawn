@@ -13,7 +13,7 @@ import { homeView } from './view-home';
 import { statsView } from './view-stats';
 import { setSound, soundOn } from './sound';
 import { fits, keepSet, loadSets, newSet, openSet, otherSets, sameStep, type TrainSet } from './sets';
-import { nextDay, stepOf, trainView, unfinished, waiting, type Source } from './view-train';
+import { nextDay, stepOf, trainView, unfinished, waiting, weigh, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, sideOf, type Motif } from './stats';
 import { today } from './progress';
@@ -167,6 +167,7 @@ function showHome() {
   // Coming from a game, the list is where it was left; pressing "Games" in the list goes to its top.
   const y = inList ? 0 : listY;
   show(homeView(reviews, actions), 'home', showHome);
+  weigh(allSources());
   inList = true;
   scrollTo(0, y);
 }
@@ -254,7 +255,7 @@ function showTrain(set: TrainSet, more = false) {
       openReview: (r, ply, label) => showReview(r, ply, example, { label, go: resume }),
       home: showHome,
       chosen: !!games,
-      only: motif && { label: t.stats.motifs[motif], test: (m: ReviewedMove) => motifOf(m) === motif },
+      only: motif && { label: t.stats.motifs[motif], cue: t.stats.habits[motif as Exclude<Motif, 'other'>], test: (m: ReviewedMove) => motifOf(m) === motif },
       from,
       back: from && back[from],
       example,
@@ -336,8 +337,8 @@ function showReview(r: Review, ply = 0, example = false, back?: { label: () => s
     undefined,
     () => showReview(r, ply, example, back),
   );
-}
   viewing = example ? '' : r.game.id;
+}
 
 /** `played`: the side the user named, or null for a game of other people. */
 function openGame(game: Game, played?: Color | null) {

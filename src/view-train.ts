@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { leadsTo, pointOf, proof, whyBest, why, type Point } from './explain';
+import { concrete, leadsTo, pointOf, proof, whyBest, why, type Point } from './explain';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winFor } from './review';
@@ -43,13 +43,30 @@ export function puzzlesFrom(sources: Source[]): Puzzle[] {
 
 export const SESSION = 5;
 
+/** Finding the reason of a mistake takes milliseconds, so only the newest are weighed. */
+const WEIGHED = 40;
+const reason = (m: ReviewedMove) => (motifOf(m) !== 'other' ? 30 : concrete(m) ? 15 : 0);
+
+/** Finds the reasons for the next set one by one while nothing else happens, so that training opens at once. */
+export function weigh(sources: Source[]) {
+  clearTimeout(preparing);
+  const moves = puzzlesFrom(sources).slice(0, WEIGHED).map((p) => p.move);
+  const step = () => {
+    const m = moves.shift();
+    if (!m) return;
+    reason(m);
+    preparing = setTimeout(step, 20);
+  };
+  preparing = setTimeout(step, 300);
+}
+let preparing: ReturnType<typeof setTimeout> | undefined;
+
 /** New puzzles, the most telling first: a mistake with a clear reason beats a vague one, a recent game an old one. */
 function worthFirst(puzzles: Puzzle[]): Puzzle[] {
   const games = [...new Set(puzzles.map((p) => p.review))];
-  // Finding the reason takes milliseconds, so only the newest are weighed.
-  const rated = puzzles.slice(0, 80).map((p) => ({
+  const rated = puzzles.slice(0, WEIGHED).map((p) => ({
     p,
-    worth: (motifOf(p.move) === 'other' ? 0 : 30) + Math.min(p.move.loss, 50) - games.indexOf(p.review) * 2,
+    worth: reason(p.move) + Math.min(p.move.loss, 50) - games.indexOf(p.review) * 2,
   }));
   const taken = new Map<Review, number>();
   const first: Puzzle[] = [];
@@ -59,7 +76,7 @@ function worthFirst(puzzles: Puzzle[]): Puzzle[] {
     taken.set(p.review, n + 1);
     (n < 2 ? first : rest).push(p);
   }
-  return [...first, ...rest, ...puzzles.slice(80)];
+  return [...first, ...rest, ...puzzles.slice(WEIGHED)];
 }
 
 /** How many of the next session return today and how many are new. */
@@ -156,7 +173,7 @@ type Options = {
   home: () => void;
   /** The user asked for exactly these mistakes, so they are shown even when their day has not come. */
   chosen?: boolean;
-  only?: { label: string; test: (m: ReviewedMove) => boolean };
+  only?: { label: string; /** What to look for. */ cue: string; test: (m: ReviewedMove) => boolean };
   /** Back to where this training was started from. */
   back?: () => void;
   from?: 'review' | 'stats';
@@ -262,9 +279,11 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     const days = example ? 0 : streak();
     const kept = puzzles.filter((p, i) => returned.has(p) && outcomes[i] === 'clean').length;
     const better = puzzles.filter((p, i) => before && before.get(p) !== 'clean' && outcomes[i] === 'clean').length;
+    // Nothing returns when the games it came from are no longer the user's.
+    const returns = nextDay(sources);
     const text = puzzles.length
       ? better ? t.train.improved(better, puzzles.length) : example ? t.train.exampleDone : clean || returned.size ? '' : t.train.noneSolved
-      : (more.length ? t.train.nextReturn : t.train.comeBack)(formatDate(new Date(nextDay(sources)! * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
+      : returns === undefined ? '' : (more.length ? t.train.nextReturn : t.train.comeBack)(formatDate(new Date(returns * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
     panel.scrollTop = 0;
     const title = h('h1', { tabindex: -1 }, puzzles.length ? t.train.result(clean, puzzles.length) : t.train.doneTitle);
@@ -388,17 +407,18 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       btn(t.train.show, () => reveal(c)),
       h('button', { class: 'btn back', hidden: true, onclick: again }, t.train.another),
     ];
-    bar.replaceChildren(...(open ? search().filter((b) => b !== null) : [goOn()]));
+    bar.replaceChildren(...(open ? search().filter((b) => b !== null) : [btn(t.train.another, again), goOn()]));
     panel.scrollTop = 0;
     requestAnimationFrame(() => uncover(panel));
     panel.replaceChildren(
       h('div', { class: 'row session' }, dots(), only ? h('span', { class: 'muted' }, only.label) : null),
+      open && only ? h('p', { class: 'cue' }, only.cue) : '',
       open ? h('h1', {}, p.move.color === 'w' ? t.train.white : t.train.black) : '',
       h('p', { class: `feedback ${kind}`, role: 'status' }, text),
       // While looking for the move the buttons come first; with the answer the comparison does.
       open ? h('div', { class: 'row search' }, ...search()) : '',
       c.tries.length ? h('div', { class: 'tries' }, ...c.tries.map((x) => card(c, x, text))) : '',
-      open ? '' : h('div', { class: 'row' }, goOn(), btn(t.train.another, again), c.searched ? null : btn(t.train.more, () => void more(c))),
+      open ? '' : h('div', { class: 'row' }, goOn(), btn(t.train.another, again, 'again'), c.searched ? null : btn(t.train.more, () => void more(c))),
       h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply, () => t.train.backTo(step())) }, t.train.open(game.white, game.black)),
       alsoOpen(others()),
     );
