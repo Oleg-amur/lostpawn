@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { concrete, leadsTo, pointOf, proof, whyBest, why, type Point } from './explain';
+import { concrete, idea, leadsTo, pointOf, proof, whyBest, why, type Point } from './explain';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winFor } from './review';
@@ -25,7 +25,7 @@ const SHOWN = 11;
 type Try = { uci: string; san: string; cls: Cls; loss: number; after: Score; line: string[] };
 
 /** The puzzle on the board. Once solved or shown it stays open for trying other moves. */
-type Current = { p: Puzzle; tries: Try[]; wrong: number; state: 'open' | 'solved' | 'shown'; searched: boolean; hinted: boolean; /** The move that solved it. */ by?: string; /** Goes up when a move still being checked no longer matters. */ turn: number };
+type Current = { p: Puzzle; tries: Try[]; wrong: number; state: 'open' | 'solved' | 'shown'; searched: boolean; hinted: boolean; /** Of the hint only the question is given so far. */ asked?: boolean; /** The move that solved it. */ by?: string; /** Goes up when a move still being checked no longer matters. */ turn: number };
 
 /** A review and the side whose mistakes to train. */
 export type Source = { review: Review; side: Color };
@@ -179,6 +179,17 @@ const gameTry = ({ move: m }: Puzzle): Try => ({ uci: m.uci, san: m.san, cls: m.
 
 export const stepOf = ({ puzzles, outcomes }: Session) => t.train.step(Math.min(outcomes.length + 1, puzzles.length), puzzles.length);
 
+/** Whether the piece to move is marked on the board. */
+const marked = (c: Current) => (c.hinted && !c.asked) || c.wrong > 1;
+
+/** What to ask oneself in such a position, when the lines or the board show what the mistake is about. */
+export function question(m: ReviewedMove): string | null {
+  const motif = motifOf(m);
+  const rival = m.color === 'w' ? 'b' : 'w';
+  if (motif !== 'other') return t.train.ask[motif](m.san, rival, m.replyLine[0]);
+  return idea(m) === 'theirThreat' ? t.train.askThreat(m.san, rival, m.replyLine[0]) : null;
+}
+
 type Options = {
   /** `label` names the way back. */
   openReview: (r: Review, ply: number, label: () => string) => void;
@@ -187,7 +198,7 @@ type Options = {
   chosen?: boolean;
   only?: { label: string; /** What to look for. */ cue: string; test: (m: ReviewedMove) => boolean };
   /** Where the last answer leads, instead of the results. */
-  then?: { label: string; go: () => void };
+  then?: (m: ReviewedMove) => void;
   /** Back to where this training was started from. */
   back?: () => void;
   from?: 'review' | 'stats';
@@ -261,7 +272,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       draw(c, `${t.train.answer(p.move.best!.san)} ${meaning(c, c.tries[0])}`);
       return go(c, c.tries[0], 1);
     }
-    draw(c, c.hinted ? t.train.hinted : t.train.task(numbered(p.move)));
+    draw(c, (c.asked && question(p.move)) || (c.hinted ? t.train.hinted : t.train.task(numbered(p.move))));
     if (saved) return toStart(c);
     // The rival's move is played out first: it is part of the question.
     const before = p.review.moves[p.move.ply - 2];
@@ -357,7 +368,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     board!.show({
       fen: move.fenBefore,
       last: review.moves[move.ply - 2]?.uci,
-      hint: c.state === 'open' && (c.hinted || c.wrong > 1) ? move.best!.uci.slice(0, 2) : undefined,
+      hint: c.state === 'open' && marked(c) ? move.best!.uci.slice(0, 2) : undefined,
     });
     if (shown) shown.at = 0;
     mark();
@@ -418,9 +429,9 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     };
     const btn = (label: string, onclick: () => void, kind = '') => h('button', { class: `btn ${kind}`, onclick }, label);
     const last = then && session.outcomes.length + 1 >= session.puzzles.length;
-    const goOn = () => btn(last ? then.label : t.train.next, () => leave(c), 'primary advance');
+    const goOn = () => btn(last ? t.train.reviewMove(numbered(p.move)) : t.train.next, () => leave(c), 'primary advance');
     const search = () => [
-      c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c), 'hint'),
+      marked(c) ? null : btn(c.asked ? t.train.showPiece : t.train.hint, () => hint(c), 'hint'),
       btn(t.train.show, () => reveal(c)),
       h('button', { class: 'btn back', hidden: true, onclick: again }, t.train.toPuzzle),
     ];
@@ -436,7 +447,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       open ? h('div', { class: 'row search' }, ...search()) : '',
       c.tries.length ? h('div', { class: 'tries' }, ...c.tries.map((x) => card(c, x, text))) : '',
       open ? '' : h('div', { class: 'row' }, goOn(), btn(t.train.another, again, 'again'), c.searched ? null : btn(t.train.more, () => void more(c))),
-      h('button', { class: 'link', onclick: () => (open && peek(c), openReview(p.review, p.move.ply, () => (session.puzzles.length > 1 ? t.train.backTo(step()) : t.train.toPuzzle))) }, open ? t.train.seeAnswer : t.train.open(game.white, game.black)),
+      !open && last ? '' : h('button', { class: 'link', onclick: () => (open && peek(c), openReview(p.review, p.move.ply, () => (session.puzzles.length > 1 ? t.train.backTo(step()) : t.train.toPuzzle))) }, open ? t.train.seeAnswer : t.train.open(game.white, game.black)),
       alsoOpen(others()),
     );
     mark();
@@ -475,7 +486,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     session.outcomes.push(c.state === 'shown' ? 'missed' : c.wrong || c.hinted ? 'helped' : 'clean');
     if (then && session.outcomes.length >= session.puzzles.length) {
       changed();
-      return then.go();
+      return then(c.p.move);
     }
     next();
   }
@@ -492,16 +503,19 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     add(c, gameTry(c.p));
   }
 
-  /** Shows which piece to move. The puzzle then counts as solved with help. */
+  /** Asks what to look for, then shows which piece to move. The puzzle counts as solved with help. */
   function hint(c: Current) {
+    const ask = c.hinted ? null : question(c.p.move);
     c.hinted = true;
-    draw(c, t.train.hinted);
+    c.asked = !!ask;
+    draw(c, ask ?? t.train.hinted);
     toStart(c);
   }
 
   /** The review shows the answer, so what is solved after it is solved with help. */
   function peek(c: Current) {
     c.hinted = true;
+    c.asked = false;
     changed();
   }
 

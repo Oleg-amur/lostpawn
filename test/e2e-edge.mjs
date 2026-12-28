@@ -230,8 +230,11 @@ async function example() {
   await page.click('.return');
   await page.waitForSelector('.feedback >> text=The highlighted piece');
   await page.click('text=Show answer');
-  await page.click('.train .btn.primary >> text=Key moments');
-  await page.waitForSelector('text=/^Moment 1 of 5/');
+  // The way on leads to the move just tried.
+  const tried = (await page.textContent('.train .btn.primary >> visible=true')).replace('Review ', '');
+  await page.click('.train .btn.primary >> visible=true');
+  await page.waitForSelector('text=/^Moment [1-5] of 5/');
+  assert.ok((await page.textContent('.verdict')).includes(tried), tried);
   // On a phone the way out stands beside the next step.
   await page.setViewportSize({ width: 320, height: 568 });
   await page.click('.way >> text=Summary');
@@ -475,7 +478,13 @@ async function hint() {
   await paste(STALEMATE);
   await page.waitForSelector('.summary');
   await retry(page);
+  // First a question, when there is something to ask about, then the piece.
   await page.click('text=Hint');
+  if (await page.locator('.search >> text=Show the piece').count()) {
+    assert.match(await page.textContent('.feedback'), /\?$/);
+    assert.equal(await page.locator('.cg-shapes circle').count(), 0, 'the piece is not marked yet');
+    await page.click('.search >> text=Show the piece');
+  }
   await page.waitForSelector('text=The highlighted piece');
   // A look at the game and a visit to another page do not lose the place in the set.
   const step = await page.getAttribute('.dots', 'aria-label');

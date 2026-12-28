@@ -8,7 +8,6 @@ import { Batch } from './batch';
 import { analyseAll } from './engine';
 import { APP, lang, LANGS, setLang, t, type Lang } from './i18n';
 import { savedMode, savedPeriod } from './filter';
-import { keyMoments } from './story';
 import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
@@ -181,8 +180,8 @@ async function restoreReviews(found: Review[]): Promise<number> {
     if (r.nodes <= (reviews.get(r.game.id)?.nodes ?? 0)) continue;
     reviews.set(r.game.id, r);
     added.set(r.game.id, r);
-  adopt(reviews);
   }
+  adopt(reviews);
   await Promise.all([...added.values()].map(async (r) => (await saveReview(r)) && tabs.postMessage(r.game.id)));
   // Sets from the same backup can need them.
   loadSets();
@@ -266,7 +265,7 @@ function showTrain(set: TrainSet, more = false) {
       chosen: !!games,
       only: motif && { label: t.stats.motifs[motif], cue: t.stats.habits[motif as Exclude<Motif, 'other'>], test: (m: ReviewedMove) => motifOf(m) === motif },
       from,
-      then: set.key.startsWith('one:') ? { label: t.game.keyMoments, go: () => showReview(games![0].review, keyMoments(games![0].review)[0]?.ply, example) } : undefined,
+      then: set.key.startsWith('one:') ? (m: ReviewedMove) => showReview(games![0].review, m.ply, example) : undefined,
       back: from && back[from],
       example,
       done: set.key === DAILY && !more && doneToday(),
@@ -431,8 +430,8 @@ async function analyse(game: Game, side: Color, nodes: number, own?: boolean) {
 for (const r of await loadReviews()) {
   if (regrade(r)) void saveReview(r);
   reviews.set(r.game.id, r);
-adopt(reviews);
 }
+adopt(reviews);
 await restore(getItem('nick'));
 loadSets(reviews);
 function finishedElsewhere() {

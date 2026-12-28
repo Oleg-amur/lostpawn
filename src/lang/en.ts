@@ -8,6 +8,7 @@ const both = (ps: PieceSymbol[]) => ps.map((p) => piece[p]).join(' and ');
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** An amount of material, named by what it is worth. */
+const rival = { w: 'White', b: 'Black' };
 const pawns = (n: number) => (n === 1 ? 'a pawn' : `material worth ${n} pawns`);
 
 export const en = {
@@ -303,6 +304,20 @@ export const en = {
     exampleDone: 'In your own games, missed positions return the next day and solved ones later.',
     hint: 'Hint',
     hinted: 'The highlighted piece has a stronger move.',
+    showPiece: 'Show the piece',
+    reviewMove: (move: string) => `Review ${move}`,
+    ask: {
+      allowedMate: (san: string, by: Color) => `How does ${rival[by]} get to your king after ${san}?`,
+      lostPiece: (san: string, by: Color) => `What can ${rival[by]} take after ${san}?`,
+      forked: (san: string, by: Color) => `Which ${rival[by]} move attacks two pieces at once after ${san}?`,
+      missedMate: () => 'There is a forced mate. Where can the king not escape to?',
+      missedCapture: () => 'What can you take and come out ahead?',
+      missedFork: () => 'Which move attacks two pieces at once?',
+      lostPawn: (san: string, by: Color) => `Which pawn can ${rival[by]} take after ${san}?`,
+      lostLater: (san: string, by: Color, reply: string) => `After ${san} ${rival[by]} plays ${reply}. What will be lost a few moves later?`,
+      missedLater: () => 'Look a few moves ahead: what can be won?',
+    } as Record<Exclude<Motif, 'other'>, (san: string, by: Color, reply: string) => string>,
+    askThreat: (san: string, by: Color, reply: string) => `After ${san} ${rival[by]} plays ${reply}. What does it threaten?`,
   },
   results: {
     more: 'Endings, colors and rating',

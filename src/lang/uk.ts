@@ -9,6 +9,7 @@ const rules = new Intl.PluralRules('uk');
 const plural = (n: number, one: string, few: string, many: string) => `${n} ${{ one, few }[rules.select(n) as 'one' | 'few'] ?? many}`;
 
 /** An amount of material, named by what it is worth. */
+const rival = { w: 'білі', b: 'чорні' };
 const pawns = (n: number) => (n === 1 ? 'пішака' : `матеріал вартістю ${n} ${n < 5 ? 'пішаки' : 'пішаків'}`);
 
 export const uk: Messages = {
@@ -298,6 +299,20 @@ export const uk: Messages = {
     exampleDone: 'У твоїх партіях нерозв’язані позиції повернуться наступного дня, розв’язані пізніше.',
     hint: 'Підказка',
     hinted: 'У виділеної фігури є сильніший хід.',
+    showPiece: 'Чим ходити?',
+    reviewMove: (move) => `Розбір ${move}`,
+    ask: {
+      allowedMate: (san, by) => `Як ${rival[by]} дістануться короля після ${san}?`,
+      lostPiece: (san, by) => `Що ${rival[by]} можуть забрати після ${san}?`,
+      forked: (san, by) => `Яким ходом ${rival[by]} нападуть одразу на дві фігури після ${san}?`,
+      missedMate: () => 'Тут є форсований мат. Куди королю не втекти?',
+      missedCapture: () => 'Що можна забрати з вигодою?',
+      missedFork: () => 'Який хід нападає одразу на дві фігури?',
+      lostPawn: (san, by) => `Якого пішака ${rival[by]} можуть забрати після ${san}?`,
+      lostLater: (san, by, reply) => `Після ${san} ${rival[by]} зіграють ${reply}. Що втратиться за кілька ходів?`,
+      missedLater: () => 'Подивися на кілька ходів уперед: що можна виграти?',
+    },
+    askThreat: (san, by, reply) => `Після ${san} ${rival[by]} зіграють ${reply}. Чим це загрожує?`,
   },
   results: {
     more: 'Чим закінчилися партії, колір і рейтинг',
