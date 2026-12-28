@@ -28,6 +28,8 @@ const LIVE_NODES = 500_000;
 /** Between the moves of a line that plays by itself. */
 const PACE = 800;
 
+const hasBetter = (m: ReviewedMove) => !!m.best && m.best.uci !== m.uci && (isError(m.cls) || m.cls === 'inaccuracy' || m.cls === 'good');
+
 export function gameView(r: Review, startPly: number, actions: Actions): View {
   let ply = startPly;
   let variation: Variation | null = null;
@@ -110,7 +112,11 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     render();
   }
 
+  /** Two arrows to one square say nothing once a piece stands there, so such a move is shown from the position before it. */
+  const sameTarget = (m?: ReviewedMove) => !!m && hasBetter(m) && m.best!.uci.slice(2, 4) === m.uci.slice(2, 4);
+
   function onBoardMove(uci: string) {
+    if (!demo && !variation && sameTarget(r.moves[ply - 1])) variation = { base: ply - 1, sans: [] };
     if (demo) variation = { base: ply - 1, sans: sansOf(demo.kind).slice(0, demo.at) };
     if (!variation && r.moves[ply]?.uci === uci) return go(ply + 1);
     const line = variation ?? { base: ply, sans: [] };
@@ -176,13 +182,16 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       coach.replaceChildren(summary());
       return;
     }
-    const better = m.best && m.best.uci !== m.uci && (isError(m.cls) || m.cls === 'inaccuracy' || m.cls === 'good');
+    const better = hasBetter(m);
     const moved = better && m.best!.uci.slice(0, 2) === m.uci.slice(0, 2);
     // The answer is drawn only where it proves something: a loss, a double attack or a mate.
     const f = isError(m.cls) && m.replyLine.length ? findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] }) : {};
     const punish = f.lost || f.forked || f.allowedMate ? new Chess(m.fenAfter).move(m.replyLine[0]).lan : undefined;
     const reply = punish ?? (isError(m.cls) && !f.missedMate && !f.missedCapture && !f.missedFork ? answerThreat(m)?.uci : undefined);
-    board.show({
+    if (sameTarget(m)) {
+      setEvalBar(bar, m.before, flipped);
+      board.show({ fen: m.fenBefore, arrow: m.best!.uci, threat: m.uci });
+    } else board.show({
       fen: m.fenAfter,
       last: m.uci,
       cls: m.cls,
