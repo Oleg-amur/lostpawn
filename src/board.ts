@@ -24,6 +24,8 @@ export type View = {
   hint?: string;
   /** The square where a line makes its point. */
   point?: { square: string; good: boolean };
+  /** A grade on a square where nothing stands yet: the move is only being talked about. */
+  mark?: { square: string; cls: Cls };
   locked?: boolean;
 };
 
@@ -50,7 +52,15 @@ export class Board {
         },
       },
       premovable: { enabled: false },
-      drawable: { enabled: true },
+      drawable: {
+        enabled: true,
+        brushes: {
+          green: { key: 'g', color: '#4f9f35', opacity: 0.9, lineWidth: 12 },
+          red: { key: 'r', color: '#d8442f', opacity: 0.85, lineWidth: 12 },
+          blue: { key: 'b', color: '#3f7fd0', opacity: 0.9, lineWidth: 12 },
+          yellow: { key: 'y', color: '#e0a100', opacity: 0.9, lineWidth: 12 },
+        },
+      },
     });
     // The board is measured before it is attached; measure again once it has a size.
     this.resize = new ResizeObserver(() => this.el.offsetWidth > 0 && this.api.redrawAll());
@@ -86,6 +96,7 @@ export class Board {
     if (v.point) shapes.push({ orig: v.point.square as Key, brush: v.point.good ? 'green' : 'red' });
     if (v.hint) shapes.push({ orig: v.hint as Key, brush: 'green' });
     if (v.cls && last) shapes.push({ orig: last[1], customSvg: { html: boardBadge(v.cls) } });
+    if (v.mark) shapes.push({ orig: v.mark.square as Key, customSvg: { html: boardBadge(v.mark.cls) } });
     const turn = full(chess.turn());
     this.api.set({
       animation: { enabled: !first },

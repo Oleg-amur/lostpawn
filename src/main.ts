@@ -1,6 +1,6 @@
 import '@fontsource-variable/golos-text';
 import 'chessground/assets/chessground.base.css';
-import 'chessground/assets/chessground.cburnett.css';
+import './pieces/pieces.css';
 import './style.css';
 import { archive, onGames, restore } from './archive';
 import { adopt, unite } from './unite';

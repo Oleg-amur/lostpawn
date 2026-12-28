@@ -72,7 +72,7 @@ try {
   await page.click('.summary .fold summary');
   // The opening has its own part, and its moves lead to the board.
   await page.waitForSelector('.theory li');
-  assert.match(await page.textContent('.phases'), /^Accuracy by phase\d+Opening\d+$/);
+  assert.match(await page.textContent('.phases'), /^Accuracy by phaseOpening\d+\d+$/);
   const start = await page.textContent('.opening');
   console.log('opening:', start);
   assert.match(start, /Book moves up to move \d.*left the book first: 3\.\.\.g6.*The book continues with:3\.\.\..*costliest opening move: [56]\.\w+\. Better: /);
@@ -80,8 +80,6 @@ try {
   const slipName = await slip.textContent();
   await slip.click();
   assert.equal(await page.textContent('.verdict b'), slipName);
-  await page.click('[aria-label="To the start"]');
-
   await page.click('.moves button[data-ply="11"]');
   await page.waitForSelector('.verdict');
   console.log('6.Qe3:', (await page.textContent('.coach')).trim());
@@ -190,6 +188,8 @@ try {
   await page.waitForSelector('.summary', { timeout: 120_000 });
   console.log('opera, 33 plies:', Date.now() - t, 'ms');
   await shot('opera');
+  // The report comes first, the list of moves with the first of them.
+  await page.keyboard.press('ArrowRight');
   for (const ply of [18, 25, 31]) {
     await page.click(`.moves button[data-ply="${ply}"]`);
     console.log(await page.textContent('.verdict b'), await page.textContent('.coach p'));
@@ -232,11 +232,13 @@ try {
   // The graph stays where it is, in view, while the moves are paged through.
   await page.setViewportSize({ width: 1280, height: 720 });
   const places = new Set();
-  for (const key of ['Home', ...Array(9).fill('ArrowRight'), 'End']) {
+  await page.keyboard.press('Home');
+  assert.ok(await page.evaluate(() => document.querySelector('.graphbox').getBoundingClientRect().bottom < innerHeight));
+  for (const key of [...Array(9).fill('ArrowRight'), 'End']) {
     await page.keyboard.press(key);
     places.add(await page.evaluate(() => {
       const box = document.querySelector('.graphbox').getBoundingClientRect();
-      const right = document.querySelector('.tools').getBoundingClientRect().bottom - document.querySelector('.left').getBoundingClientRect().bottom;
+      const right = document.querySelector('.right').getBoundingClientRect().bottom - document.querySelector('.left').getBoundingClientRect().bottom;
       return `${box.top} ${box.bottom < innerHeight} ${right < 1} ${scrollY}`;
     }));
   }
@@ -286,6 +288,7 @@ try {
       await page.waitForTimeout(400);
       const [board, words] = [await page.locator('.board').boundingBox(), await page.locator(text).first().boundingBox()];
       await shot(`side-${where}-${width}`);
+      assert.ok(await page.locator('.stage cg-board piece').evaluateAll((men) => men.length > 2 && men.every((x) => x.getBoundingClientRect().width > 10)), 'every piece is seen');
       assert.ok(board.height > height * 0.65 && board.y >= 0 && board.y + board.height <= height, `${where} board ${JSON.stringify(board)} at ${width}x${height}`);
       assert.ok(words.x >= board.x + board.width && words.y + words.height <= height, `${where} text is beside the board`);
     }

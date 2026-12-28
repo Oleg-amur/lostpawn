@@ -31,15 +31,15 @@ const FRESH = 10 * 60_000;
 export function statsView(reviews: Map<string, Review>, batch: Batch, actions: Actions): View {
   const el = h('section', { class: 'stats' });
   const control = h('div', { class: 'batch' });
-  const body = h('div');
+  const body = h('div', { class: 'cards' });
   const focus = h('div', { class: 'focus' });
-  const kinds = h('div');
+  const kinds = h('div', { class: 'kinds' });
   const results = h('div');
   const note = h('p', { class: 'muted' });
   const status = h('p', { class: 'muted', role: 'status' });
   const intro = h('div', { class: 'intro' });
   const filter = h('div');
-  const quality = h('section', {}, h('h2', {}, t.results.quality), body);
+  const quality = h('section', { class: 'quality' }, h('h2', {}, t.results.quality), body);
   /** What the advice rests on, and how to add to it. */
   const coverage = h('div', { class: 'coverage' }, note, control);
   const amount = h('select', { 'aria-label': t.stats.howMany }, ...[10, 20, 50, 100].map((n) => h('option', { value: n }, t.stats.games(n))));
@@ -226,7 +226,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     );
   }
 
-  el.append(h('h1', {}, t.stats.title), filter, status, intro, focus, coverage, kinds, results, quality);
+  el.append(h('h1', {}, t.stats.title), filter, status, intro, coverage, focus, h('div', { class: 'totals' }, results, kinds), quality);
   draw();
   void fill();
   return { el, refresh: draw, destroy: () => (alive = false) };

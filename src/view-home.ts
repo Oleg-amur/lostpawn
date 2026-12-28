@@ -12,7 +12,7 @@ import { getItem, refused, saveReview, setItem } from './store';
 import type { Color, Game, Review } from './types';
 import { Board } from './board';
 import { progressSaved, saveProgress, streak } from './progress';
-import { alsoOpen, badge, h, toast } from './ui';
+import { alsoOpen, badge, h, says, toast } from './ui';
 import { describe } from './unite';
 
 const PAGE = 50;
@@ -259,7 +259,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
   let board: Board | undefined;
   function welcome() {
     const task = h('p', { role: 'status' }, t.home.puzzle);
-    const answer = h('div', { class: 'teaser' }, task);
+    const answer = h('div', { class: 'teaser' }, says('calm', task));
     board = new Board('w', (uci) => {
       const chess = new Chess(TEASER.fen);
       const { san } = chess.move(uci);

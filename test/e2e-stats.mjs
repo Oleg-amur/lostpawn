@@ -141,8 +141,8 @@ try {
   await page.waitForSelector('text=/^Continue: .*, position 1 of/');
   // Another set does not push it out, and neither does a reload.
   await page.locator('.game').first().click();
-  while (!(await page.locator('.coach >> text=Retry mistakes').count())) await page.keyboard.press('ArrowDown');
-  await page.click('.coach >> text=Retry mistakes');
+  while (!(await page.locator('.way >> text=Retry mistakes').count())) await page.keyboard.press('ArrowDown');
+  await page.click('.way >> text=Retry mistakes');
   await page.click('text=Hint');
   await page.click('nav >> text=Games');
   await page.click('text=Also unfinished: 2');
@@ -190,11 +190,11 @@ try {
   // The way back from a review leads to where the set stands now, not to where it was left.
   await tab.click('text=/open the review$/');
   await page.click('.train .btn.primary >> visible=true');
-  await tab.click('.return');
+  await tab.click('.way .out');
   // How many there are depends on the engine; when that was the last one, the other tab has nothing to go on with.
   if (size > 1) {
     await tab.waitForSelector('.dots li.missed');
-    await tab.waitForSelector('.search >> text=Show answer');
+    await tab.waitForSelector('.way >> text=Show answer');
   } else await tab.waitForSelector('.toast >> text=finished in another tab');
   await page.click('nav >> text=Statistics');
   await page.locator('.filter button', { hasText: 'All' }).click();

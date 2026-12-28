@@ -9,7 +9,7 @@ import { loadProgress, progressSaved, record, saveProgress, sortOut, streak, tod
 import { play as sound } from './sound';
 import { motifOf } from './stats';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
-import { alsoOpen, badge, h, toast, lineRow, uncover } from './ui';
+import { alsoOpen, badge, h, icon, ICONS, lineRow, pawn, says, toast, uncover } from './ui';
 import { keyMoments, storyOf } from './story';
 
 export type Puzzle = { review: Review; move: ReviewedMove; id: string };
@@ -222,6 +222,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       el: h(
         'section',
         { class: 'empty' },
+        pawn('calm'),
         h('h1', {}, chosen ? t.train.noneTitle : t.train.emptyTitle),
         h('p', {}, chosen ? t.train.noneText : t.train.emptyText),
         h('div', { class: 'row' }, chosen || !sample ? '' : h('button', { class: 'btn primary', onclick: sample }, t.train.sample), h('button', { class: `btn${chosen || !sample ? ' primary' : ''}`, onclick: home }, t.train.pick)),
@@ -239,10 +240,11 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
   let shown: { line: Try; at: number } | undefined;
 
   const boardBox = h('div', { class: 'stage' });
-  const panel = h('div', { class: 'right' });
-  /** On a phone the buttons stand at the bottom of the screen. */
+  const panel = h('div', { class: 'body' });
+  /** What to press next: at the bottom of the panel, on a phone at the bottom of the screen. */
   const bar = h('div', { class: 'way' });
-  const el = h('section', { class: 'review train' }, h('div', { class: 'left' }, boardBox), panel, bar);
+  const side = h('div', { class: 'right' }, panel, bar);
+  const el = h('section', { class: 'review train' }, h('div', { class: 'left' }, boardBox), side);
 
   function choose(anyway = chosen): Puzzle[] {
     const { due, fresh, later } = sortOut(all);
@@ -313,9 +315,10 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       ? better ? t.train.improved(better, puzzles.length) : example ? t.train.exampleDone : clean || returned.size ? '' : t.train.noneSolved
       : returns === undefined ? '' : (more.length ? t.train.nextReturn : t.train.comeBack)(formatDate(new Date(returns * 86_400_000).toISOString(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
     el.classList.add('over');
-    panel.scrollTop = 0;
+    side.scrollTop = panel.scrollTop = 0;
     const title = h('h1', { tabindex: -1 }, puzzles.length ? t.train.result(clean, puzzles.length) : t.train.doneTitle);
     panel.replaceChildren(
+      pawn(puzzles.length && !clean ? 'calm' : 'glad'),
       puzzles.length ? dots() : '',
       title,
       // What came back shows whether training stays: it is said even when nothing did.
@@ -435,7 +438,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       c.turn++;
       toStart(c);
     };
-    const btn = (label: string, onclick: () => void, kind = '') => h('button', { class: `btn ${kind}`, onclick }, label);
+    const btn = (label: string, onclick: () => void, kind = '') => h('button', { class: `btn ${kind}`, onclick }, label, kind.includes('advance') ? icon(ICONS.arrow) : '');
     const last = then && session.outcomes.length + 1 >= session.puzzles.length;
     const goOn = () => btn(last ? t.train.reviewMove(numbered(p.move)) : t.train.next, () => leave(c), 'primary advance');
     const search = () => [
@@ -444,18 +447,15 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       btn(t.train.show, () => reveal(c)),
     ];
     bar.replaceChildren(...(open ? search().filter((b) => b !== null) : [btn(t.train.another, again), goOn()]));
-    panel.scrollTop = 0;
-    requestAnimationFrame(() => uncover(panel));
+    side.scrollTop = panel.scrollTop = 0;
+    requestAnimationFrame(() => uncover(side));
     panel.replaceChildren(
       h('div', { class: 'row session' }, dots(), only ? h('span', { class: 'muted' }, only.label) : null),
       open && only ? h('p', { class: 'cue' }, only.cue) : '',
-      open ? h('h1', {}) : '',
-      h('p', { class: `feedback ${kind}`, role: 'status' }, text),
+      says(kind === 'ok' ? 'glad' : kind === 'bad' ? 'sad' : 'calm', open ? h('h1', {}) : '', h('p', { class: `feedback ${kind}`, role: 'status' }, text)),
       open ? asking(c) : '',
-      // While looking for the move the buttons come first; with the answer the comparison does.
-      open ? h('div', { class: 'row search' }, ...search()) : '',
       c.tries.length ? h('div', { class: 'tries' }, ...c.tries.map((x) => card(c, x, text))) : '',
-      open ? '' : h('div', { class: 'row' }, goOn(), btn(t.train.another, again, 'again'), c.searched ? null : btn(t.train.more, () => void more(c))),
+      open || c.searched ? '' : h('div', { class: 'row' }, btn(t.train.more, () => void more(c))),
       open || last ? '' : h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply, () => (session.puzzles.length > 1 ? t.train.backTo(step()) : t.train.toPuzzle)) }, t.train.open(game.white, game.black)),
       alsoOpen(others()),
     );

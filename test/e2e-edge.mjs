@@ -6,6 +6,13 @@ import { preview } from 'vite';
 import { chromium } from 'playwright';
 import { offline } from './offline.mjs';
 
+/** Whose game it is stands in the menu of the review. */
+const pickSide = async (page, side) => {
+  await page.click('.menu summary');
+  await page.selectOption('.menu select', side);
+  await page.keyboard.press('Escape');
+  if ((await page.getAttribute('.menu', 'open')) !== null) await page.click('.menu summary');
+};
 const shots = process.argv[2];
 const port = Number(process.env.PORT ?? 4199);
 const server = await preview({ preview: { port, strictPort: true } });
@@ -17,8 +24,8 @@ const STALEMATE = '[White "Me"]\n[Black "Rival"]\n[Date "2026.12.21"]\n[Result "
 
 /** All mistakes of a game are offered at the end of the walk through its key moments. */
 const retry = async (page) => {
-  while (!(await page.locator('.coach >> text=Retry mistakes').count())) await page.keyboard.press('ArrowDown');
-  await page.click('.coach >> text=Retry mistakes');
+  while (!(await page.locator('.way >> text=Retry mistakes').count())) await page.keyboard.press('ArrowDown');
+  await page.click('.way >> text=Retry mistakes');
 };
 
 const refused = [];
@@ -224,7 +231,7 @@ async function example() {
   assert.match(await page.textContent('.verdict'), /Nxe6.*Miss/);
   await shot('example');
   // One position can be tried before the walk; its answer leads into the walk.
-  await page.click('.coach >> text=Summary');
+  await page.click('.way >> text=Summary');
   await page.click('text=Try one of your mistakes');
   await page.click('text=Show answer');
   // The way on leads to the move just tried.
@@ -369,6 +376,7 @@ async function otherTab() {
     return tab;
   };
   const [tab, deaf] = [await second(false), await second(true)];
+  await page.click('.menu summary');
   await page.click('text=Analyze deeper');
   await page.waitForSelector('.loading');
   await page.waitForSelector('.summary');
@@ -376,7 +384,7 @@ async function otherTab() {
   await tab.waitForSelector('.summary');
   assert.equal(await tab.locator('text=Analyze deeper').count(), 0);
   await deaf.click('.game');
-  await deaf.selectOption('.right select', 'b');
+  await pickSide(deaf, 'b');
   const saved = () => page.evaluate(() => new Promise((ok) => {
     const db = indexedDB.open('zevok');
     db.onsuccess = () => (db.result.transaction('reviews').objectStore('reviews').getAll().onsuccess = (e) => ok(e.target.result.map((r) => [r.nodes, r.side])));
@@ -385,7 +393,7 @@ async function otherTab() {
   assert.deepEqual(await saved(), [[1_000_000, 'b']]);
 
   // The set of the day ends the day: more is offered, not asked for.
-  await tab.selectOption('.right select', 'w');
+  await pickSide(tab, 'w');
   await tab.click('nav >> text=Training');
   for (let n = await tab.locator('.dots li').count(); n; n--) {
     await tab.click('text=Show answer');
@@ -401,7 +409,7 @@ async function otherTab() {
   await page.waitForSelector('text=/^(Try one of your mistakes|Continue: )/');
   await tab.click('nav >> text=Games');
   await tab.click('.game');
-  await tab.selectOption('.right select', 'none');
+  await pickSide(tab, 'none');
   await page.waitForFunction(() => document.querySelector('.right select').value === 'none');
   assert.equal(await page.locator('text=/^(Try one of your mistakes|Retry mistakes|Continue: )/').count(), 0);
   await tab.click('nav >> text=Training');
@@ -451,7 +459,7 @@ async function whoseGame() {
   await page.reload();
   await paste(MATE, 1);
   await page.waitForSelector('.summary');
-  assert.match(await page.textContent('.story'), /your opponent’s move: 2\.g4/);
+  assert.match(await page.textContent('.turning'), /your opponent’s move:2\.g4/);
   await paste(STALEMATE, 2);
   await page.waitForSelector('.summary');
   assert.equal(await page.locator('text=/Retry mistakes|Try one of your/').count(), 0);
@@ -463,9 +471,9 @@ async function whoseGame() {
   await page.click('.paste .btn');
   await page.waitForSelector('.summary');
   await page.waitForSelector('.orientation-black');
-  await page.selectOption('.right select', 'w');
+  await pickSide(page, 'w');
   await page.waitForSelector('.orientation-white');
-  await page.selectOption('.right select', 'none');
+  await pickSide(page, 'none');
   await page.click('nav >> text=Statistics');
   await page.waitForSelector('text=Based on reviewed games: 1 of 1');
   await page.waitForFunction(() => document.querySelector('.key b')?.textContent === '1');
@@ -480,48 +488,48 @@ async function hint() {
   await retry(page);
   // First a question, when there is something to ask about, then the piece.
   await page.click('text=Hint');
-  if (await page.locator('.search >> text=Show the piece').count()) {
+  if (await page.locator('.way >> text=Show the piece').count()) {
     assert.match(await page.textContent('.ask p'), /\?$/);
     assert.equal(await page.locator('.cg-shapes circle').count(), 0, 'the piece is not marked yet');
     // The position the question is about can be seen, and the question stays.
     if (await page.locator('.ask .play').count()) {
       await page.click('.ask .play');
-      await page.click('.search >> text=Back to puzzle');
+      await page.click('.way >> text=Back to puzzle');
       assert.equal(await page.locator('.ask p').count(), 1);
     }
-    await page.click('.search >> text=Show the piece');
+    await page.click('.way >> text=Show the piece');
   }
   await page.waitForSelector('text=The highlighted piece');
   // A visit to another page does not lose the place in the set.
   await page.click('nav >> text=Statistics');
   await page.click('nav >> text=Training');
-  assert.equal(await page.locator('.search >> text=Hint').count(), 1, 'the mix of the day is another set');
+  assert.equal(await page.locator('.way >> text=Hint').count(), 1, 'the mix of the day is another set');
   await page.click('.also button');
   assert.equal(await page.locator('text=Hint').count(), 0, 'the hint is still given');
   // A set is about one side: after a correction it is not offered, neither in the game nor on the first page.
   await page.click('nav >> text=Games');
   await page.locator('.game').first().click();
   const goOn = page.locator('text=/^Continue/');
-  await page.waitForSelector('.summary >> text=/^Continue: position 1 of/');
-  await page.selectOption('.right select', 'b');
+  await page.waitForSelector('.way >> text=/^Continue: position 1 of/');
+  await pickSide(page, 'b');
   assert.equal(await goOn.count(), 0);
   await page.click('nav >> text=Games');
   await page.waitForSelector('.game');
   assert.equal(await goOn.count(), 0);
   // The same for a game of other people, and the way back leads to the review.
   await page.locator('.game').first().click();
-  await page.selectOption('.right select', 'w');
-  await page.click('.summary >> text=/^Continue: position 1 of/');
+  await pickSide(page, 'w');
+  await page.click('.way >> text=/^Continue: position 1 of/');
   await page.click('text=Show answer');
   await page.click('text=/open the review$/');
-  await page.selectOption('.right select', 'none');
-  await page.click('.return');
+  await pickSide(page, 'none');
+  await page.click('.way .out');
   await page.waitForSelector('.summary');
   await page.reload();
   await page.waitForSelector('.game');
   assert.equal(await goOn.count(), 0);
   await page.locator('.game').first().click();
-  await page.selectOption('.right select', 'w');
+  await pickSide(page, 'w');
   // A new set waits over midnight.
   await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('zevok:set:')).forEach((k) => localStorage.removeItem(k)));
   await page.reload();
@@ -533,7 +541,7 @@ async function hint() {
   await page.reload();
   await page.waitForSelector('text=/, position 1 of/');
   await page.locator('.game').first().click();
-  await page.click('.summary >> text=/^Continue: position 1 of/');
+  await page.click('.way >> text=/^Continue: position 1 of/');
   await page.waitForSelector('.dots');
   await page.evaluate(() => { window.setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }; });
   await page.click('text=Show answer');

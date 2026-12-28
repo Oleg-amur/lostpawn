@@ -58,35 +58,73 @@ export function svg(tag: string, attrs: Record<string, string | number>, ...chil
   return el;
 }
 
-export const CLS: Record<Cls, { mark: string; color: string }> = {
-  brilliant: { mark: '!!', color: '#1fb8a6' },
-  great: { mark: '!', color: '#5a93d6' },
-  best: { mark: '★', color: '#6fae4a' },
-  excellent: { mark: '✓', color: '#7fae62' },
-  good: { mark: '✓', color: '#8a9f86' },
-  book: { mark: '≡', color: '#a98a68' },
-  forced: { mark: '→', color: '#84908b' },
-  inaccuracy: { mark: '?!', color: '#e3b341' },
-  mistake: { mark: '?', color: '#e98a3a' },
-  miss: { mark: '✕', color: '#e0708a' },
-  blunder: { mark: '??', color: '#e5533d' },
+const exclaim = (x: number) => `M${x} 5.500v7.600M${x} 18h.01`;
+const ask = (x: number) => `M${x - 2.8} 8.800c.2-3.8 6-3.6 5.5 0-.3 1.9-2.7 2-2.7 4.500M${x} 18h.01`;
+
+/** Every grade: its colour and its sign, drawn in a square of 24. */
+export const CLS: Record<Cls, { path: string; color: string }> = {
+  brilliant: { path: exclaim(8.4) + exclaim(15.6), color: '#17b3a3' },
+  great: { path: exclaim(12), color: '#4f8fd9' },
+  best: { path: 'M12 5.500l1.9 4.1 4.5.6-3.3 3.1.8 4.500L12 15.600l-3.9 2.2.8-4.5-3.3-3.1 4.5-.6z', color: '#62a83f' },
+  excellent: { path: 'M6.5 12.500l3.7 3.7 7.3-7.7', color: '#62a83f' },
+  good: { path: 'M7 12h10', color: '#7f9a78' },
+  book: { path: 'M12 8c-1.8-1.5-3.8-1.8-6-1.600v9.800c2.2-.2 4.2.1 6 1.6 1.8-1.5 3.8-1.8 6-1.600V6.400c-2.2-.2-4.2.1-6 1.600zv9.6', color: '#a8835c' },
+  forced: { path: 'M6.5 12h11M13 7.500l4.5 4.5-4.5 4.5', color: '#85829a' },
+  inaccuracy: { path: ask(8.6) + exclaim(16.4), color: '#d9a21b' },
+  mistake: { path: ask(12), color: '#ee8a35' },
+  miss: { path: 'M8 8l8 8M16 8l-8 8', color: '#e2647f' },
+  blunder: { path: ask(7.5) + ask(16.1), color: '#e0432e' },
 };
+
+/** A line icon in a square of 24. */
+export const icon = (path: string) => svg('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' }, svg('path', { d: path }));
+
+export const ICONS = {
+  first: 'M6 5v14M18 5l-8 7 8 7',
+  prev: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
+  last: 'M18 5v14M6 5l8 7-8 7',
+  flip: 'M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  arrow: 'M4 12h15M13 6l6 6-6 6',
+};
+
+type Mood = 'glad' | 'sad' | 'calm';
+const FACE: Record<Mood, string> = {
+  glad: 'M41 45q7 7 14 0',
+  sad: 'M42 49q6-5 12 0M35 29.500l7-3.500M61 29.500l-7-3.5',
+  calm: 'M42 47h12',
+};
+
+/** The lost pawn itself explains the game. */
+export const pawn = (mood: Mood) =>
+  svg(
+    'svg',
+    { viewBox: '0 0 96 104', class: 'mascot', 'aria-hidden': 'true' },
+    svg('path', { class: 'body', d: 'M48 8a27 27 0 0 1 17 48c1 14 6 24 16 31 5 4 6 9 6 15H9c0-6 1-11 6-15 10-7 15-17 16-31A27 27 0 0 1 48 8z' }),
+    svg('path', { class: 'shade', d: 'M65 56c1 14 6 24 16 31 5 4 6 9 6 15H66c2-16-4-30-9-43a27 27 0 0 0 1-49 27 27 0 0 1 7 46z' }),
+    svg('circle', { cx: 40, cy: 36, r: 3.6 }),
+    svg('circle', { cx: 56, cy: 36, r: 3.6 }),
+    svg('path', { class: 'face', d: FACE[mood] }),
+  );
+
+/** What the pawn says. */
+export const says = (mood: Mood, ...words: Child[]) => h('div', { class: 'guide' }, pawn(mood), h('div', { class: 'bubble' }, ...words));
 
 /** Classes worth a coloured mark in the move list and on the graph. */
 export const LOUD: Cls[] = ['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 
 export function badge(cls: Cls, title = true) {
   const c = CLS[cls];
-  return h('span', { class: 'badge', style: `--c:${c.color}`, title: title && t.cls[cls], 'aria-hidden': 'true' }, c.mark);
+  return h('span', { class: `badge ${cls}`, style: `--c:${c.color}`, title: title && t.cls[cls], 'aria-hidden': 'true' }, icon(c.path));
 }
 
 /** Badge for chessground, drawn in the top right corner of a square. */
 export function boardBadge(cls: Cls): string {
   const c = CLS[cls];
   return (
-    `<g transform="translate(80 20)"><circle r="21" fill="${c.color}" stroke="#fff" stroke-width="3"/>` +
-    `<text y="9" font-size="25" font-weight="800" text-anchor="middle" fill="#fff" ` +
-    `font-family="'Golos Text Variable',sans-serif">${c.mark}</text></g>`
+    `<g transform="translate(82 18)"><circle r="23" fill="${c.color}"/>` +
+    `<path transform="scale(1.750) translate(-12 -12)" d="${c.path}" fill="${cls === 'best' ? '#fff' : 'none'}" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>`
   );
 }
 

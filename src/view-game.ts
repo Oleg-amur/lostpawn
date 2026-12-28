@@ -12,7 +12,7 @@ import { motifOf, openingOf, phasesOf } from './stats';
 import { keyMoments, storyOf } from './story';
 import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { puzzlesFrom } from './view-train';
-import { badge, CLS, copy, fold, h, lineRow, LOUD, uncover, setEvalBar, svg } from './ui';
+import { badge, CLS, copy, fold, h, icon, ICONS, lineRow, LOUD, says, setEvalBar, svg, uncover } from './ui';
 
 type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void; /** One position to try before the walk through the moments. */ guess: () => void; /** That position is open and unfinished. */ guessing: () => boolean; /** Where an unfinished set about this game stopped. */ step: () => string | undefined; example: boolean   /** Where the review was opened from in the middle of something. */
   back?: { label: () => string; go: () => void };
@@ -27,6 +27,12 @@ type Demo = { kind: 'played' | 'better'; at: number };
 const LIVE_NODES = 500_000;
 /** Between the moves of a line that plays by itself. */
 const PACE = 800;
+
+/** Where the board stands above the text and not beside it, or the screen is too low for a panel. */
+const NARROW = '(max-width: 860px), (max-height: 500px) and (min-aspect-ratio: 1/1)';
+
+/** Grades shown at once; the rest folds away with the phases and the opening. */
+const MAIN: Cls[] = ['brilliant', 'great', 'best', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 
 const hasBetter = (m: ReviewedMove) => !!m.best && m.best.uci !== m.uci && (isError(m.cls) || m.cls === 'inaccuracy' || m.cls === 'good');
 
@@ -49,7 +55,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   const bottomName = h('div', { class: 'name' });
   const coach = h('div', { class: 'coach' });
   const moves = h('div', { class: 'moves' });
-  /** On a phone the way on stands at the bottom of the screen. */
+  /** What to press next: at the bottom of the panel, on a phone at the bottom of the screen. */
   const way = h('div', { class: 'way' });
   let moments = keyMoments(r);
   const { el: graph, setCursor } = drawGraph(r, go);
@@ -108,7 +114,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       if (at < until) playing = window.setTimeout(() => next(at + 1), PACE);
     };
     next(0);
-    uncover(coach.parentElement!);
+    uncover(panel);
   }
 
   function explore(base: number, sans: string[]) {
@@ -144,8 +150,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     demo = null;
     request++;
     engine?.stop();
-    coach.scrollTop = coach.parentElement!.scrollTop = 0;
-    way.replaceChildren();
+    coach.scrollTop = panel.scrollTop = 0;
+    if (ply || variation) panel.insertBefore(graph, controls.parentElement === panel ? controls : way);
     if (variation) renderVariation(variation);
     else renderMove();
     const atSummary = !variation && !ply;
@@ -153,10 +159,10 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     if (!drawn || el.classList.contains('at-summary') !== atSummary) {
       drawn = true;
       el.classList.toggle('at-summary', atSummary);
-      scrollTo(0, atSummary || !matchMedia('(max-width: 860px), (max-height: 500px)').matches ? 0 : el.offsetTop);
+      scrollTo(0, atSummary || !matchMedia(NARROW).matches ? 0 : el.offsetTop);
       // The board remembers where it is on the page until something scrolls.
       document.dispatchEvent(new Event('scroll'));
-    } else uncover(coach.parentElement!);
+    } else uncover(panel);
     setCursor(variation ? variation.base : ply);
     drawNames();
     for (const b of moves.querySelectorAll<HTMLElement>('button')) {
@@ -200,7 +206,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const reply = punish ?? (isError(m.cls) && !f.missedMate && !f.missedCapture && !f.missedFork ? answerThreat(m)?.uci : undefined);
     if (atChoice()) {
       setEvalBar(bar, m.before, flipped);
-      board.show({ fen: m.fenBefore, arrow: m.best!.uci, threat: m.uci });
+      board.show({ fen: m.fenBefore, arrow: m.best!.uci, threat: m.uci, mark: { square: m.uci.slice(2, 4), cls: m.cls } });
     } else board.show({
       fen: m.fenAfter,
       last: m.uci,
@@ -213,22 +219,25 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const at = moments.indexOf(m);
     const points = proof(m);
     const parts = better ? beside(m) : null;
+    onward();
     coach.replaceChildren(
-      h(
-        'div',
-        { class: 'verdict' },
-        badge(m.cls, false),
-        h('b', {}, numbered(m)),
-        h('span', { style: `color:${CLS[m.cls].color}` }, t.cls[m.cls]),
-        // With lines below, each of them carries its own score.
-        m.replyLine.length ? null : h('span', { class: 'score' }, formatScore(m.after)),
-        at < 0 ? '' : h('small', {}, t.game.moment(at + 1, moments.length)),
+      says(
+        isError(m.cls) ? (m.color === r.side || r.own === false ? 'sad' : 'glad') : LOUD.includes(m.cls) && m.cls !== 'inaccuracy' ? 'glad' : 'calm',
+        h(
+          'div',
+          { class: 'verdict' },
+          badge(m.cls, false),
+          h('b', {}, numbered(m)),
+          h('span', { class: 'cls', style: `--c:${CLS[m.cls].color}` }, t.cls[m.cls]),
+          // With lines below, each of them carries its own score.
+          m.replyLine.length ? null : h('span', { class: 'score' }, formatScore(m.after)),
+        ),
+        h('p', {}, parts ? [`${gist(m)}.`, sameSide(m) && shift(m.before, m.after, false)].filter(Boolean).join(' ') : m.replyLine.length ? why(m) : explain(m)),
       ),
-      h('p', {}, parts ? [`${gist(m)}.`, sameSide(m) && shift(m.before, m.after, false)].filter(Boolean).join(' ') : m.replyLine.length ? why(m) : explain(m)),
       h('div', { class: 'lines' }, m.replyLine.length ? replay('played', t.game.played, points.played, parts?.played) : '', better ? replay('better', t.game.better, points.better, parts?.better) : '', h('button', { class: 'link undo', hidden: true, title: t.game.undo(numbered(m)), onclick: () => go(ply, guided) }, h('span', {}, t.game.undo(numbered(m))))),
       // The numbers stand next to the lines.
       !parts && m.replyLine.length && (isError(m.cls) || m.cls === 'inaccuracy') && concrete(m) && sameSide(m) ? h('p', { class: 'muted' }, shift(m.before, m.after, false)) : '',
-      onward(),
+      at < 0 ? '' : h('div', { class: 'step' }, ...moments.map((_, i) => h('i', { class: i === at && 'now' })), h('small', {}, t.game.moment(at + 1, moments.length))),
       actions.example ? exampleNote() : '',
     );
   }
@@ -243,12 +252,10 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const at = moments.findIndex((m) => m.ply === ply);
     const next = moments.find((m) => m.ply > ply);
     const [label, act]: [string, () => void] = next ? [t.game.nextMoment, () => nextMoment(1)] : at >= 0 && mistakes() ? [retry(), actions.train] : [t.game.toSummary, () => go(0)];
-    const on = () => h('button', { class: `btn advance${at < 0 ? '' : ' primary'}`, onclick: act }, label);
-    const out = () => (act === actions.train || next ? h('button', { class: `btn${actions.back ? '' : ' to-summary'}`, onclick: () => go(0) }, t.game.toSummary) : null);
-    // On a phone this bar is all that is in sight, so it also holds the way out.
+    const on = () => h('button', { class: `btn advance${at < 0 && !next ? '' : ' primary'}`, onclick: act }, label, next ? icon(ICONS.arrow) : '');
+    const out = () => (act === actions.train || next ? h('button', { class: 'btn', onclick: () => go(0) }, t.game.toSummary) : null);
     const back = actions.back && h('button', { class: 'btn out', onclick: actions.back.go }, actions.back.label());
     way.replaceChildren(...[back ?? out(), on()].filter((b) => !!b));
-    return h('div', { class: 'row' }, on(), out());
   }
 
   /** A line that plays on the board: first only as far as the point, the rest on request; `says`: what it shows. */
@@ -281,12 +288,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     board.show({ fen, last });
     const score = h('span', { class: 'score' }, '…');
     const next = h('div', { class: 'line' });
-    coach.replaceChildren(
-      h('div', { class: 'verdict' }, h('b', {}, t.game.line), score),
-      h('p', { class: 'played' }, v.sans.join(' ')),
-      next,
-      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => go(ply, guided) }, t.game.back)),
-    );
+    coach.replaceChildren(says('calm', h('div', { class: 'verdict' }, h('b', {}, t.game.line), score), h('p', { class: 'played' }, v.sans.join(' '))), next);
+    way.replaceChildren(h('button', { class: 'btn primary', onclick: () => go(ply, guided) }, t.game.back));
     const over = finished(chess);
     if (over) {
       score.textContent = formatScore(over);
@@ -333,15 +336,29 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     );
   }
 
-  /** What decided the game, in a sentence. */
-  function story() {
-    const s = storyOf(r);
-    if (!s) return null;
-    // In a game of other people nobody is "you".
-    const words = s.move && (concrete(s.move) ? t.story.turn : t.story.swing);
-    if (r.own === false) return s.move ? h('p', { class: 'story' }, words!.any, ' ', jumpTo(s.move)) : null;
-    const turn = s.move && [s.move.color === r.side ? words!.me : words!.rival, ' ', jumpTo(s.move)];
-    return h('p', { class: 'story' }, t.story.kinds[s.kind], t.story.kinds[s.kind] && turn ? ' ' : '', ...(turn ?? []));
+  /** How the game was decided, said by the pawn. In a game of other people nobody is "you". */
+  function headline() {
+    const won = r.game.result === (r.side === 'w' ? '1-0' : '0-1');
+    const drawn = r.game.result === '½-½';
+    if (r.own === false || r.game.result === '*') return says('calm', h('h1', {}, r.game.result === '*' ? t.game.accuracy : r.game.result), outcome());
+    const kind = storyOf(r)?.kind;
+    return says(won ? 'glad' : drawn ? 'calm' : 'sad', h('h1', {}, won ? t.game.won : drawn ? t.home.draw : t.game.lost), kind && t.story.kinds[kind] ? h('p', { class: 'story' }, t.story.kinds[kind]) : null, outcome());
+  }
+
+  /** The move that decided it, on a card of its own. */
+  function turning() {
+    const m = storyOf(r)?.move;
+    if (!m) return null;
+    const words = concrete(m) ? t.story.turn : t.story.swing;
+    return h(
+      'button',
+      { class: 'turning', style: `--c:${CLS[m.cls].color}`, onclick: () => go(m.ply, true) },
+      h('small', {}, r.own === false ? words.any : m.color === r.side ? words.me : words.rival),
+      badge(m.cls, false),
+      h('b', {}, numbered(m)),
+      h('span', {}, isError(m.cls) ? gist(m) : t.cls[m.cls]),
+      icon(ICONS.next),
+    );
   }
 
   /** A mistake in a few words, the same in the list of moments and above its lines. */
@@ -365,6 +382,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
           h('b', {}, numbered(m)),
           h('span', {}, isError(m.cls) ? gist(m) : t.cls[m.cls]),
           h('small', {}, `${formatScore(m.before)} → ${formatScore(m.after)}`),
+          icon(ICONS.next),
         );
       }),
     );
@@ -379,7 +397,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       h(
         'div',
         { class: 'counts' },
-        ...phasesOf(r).flatMap(({ phase, accuracy }) => [percent(accuracy.w), h('span', {}, t.phases[phase]), percent(accuracy.b)]),
+        ...phasesOf(r).flatMap(({ phase, accuracy }) => [h('span', {}, t.phases[phase]), percent(accuracy.w), h('i'), percent(accuracy.b)]),
       ),
     );
   }
@@ -436,42 +454,41 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   const mistakes = () => r.own !== false && puzzlesFrom([{ review: r, side: r.side }]).length;
 
   function summary() {
-    const walk = () => h('button', { class: 'btn primary advance', onclick: () => nextMoment(1) }, t.game.moments);
-    if (moments.length) way.replaceChildren(walk());
     const count = (c: Color, cls: Cls) => r.moves.filter((m) => m.color === c && m.cls === cls).length;
-    const rows = (Object.keys(CLS) as Cls[]).filter((cls) => cls === 'brilliant' || (cls !== 'forced' && (count('w', cls) || count('b', cls))));
     const jump = (c: Color, cls: Cls) => {
       const n = count(c, cls);
       const first = r.moves.find((m) => m.color === c && m.cls === cls);
-      return h('button', { disabled: !first, onclick: () => first && go(first.ply) }, n);
+      return h('button', { disabled: !first, style: `--c:${CLS[cls].color}`, onclick: () => first && go(first.ply) }, n);
     };
+    const rows = (list: Cls[]) => list.flatMap((cls) => [h('span', {}, t.cls[cls]), jump('w', cls), badge(cls, false), jump('b', cls)]);
+    const rest = (Object.keys(CLS) as Cls[]).filter((cls) => !MAIN.includes(cls) && cls !== 'forced' && (count('w', cls) || count('b', cls)));
+    // One thing to press: the walk through the moments. The set of all mistakes is offered after it; one that was begun goes on from here.
+    const walk = moments.length ? h('button', { class: 'btn primary advance', onclick: () => nextMoment(1) }, t.game.moments, icon(ICONS.arrow)) : null;
+    const kind = `btn${walk ? '' : ' primary'}`;
+    const practice = !mistakes() ? null : actions.step() || !walk ? h('button', { class: kind, onclick: actions.train }, retry()) : h('button', { class: kind, onclick: actions.guess }, actions.guessing() ? t.game.guessOn : t.game.guess);
+    way.replaceChildren(...[walk, practice].filter((b) => !!b));
     return h(
       'div',
       { class: 'summary' },
-      h('div', {}, actions.example ? exampleNote() : null, outcome(), story()),
+      headline(),
+      actions.example ? exampleNote() : null,
+      graph,
+      turning(),
       h(
         'div',
-        { class: 'accuracy' },
-        h('div', { class: 'w' }, h('b', {}, `${r.accuracy.w.toFixed(1)}`), h('small', {}, r.game.white)),
+        { class: 'counts main' },
+        h('i'),
+        h('b', { class: 'who' }, r.game.white),
+        h('i'),
+        h('b', { class: 'who' }, r.game.black),
         h('span', {}, t.game.accuracy),
-        h('div', { class: 'b' }, h('b', {}, `${r.accuracy.b.toFixed(1)}`), h('small', {}, r.game.black)),
-      ),
-      h(
-        'div',
-        { class: 'row' },
-        moments.length ? walk() : null,
-        // The set of all mistakes is offered after the walk; one that was begun goes on from here.
-        !mistakes() ? null : actions.step() || !moments.length ? h('button', { class: 'btn', onclick: actions.train }, retry()) : h('button', { class: 'btn', onclick: actions.guess }, actions.guessing() ? t.game.guessOn : t.game.guess),
+        h('b', { class: 'accuracy w' }, r.accuracy.w.toFixed(1)),
+        h('i'),
+        h('b', { class: 'accuracy b' }, r.accuracy.b.toFixed(1)),
+        ...rows(MAIN),
       ),
       momentRows(),
-      fold('review', t.game.details, h(
-        'div',
-        { class: 'counts' },
-        ...rows.flatMap((cls) => [jump('w', cls), h('span', {}, badge(cls, false), t.cls[cls]), jump('b', cls)]),
-      ),
-      phaseRows(),
-      openingPart(),
-      ),
+      fold('review', t.game.details, rest.length ? h('div', { class: 'counts' }, ...rows(rest)) : null, phaseRows(), openingPart()),
     );
   }
 
@@ -492,8 +509,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
               class: LOUD.includes(m.cls) ? 'loud' : undefined,
               'aria-label': `${numbered(m)}, ${t.cls[m.cls]}`,
             },
+            LOUD.includes(m.cls) ? badge(m.cls, false) : h('i'),
             m.san,
-            LOUD.includes(m.cls) ? h('i', {}, CLS[m.cls].mark) : null,
           )
         : h('span', {}, '…');
     const list = [...r.moves];
@@ -510,14 +527,14 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
 
   // ---------- page ----------
 
-  const btn = (label: string, text: string, fn: () => void) =>
-    h('button', { class: 'btn', 'aria-label': label, title: label, onclick: fn }, text);
+  const btn = (label: string, path: string, fn: () => void) => h('button', { class: 'btn', 'aria-label': label, title: label, onclick: fn }, icon(path));
 
   const side = h(
     'select',
     {
       'aria-label': t.game.side,
       onchange: () => {
+        copyMenu.open = false;
         r.own = side.value !== 'none';
         if (r.own) r.side = side.value as Color;
         moments = keyMoments(r);
@@ -546,13 +563,18 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       name,
       h('small', {}, note),
     );
+  /** What is needed now and then: copying, a deeper look, whose game it is. */
   const copyMenu: HTMLDetailsElement = h(
     'details',
     { class: 'menu' },
-    h('summary', { class: 'btn' }, t.game.copy),
+    h('summary', { class: 'btn', 'aria-label': t.game.menu, title: t.game.menu }, icon(ICONS.more)),
     h(
       'div',
       {},
+      actions.deeper ? h('button', { onclick: actions.deeper }, t.game.deeper) : null,
+      r.game.url ? h('a', { href: r.game.url, target: '_blank', rel: 'noreferrer' }, t.game.original) : null,
+      side,
+      h('small', { class: 'group' }, t.game.copy),
       copyItem(t.game.copyAs.pgn, () => r.game.pgn),
       copyItem(t.game.copyAs.review, () => reviewPgn(r)),
       copyItem(t.game.copyAs.moves, () => movesText(r)),
@@ -561,48 +583,34 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     ),
   );
 
-  const el = h(
-    'section',
-    { class: 'review game-review' },
-    h(
-      'div',
-      { class: 'left' },
-      topName,
-      h('div', { class: 'stage' }, bar, board.el),
-      bottomName,
-      h(
-        'div',
-        { class: 'controls' },
-        btn(t.game.start, '⏮', () => go(0)),
-        btn(t.game.prev, '◀', () => step(-1)),
-        btn(t.game.forward, '▶', () => step(1)),
-        btn(t.game.flip, '⇅', () => {
-          flipped = !flipped;
-          // Only the view turns: a line that is being replayed or searched goes on.
-          board.orient(flipped ? 'b' : 'w');
-          bar.classList.toggle('flipped', flipped);
-          drawNames();
-        }),
-      ),
-    ),
-    h(
-      'div',
-      { class: 'right' },
-      actions.back ? h('button', { class: 'btn return', onclick: actions.back.go }, actions.back.label()) : null,
-      graph,
-      coach,
-      moves,
-      h(
-        'div',
-        { class: 'row tools' },
-        copyMenu,
-        actions.deeper ? h('button', { class: 'btn', onclick: actions.deeper }, t.game.deeper) : null,
-        side,
-        r.game.url ? h('a', { href: r.game.url, target: '_blank', rel: 'noreferrer' }, t.game.original) : null,
-      ),
-    ),
-    way,
+  const controls = h(
+    'div',
+    { class: 'controls' },
+    btn(t.game.start, ICONS.first, () => go(0)),
+    btn(t.game.prev, ICONS.prev, () => step(-1)),
+    btn(t.game.forward, ICONS.next, () => step(1)),
+    h('button', { class: 'btn end', 'aria-label': t.game.end, title: t.game.end, onclick: () => go(r.moves.length) }, icon(ICONS.last)),
+    btn(t.game.flip, ICONS.flip, () => {
+      flipped = !flipped;
+      // Only the view turns: a line that is being replayed or searched goes on.
+      board.orient(flipped ? 'b' : 'w');
+      bar.classList.toggle('flipped', flipped);
+      drawNames();
+    }),
+    copyMenu,
   );
+  const left = h('div', { class: 'left' }, topName, h('div', { class: 'stage' }, bar, board.el), bottomName);
+  const panel = h('div', { class: 'right' }, actions.back ? h('button', { class: 'btn return', onclick: actions.back.go }, actions.back.label()) : null, coach, moves, way);
+  const el = h('section', { class: 'review game-review' }, left, panel);
+
+  /** The buttons that step through the game stand under the board where it stays in sight, otherwise in the panel. */
+  const narrow = matchMedia(NARROW);
+  const place = () => {
+    if (narrow.matches) left.append(controls);
+    else panel.insertBefore(controls, way);
+  };
+  narrow.addEventListener('change', place);
+  place();
 
   const closeMenu = (e: Event) => {
     if (!copyMenu.contains(e.target as Node)) copyMenu.open = false;
@@ -634,6 +642,7 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     destroy: () => {
       request++;
       clearTimeout(playing);
+      narrow.removeEventListener('change', place);
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', closeMenu);
       engine?.dispose();
