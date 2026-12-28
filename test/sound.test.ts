@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { expect, test } from 'vitest';
-import { knightArrow, soundOf } from '../src/board';
+import { bend, soundOf } from '../src/board';
 import { bell, SOUNDS } from '../src/sound';
 
 test('the notes made on the spot do not clip and end in silence', () => {
@@ -29,9 +29,13 @@ test('a move sounds like what it does', () => {
   expect(after('f3 e5 g4 Qh4#')).toBe('mate');
 });
 
-test('the arrow of a knight goes two squares, turns and goes one', () => {
-  const [, corner, tip] = [/M50 50L(\S+ \S+)L/, /L(\S+ \S+)z/].reduce<string[]>((all, re) => [...all, re.exec(knightArrow('f3h4', 'red', false))![1]], ['']);
-  expect([corner, tip]).toEqual(['250 50', '250 -68']);
-  expect(knightArrow('g1f3', 'red', false)).toContain('M50 50L50 -150L');
-  expect(knightArrow('g1f3', 'red', true)).toContain('M50 50L50 250L');
+test('an arrow over a knight move goes two squares, turns and goes one', () => {
+  // Chessground ends an arrow 10/64 of a square early.
+  const arrow = (dx: number, dy: number) => {
+    const k = 1 - 10 / 64 / Math.hypot(dx, dy);
+    return bend(0, 0, dx * k, dy * k)?.replace(/-?\d+\.\d+/g, (n) => Number(n).toFixed(2));
+  };
+  expect(arrow(2, -1)).toBe('M0 0L2 0L2 -0.84');
+  expect(arrow(-1, 2)).toBe('M0 0L0 2L-0.84 2');
+  for (const [dx, dy] of [[1, 1], [2, 2], [0, 2], [2, 0], [1, 3], [4, 2], [3, 1]]) expect(arrow(dx, dy)).toBeUndefined();
 });

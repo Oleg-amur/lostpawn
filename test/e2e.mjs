@@ -256,6 +256,21 @@ try {
   await page.click('[aria-label="Flip the board"]');
   await page.click('[aria-label="To the start"]');
   await page.waitForTimeout(250);
+  // Arrows drawn with the right button: a knight's move turns a corner, already on the way there, whatever stands on the square.
+  const box = await page.locator('cg-board').boundingBox();
+  const over = (square) => page.mouse.move(box.x + (7.5 - (square.charCodeAt(0) - 97)) * (box.width / 8), box.y + (Number(square[1]) - 0.5) * (box.height / 8));
+  const arrows = () => page.evaluate(() => ['path', 'line'].map((tag) => document.querySelectorAll(`.cg-shapes g > ${tag}`).length));
+  for (const [from, to, ...seen] of [['d3', 'e5', 1, 0], ['a2', 'a4', 1, 1], ['d3', 'e5', 0, 1]]) {
+    await over(from);
+    await page.mouse.down({ button: 'right' });
+    await over(to);
+    await page.waitForTimeout(100);
+    if (to === 'e5' && seen[0]) assert.deepEqual(await arrows(), seen);
+    await page.mouse.up({ button: 'right' });
+    await page.waitForTimeout(100);
+    assert.deepEqual(await arrows(), seen);
+  }
+  await shot('arrows');
   await moveOnBoard('d2', 'd4', true);
   await page.waitForSelector('.coach .verdict .badge', { timeout: 60_000 });
   await shot('flipped');
