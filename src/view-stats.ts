@@ -127,10 +127,9 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       return;
     }
     control.replaceChildren(
-      h('label', {}, t.stats.more(mode && t.modes[mode])),
       amount,
       // With advice on the screen practice comes first.
-      h('button', { class: `btn${mine(reviews.values(), nick(), mode, from).length ? '' : ' primary'}`, disabled: looking, onclick: () => void start() }, looking ? t.stats.looking : t.stats.start),
+      h('button', { class: `btn${mine(reviews.values(), nick(), mode, from).length ? '' : ' primary'}`, disabled: looking, onclick: () => void start() }, looking ? t.stats.looking : t.stats.more(mode && t.modes[mode])),
       h('p', { class: 'error', role: 'alert' }, error || (batch.failed ? t.stats.failed(batch.failed) : '')),
     );
   }
@@ -163,7 +162,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     );
 
     // Before the first game there is nothing to count: one sentence and one button.
-    const blank = !archive && !reviews.size;
+    const blank = !reviews.size && !archive?.games.length && !archive?.older.length;
     intro.hidden = !blank;
     if (blank) intro.replaceChildren(h('p', {}, t.stats.intro), h('button', { class: 'btn primary', onclick: actions.home }, t.stats.toGames));
     filter.hidden = coverage.hidden = results.hidden = quality.hidden = blank;
@@ -237,7 +236,7 @@ function focusOn(s: Stats, train: (m: Motif) => void, { open, step }: Actions): 
   const { review, move } = same.reduce((a, b) => (b.move.loss > a.move.loss ? b : a));
   return [
     h('h2', {}, t.stats.focus),
-    h('p', { class: 'insight' }, t.stats.often(t.stats.motifs[top.motif], top.count, s.games.length)),
+    h('p', { class: 'insight' }, t.stats.often(t.stats.motifs[top.motif], top.count, top.games)),
     h('p', {}, t.stats.habits[top.motif as Exclude<Motif, 'other'>], ' ', t.stats.forExample, ' ', h('button', { class: 'link', onclick: () => open(review, move.ply) }, numbered(move)), '.'),
     h(
       'p',

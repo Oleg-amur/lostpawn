@@ -21,7 +21,7 @@ export type Stats = {
   phaseAccuracy: { phase: Phase; games: number; accuracy: number }[];
   clock: Bucket[];
   thinking: Bucket[];
-  motifs: { motif: Motif; count: number }[];
+  motifs: { motif: Motif; count: number; /** In how many games. */ games: number }[];
   /** Games with a winning position at some point, and how many of them were won. */
   winning: { had: number; won: number };
   /** Games lost on time, and how many of them were not worse on the board. */
@@ -165,7 +165,7 @@ export function collect(games: Mine[], run = games): Stats {
   const phaseAccuracy = PHASES.map((phase) => ({ phase, games: 0, accuracy: 0 }));
   const clock = buckets('plenty', 'half', 'low');
   const thinking = buckets('fast', 'normal', 'slow');
-  const motifs = new Map<Motif, number>();
+  const motifs = new Map<Motif, { count: number; games: Set<Review> }>();
   const openings = new Map<string, Stats['openings'][number]>();
   const brilliant: Stats['brilliant'] = [];
   const winning = { had: 0, won: 0 };
@@ -200,7 +200,8 @@ export function collect(games: Mine[], run = games): Stats {
       }
       if (error) {
         const motif = motifOf(m);
-        motifs.set(motif, (motifs.get(motif) ?? 0) + 1);
+        const known = motifs.get(motif) ?? { count: 0, games: new Set() };
+        motifs.set(motif, { count: known.count + 1, games: known.games.add(review) });
       }
     }
     if (hadWin && score !== null) {
@@ -241,7 +242,7 @@ export function collect(games: Mine[], run = games): Stats {
     phaseAccuracy,
     clock,
     thinking,
-    motifs: [...motifs].map(([motif, n]) => ({ motif, count: n })).sort((a, b) => Number(a.motif === 'other') - Number(b.motif === 'other') || b.count - a.count),
+    motifs: [...motifs].map(([motif, { count, games }]) => ({ motif, count, games: games.size })).sort((a, b) => Number(a.motif === 'other') - Number(b.motif === 'other') || b.count - a.count),
     winning,
     flagged,
     openings: [...openings.values()].sort((a, b) => b.games - a.games).slice(0, 6),

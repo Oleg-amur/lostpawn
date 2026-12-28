@@ -34,7 +34,7 @@ it('collects errors of the right player only', () => {
   expect(mine(reviews, 'Tester', 'blitz')).toHaveLength(0);
   const s = collect(mine(reviews, 'Tester', 'rapid'));
   expect(s).toMatchObject({ flagged: { games: 0, notWorse: 0 } });
-  expect(s.motifs).toEqual([{ motif: 'forked', count: 1 }]);
+  expect(s.motifs).toEqual([{ motif: 'forked', count: 1, games: 1 }]);
   expect(s.phases[0]).toMatchObject({ moves: 7, errors: 1 });
   // 9:20 → 9:01 is 19 seconds of thought, with most of the clock left.
   expect(s.thinking[2].errors).toBe(1);
@@ -54,8 +54,9 @@ it('compares halves by mistakes per 100 moves, so that long games do not look wo
 });
 
 it('compares only games in a row, not those picked for a review', () => {
-  const played = Array.from({ length: 14 }, (_, i) => ({ ...club('w').game, id: `g${i}`, date: `2026-12-${10 + i}` }));
-  const reviewed = (skip: number[]) => played.filter((_, i) => !skip.includes(i)).map((game) => ({ review: { ...club('w'), game }, side: 'w' as const, score: null }));
+  const one = club('w');
+  const played = Array.from({ length: 14 }, (_, i) => ({ ...one.game, id: `g${i}`, date: `2026-12-${10 + i}` }));
+  const reviewed = (skip: number[]) => played.filter((_, i) => !skip.includes(i)).map((game) => ({ review: { ...one, game }, side: 'w' as const, score: null }));
   const ids = (skip: number[]) => lastRun(played, reviewed(skip)).run.map((g) => g.review.game.id);
   expect(ids([])).toHaveLength(14);
   // The newest one is not reviewed yet, number 2 is missing: ten in a row are left.
