@@ -79,8 +79,6 @@ export function endingOf(g: Game): Ending {
 
 export type Tally = { won: number; drawn: number; lost: number };
 export const total = (x: Tally) => x.won + x.drawn + x.lost;
-/** Share of points, draws counting half. */
-export const share = (x: Tally) => (total(x) ? ((x.won + x.drawn / 2) / total(x)) * 100 : 0);
 
 export type Results = {
   all: Tally;

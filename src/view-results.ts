@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import { share, tally, total, type Tally } from './results';
+import { tally, total, type Tally } from './results';
 import type { Stats } from './stats';
 import type { Color, Game } from './types';
 import { fold, h } from './ui';
@@ -53,7 +53,7 @@ export function resultsSection(games: Game[], sideOf: (g: Game) => Color | null,
         ...(['w', 'b'] as const).map((c) => {
           const x = r.byColor[c];
           return total(x)
-            ? h('div', { class: 'side' }, h('span', {}, c === 'w' ? t.results.asWhite : t.results.asBlack), bar(x, true), h('small', {}, t.results.points(percent(share(x)))))
+            ? h('div', { class: 'side' }, h('b', {}, c === 'w' ? t.results.asWhite : t.results.asBlack), h('small', {}, t.stats.games(total(x))), bar(x, true), h('div', { class: 'key' }, ...KINDS.map((k) => h('div', {}, h('i', { class: k }), h('b', {}, percent((x[k] / total(x)) * 100)), h('span', {}, t.results[k])))))
             : null;
         }),
         r.ratings.length ? h('h3', {}, t.results.rating) : null,

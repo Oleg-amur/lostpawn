@@ -226,7 +226,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     );
   }
 
-  el.append(h('h1', {}, t.stats.title), filter, status, intro, coverage, focus, h('div', { class: 'totals' }, results, kinds), quality);
+  el.append(h('h1', {}, t.stats.title), filter, status, intro, coverage, h('div', { class: 'aims' }, focus, kinds), h('div', { class: 'totals' }, results), quality);
   draw();
   void fill();
   return { el, refresh: draw, destroy: () => (alive = false) };

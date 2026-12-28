@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { Batch } from '../src/batch';
 import { bookMoves, buildReview, epd, prepare, scoreAt, winWhite } from '../src/review';
 import { fromPgn, modeOf } from '../src/sources';
-import { endingOf, inPeriod, playerSide, share, since, tally } from '../src/results';
+import { endingOf, inPeriod, playerSide, since, tally } from '../src/results';
 import { afterGaps, collect, lastRun, mine, mistakeRate, openingOf, phaseOf, phasesOf } from '../src/stats';
 import type { Game, Line } from '../src/types';
 import { CLUB, OPERA } from './games';
@@ -171,7 +171,6 @@ it('counts results by ending, colour and rating', () => {
   const games = [g(9, 'Me', '1-0', 'checkmated', 1030), g(1, 'Me', '0-1', 'timeout', 1000), g(5, 'x', '1-0', 'timeout', 990), g(7, 'x', '½-½', 'agreed', 700, '60')];
   const r = tally(games, (x) => playerSide(x, 'me'));
   expect(r.all).toEqual({ won: 1, drawn: 1, lost: 2 });
-  expect(share(r.all)).toBe(37.5);
   expect(r.byColor.w).toEqual({ won: 1, drawn: 0, lost: 1 });
   expect(r.endings.find((e) => e.ending === 'time')?.tally).toEqual({ won: 0, drawn: 0, lost: 2 });
   expect(r.ratings).toEqual([{ mode: 'bullet', from: 700, to: 700 }, { mode: 'rapid', from: 1000, to: 1030 }]);

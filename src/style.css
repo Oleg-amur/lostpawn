@@ -199,16 +199,22 @@ figcaption { display: flex; align-items: center; gap: .5rem; margin-top: .75rem;
 .wdl .won, .key .won { background: var(--green); }
 .wdl .drawn, .key .drawn { background: #8a8799; }
 .wdl .lost, .key .lost { background: var(--red); }
-.key { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin-top: .75rem; }
+.key { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: .5rem 2rem; margin-top: .75rem; }
 .key div { display: grid; grid-template-columns: auto auto; column-gap: .5rem; align-items: center; justify-content: start; }
 .key i { width: .75rem; height: .75rem; border-radius: 3px; }
 .key b { font-size: 1.75rem; line-height: 1.25; font-weight: 600; }
 .key span { grid-column: 2; color: var(--muted); font-size: .875rem; }
-.side { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) 7.5rem; gap: .75rem; align-items: center; padding: .25rem 0; font-size: .9375rem; }
-.side small { text-align: right; }
+.side { display: grid; grid-template-columns: 1fr auto; gap: .375rem .75rem; align-items: baseline; padding: .5rem 0; font-size: .9375rem; }
+.side > b { font-weight: 600; }
+.side .wdl, .side .key { grid-column: 1 / -1; margin: 0; }
+.side .key b { font-size: 1.0625rem; }
 .ratings { display: grid; grid-template-columns: auto 1fr auto; gap: .25rem 1rem; font-size: .9375rem; }
 .ratings b { font-weight: 600; }
 .cols.top-aligned { align-items: start; }
+/* The card is half a page wide or the whole of it, so its own width decides. */
+.results { container-type: inline-size; }
+@container (max-width: 40rem) { .results .cols { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 23rem) { .results th, .results td { padding-right: .375rem; } .results th:not(:first-child), .results td:not(:first-child) { width: auto; } .results .key { justify-content: space-between; column-gap: .5rem; } }
 .note { font-size: .875rem; margin-top: .75rem; }
 .stats section > .muted, .bars > .muted, .brilliants > .muted { font-size: .875rem; }
 .batch { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; padding: 0; margin: .5rem 0 1rem; }
@@ -264,8 +270,10 @@ td .disc { display: inline-block; margin-right: .25rem; }
 .stats .fold summary { color: var(--text); font-weight: 600; }
 .stats .results .fold { padding: 0; margin-top: 1rem; background: none; }
 .stats .cards > .fold, .kinds .fold { margin-top: 0; padding-block: .75rem; }
-.stats > :empty, .totals > :empty { display: none; }
-.totals { display: grid; gap: 1rem; }
+.stats > :empty, .totals > :empty, .aims > :empty { display: none; }
+.aims, .totals { display: grid; gap: 1rem; }
+.aims > *, .totals > * { margin: 0 !important; min-width: 0; }
+.aims:not(:has(> :not([hidden], :empty))) { display: none; }
 .tiles { gap: 1rem; margin-top: 0; }
 .quality .tiles > div { padding: 1rem 1.25rem; border-radius: 16px; background: var(--panel); }
 .quality .phases .tiles { margin-top: .75rem; }
@@ -274,9 +282,9 @@ td .disc { display: inline-block; margin-right: .25rem; }
 @media (min-width: 861px) {
   .stats { grid-template-columns: 1fr 1fr; align-items: start; }
   .stats > * { grid-column: 1 / -1; }
-  .stats > .focus { grid-column: 1; }
+  .stats > .aims { grid-column: 1; }
   .stats > .totals { grid-column: 2; }
-  .stats > .focus[hidden] ~ .totals { grid-column: 1 / -1; }
+  .stats > .aims:not(:has(> :not([hidden], :empty))) + .totals { grid-column: 1 / -1; }
 }
 @media (max-width: 860px) {
   .tiles { grid-template-columns: 1fr 1fr; }
