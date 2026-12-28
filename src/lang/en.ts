@@ -209,6 +209,7 @@ export const en = {
     noMate: (san: string) => `After ${san} the engine finds no mate.`,
     losesNothing: (san: string) => `In the line after ${san} no material is lost.`,
     evens: (san: string, first: string, then: string) => `After ${san} nothing is lost in the end: ${first}, then ${then}.`,
+    losesLess: (san: string, n: number, end: string) => `${san} loses less: ${pawns(n)}, ${end}.`,
     stopsPawn: (san: string, end: string) => `${san} stops the pawn: ${end}.`,
     holdsPawn: (san: string) => `In the line after ${san} the pawn does not get that far.`,
     scores: (a: string, b: string) => `Evaluation: ${a} → ${b}.`,

@@ -306,6 +306,16 @@ describe('games', () => {
     expect(missed('Bxd5', 'c6', 'Bb3', 'Qxf7')).toBeUndefined();
     expect(missed('Bxd5', 'h6', 'Nxh8')).toBe('n');
   });
+  it('says what the better line still loses, also when a capture is made up for before that', () => {
+    setLang('en');
+    const fenBefore = 'r3r1k1/1ppqbpp1/p1np1n1p/8/4PP1P/2NP4/PPP4N/R1BQK2R w Q - 1 13';
+    const m = {
+      color: 'w', san: 'f5', uci: 'f4f5', cls: 'mistake', loss: 20, before: cp(0), after: cp(-300), fenBefore, fenAfter: new Chess(fenBefore).move('f5').after, best: { uci: 'd1e2', san: 'Qe2' },
+      bestLine: ['Qe2', 'd5', 'e5', 'd4', 'Ne4', 'Nxe4', 'Qxe4', 'Bxh4+', 'Kd1'], replyLine: ['d5', 'Nxd5', 'Nxd5', 'Rg1', 'Kf8', 'Rxg7', 'Kxg7'],
+    } as unknown as ReviewedMove;
+    expect(why(m)).toMatch(/Qe2 loses less: a pawn, 16\.\.\.Bxh4\+\.$/);
+    expect(proof(m).better).toEqual({ until: 8, real: true });
+  });
   it('says where a tried move leads without naming a better one', () => {
     setLang('en');
     const say = (fenBefore: string, uci: string, line: string[], v: number, loss: number, owed = 0, type: Score['type'] = 'cp') => {

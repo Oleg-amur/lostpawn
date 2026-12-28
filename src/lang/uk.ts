@@ -204,6 +204,7 @@ export const uk: Messages = {
     noMate: (san) => `Після ${san} рушій мату не знаходить.`,
     losesNothing: (san) => `У варіанті після ${san} матеріал не втрачається.`,
     evens: (san, first, then) => `Після ${san} у підсумку нічого не втрачено: ${first}, потім ${then}.`,
+    losesLess: (san, n, end) => `${san} втрачає менше: ${pawns(n)}, ${end}.`,
     stopsPawn: (san, end) => `${san} зупиняє пішака: ${end}.`,
     holdsPawn: (san) => `У варіанті після ${san} пішак так далеко не доходить.`,
     scores: (a, b) => `Оцінка: ${a} → ${b}.`,

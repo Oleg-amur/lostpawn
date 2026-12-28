@@ -139,6 +139,8 @@ function helps(m: ReviewedMove): { text: string; point: Point } | null {
   }
   if (wins) return null;
   if (loses) {
+    const { gain, line } = lineGain(m.fenBefore, m.bestLine, m.color);
+    if (gain < 0) return said(e.losesLess(san, -gain, endOf(m.fenBefore, line)), line.length, true);
     const even = evens(m, loses.line.length);
     return even && said(even.then ? e.evens(san, even.first!, even.then) : e.losesNothing(san), even.until, !!even.then);
   }
@@ -148,18 +150,26 @@ function helps(m: ReviewedMove): { text: string; point: Point } | null {
   return taken ? said(e.stopsPawn(san, endOf(m.fenBefore, m.bestLine.slice(0, taken))), taken, true) : m.bestLine.length >= theirs.at ? said(e.holdsPawn(san), theirs.at) : null;
 }
 
-/** How the better line keeps the material: the capture that upsets the balance and the one that restores it, or none for as long as the mistake takes to cost something. */
+/** How a better line that loses nothing keeps the material: the capture that upsets the balance and the one that restores it for good, or none for as long as the mistake takes to cost something. */
 function evens(m: ReviewedMove, long: number): { until: number; first?: string; then?: string } | null {
   const chess = new Chess(m.fenBefore);
-  let [sum, upset] = [0, 0];
-  for (const [i, san] of m.bestLine.entries()) {
+  let sum = 0;
+  const sums = m.bestLine.map((san) => {
     const { captured, promotion, color } = chess.move(san);
     const gain = (captured ? VALUE[captured] : 0) + (promotion ? VALUE[promotion] - 1 : 0);
-    sum += color === m.color ? gain : -gain;
+    return (sum += color === m.color ? gain : -gain);
+  });
+  // A piece that is taken back at once was never lost; the line can also stop in between.
+  const safe = (from: number) => sums.every((v, i) => i < from || v >= 0 || (sums[i + 1] ?? 0) >= 0);
+  let upset = 0;
+  for (const [i, v] of sums.entries()) {
     const until = i + 1;
-    if (sum) upset ||= until;
-    else if (upset) return { until, first: endOf(m.fenBefore, m.bestLine.slice(0, upset)), then: endOf(m.fenBefore, m.bestLine.slice(0, until)) };
-    else if (until >= long) return { until };
+    if (v) upset ||= until;
+    else {
+      if (upset && safe(i)) return { until, first: endOf(m.fenBefore, m.bestLine.slice(0, upset)), then: endOf(m.fenBefore, m.bestLine.slice(0, until)) };
+      upset = 0;
+      if (until >= long && safe(i)) return { until };
+    }
   }
   return null;
 }

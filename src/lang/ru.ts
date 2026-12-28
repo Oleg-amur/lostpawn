@@ -204,6 +204,7 @@ export const ru: Messages = {
     noMate: (san) => `После ${san} движок мата не находит.`,
     losesNothing: (san) => `В варианте после ${san} материал не теряется.`,
     evens: (san, first, then) => `После ${san} в итоге ничего не потеряно: ${first}, затем ${then}.`,
+    losesLess: (san, n, end) => `${san} теряет меньше: ${pawns(n)}, ${end}.`,
     stopsPawn: (san, end) => `${san} останавливает пешку: ${end}.`,
     holdsPawn: (san) => `В варианте после ${san} пешка так далеко не доходит.`,
     scores: (a, b) => `Оценка: ${a} → ${b}.`,
