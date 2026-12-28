@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import { parseInfo } from '../src/engine';
-import { chatPrompt, drift, explain, leadsTo, proof } from '../src/explain';
+import { chatPrompt, drift, explain, leadsTo, proof, why } from '../src/explain';
 import { movesText, reviewPgn } from '../src/export';
 import { setLang } from '../src/i18n';
 import { bestCapture, buildReview, classify, epd, findMotifs, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
@@ -250,6 +250,7 @@ describe('games', () => {
     };
     const king = move('8/R6K/5k1P/7r/8/8/8/8 b - - 2 58', 'Kg5', ['Rh1', 'Ra6+'], ['Ra5+', 'Kg4', 'Rxh5', 'Kxh5', 'Kg7', 'Kg5', 'h7'], 0, 900);
     expect(explain(king)).toMatch(/After Kg5 the opponent’s pawn gets one step from promotion: 62\.h7\./);
+    expect(explain({ ...king, best: { uci: 'h5b5', san: 'Rb5' }, bestLine: ['Rb5', 'Ra6+', 'Kf5', 'Rd6', 'Rb7+', 'Kg8', 'Rb8+', 'Kg7', 'Rb7+'] })).toContain('In the line after Rb5 the pawn does not get that far.');
     expect(proof(king).played).toEqual({ until: 8, real: true });
     // The pawn is taken there: it did not get through.
     expect(explain({ ...king, replyLine: ['Ra5+', 'Kg4', 'Rxh5', 'Kxh5'] })).not.toContain('promotion');
@@ -257,6 +258,20 @@ describe('games', () => {
     const back = move('4k1n1/8/5p2/6P1/8/2q5/3P4/4K3 w - - 0 10', 'gxf6', ['dxc3', 'fxg5'], ['Nxf6', 'dxc3'], 900, 0);
     expect(explain(back)).not.toContain('takes back');
     expect(explain({ ...back, replyLine: ['Nxf6'] })).toContain('gxf6 wins nothing: Nxf6 takes back.');
+  });
+  it('says what the better move does about the trouble', () => {
+    setLang('en');
+    const say = (fenBefore: string, san: string, best: string[], reply: string[]) => {
+      const m = new Chess(fenBefore).move(san);
+      const better = new Chess(fenBefore).move(best[0]);
+      return why({ color: m.color, san, uci: m.lan, fenBefore, fenAfter: m.after, before: cp(0), after: cp(m.color === 'w' ? -300 : 300), best: { uci: better.lan, san: best[0] }, bestLine: best, replyLine: reply, loss: 30, cls: 'blunder' } as unknown as ReviewedMove);
+    };
+    const bishop = 'r6r/ppp1kp2/2qb1np1/3p1B2/5PPp/2P1P3/PPQB3P/R3R1K1 w - - 0 18';
+    expect(say(bishop, 'g5', ['Bd3', 'h3'], ['gxf5'])).toBe('Loses the bishop: gxf5. Bd3 takes the bishop out of attack.');
+    // Moving it to another attacked square helps nothing.
+    expect(say(bishop, 'g5', ['Be6', 'fxe6'], ['gxf5'])).toBe('Loses the bishop: gxf5. Be6 was stronger.');
+    expect(say('r1bq2k1/pppp1nbp/2n3p1/8/3PP3/8/PP3PPP/RNBQK2R w KQ - 0 10', 'O-O', ['Be3', 'd5'], ['Nxd4'])).toMatch(/Be3 protects the pawn\.$/);
+    expect(say('r1b1kbnr/pppp1ppp/2q5/4p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 5', 'Nxe5', ['O-O', 'd6'], ['Qxe4+'])).toMatch(/After O-O there is no double attack Qxe4\+\.$/);
   });
   it('does not blame a capture when both lines end with the same balance', () => {
     const fenBefore = 'rnbqkb1r/pppp1ppp/5n2/4p3/4P1P1/8/PPPP1P1P/RNBQKBNR w KQkq - 0 3';

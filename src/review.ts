@@ -81,6 +81,20 @@ function captureGain(chess: Chess, take: Move | string): { gain: number; move: M
   return { gain: Math.max(0, taken - back), move };
 }
 
+/** What the side to move wins on a square; `possible` when anything can be taken there at all. */
+export function captureOn(fen: string, sq: Square): { possible: boolean; gain: number } {
+  const chess = new Chess(fen);
+  return { possible: captures(chess, sq).length > 0, gain: exchange(chess, sq) };
+}
+
+/** The same position with the other side to move. */
+export function passed(fen: string): string {
+  const parts = fen.split(' ');
+  parts[1] = parts[1] === 'w' ? 'b' : 'w';
+  parts[3] = '-';
+  return parts.join(' ');
+}
+
 /** The most profitable capture for the side to move, counting recaptures. */
 export function bestCapture(fen: string): { gain: number; move?: Move } {
   const chess = new Chess(fen);
@@ -170,10 +184,7 @@ export function threat(fenBefore: string, uci: string): { piece: PieceSymbol; sa
   const chess = new Chess(fenBefore);
   chess.move(uci);
   if (chess.inCheck()) return null;
-  const parts = chess.fen().split(' ');
-  parts[1] = parts[1] === 'w' ? 'b' : 'w';
-  parts[3] = '-';
-  const { gain, move } = bestCapture(parts.join(' '));
+  const { gain, move } = bestCapture(passed(chess.fen()));
   return move && gain > Math.max(1, bestCapture(fenBefore).gain) ? { piece: move.captured!, san: move.san, next: move.lan } : null;
 }
 
@@ -219,12 +230,9 @@ function trapped(fen: string, sq: Square): boolean {
   const piece = chess.get(sq);
   if (!piece) return false;
   // Ask what the opponent could take if it were their move now.
-  const parts = fen.split(' ');
-  parts[1] = piece.color === 'w' ? 'b' : 'w';
-  parts[3] = '-';
   let threatened: number;
   try {
-    threatened = exchange(new Chess(parts.join(' ')), sq);
+    threatened = exchange(new Chess(passed(fen)), sq);
   } catch {
     return false; // The opponent's king would be in check: not a position to ask this in.
   }

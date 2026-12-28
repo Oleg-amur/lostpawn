@@ -1,7 +1,7 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { t } from './i18n';
 import { openingName } from './openings';
-import { findMotifs, forked, forkTargets, formatScore, isError, lineGain, lineGap, mateFor, numbered, sacrifice, threat } from './review';
+import { captureOn, findMotifs, forked, forkTargets, formatScore, isError, lineGain, lineGap, mateFor, numbered, passed, sacrifice, threat } from './review';
 import type { Color, Review, ReviewedMove, Score } from './types';
 
 /** One or two sentences about a move, built from engine facts in the current language. `scored` adds the numbers. */
@@ -53,7 +53,11 @@ export function why(m: ReviewedMove, scored = false, paired = false): string {
     if (f.missedMate) parts.push(e.missedMate(f.missedMate, best));
     else if (f.missedCapture) parts.push(e.missedCapture(f.missedCapture, best), ...(takenBack(m) ? [e.takenBack(m.san, reply)] : []));
     else if (f.missedFork) parts.push(e.missedFork(best, f.missedFork.slice(0, 2)));
-    else parts.push(paired ? '' : e.stronger(best), ...(parts.length && !vague(m) ? [] : reasons(m)));
+    else {
+      const help = helps(m)?.text;
+      const why = parts.length && !vague(m) ? [] : reasons(m);
+      parts.push(...(paired ? why : help ? [...why, help] : [e.stronger(best), ...why]));
+    }
   }
   return parts.filter(Boolean).join(' ');
 }
@@ -85,6 +89,76 @@ function runners(m: ReviewedMove): { theirs: ReturnType<typeof runner>; mine: Re
   const opp: Color = m.color === 'w' ? 'b' : 'w';
   const only = (by: Color, line: string[], other: string[]) => (runner(m.fenBefore, other, by) ? null : runner(m.fenBefore, line, by));
   return { theirs: only(opp, played, m.bestLine), mine: only(m.color, m.bestLine, played) };
+}
+
+/** What the better move does about the piece that is lost after the mistake. */
+function keeps(m: ReviewedMove): string | null {
+  const e = t.explain;
+  const sq = new Chess(m.fenAfter).move(m.replyLine[0]).to;
+  const before = new Chess(m.fenBefore);
+  const piece = before.get(sq);
+  if (piece?.color !== m.color || before.inCheck()) return null;
+  const attacked = captureOn(passed(m.fenBefore), sq).gain > 0;
+  const move = before.move(m.best!.uci);
+  // A check only puts the capture off.
+  if (before.inCheck()) return null;
+  const { possible, gain } = captureOn(before.fen(), move.from === sq ? move.to : sq);
+  if (gain > 0) return null;
+  if (move.from === sq) return attacked ? e.movesAway(move.san, piece.type) : null;
+  return attacked && possible ? e.protects(move.san, piece.type) : e.safe(move.san, piece.type);
+}
+
+/** Whether the double attack that punishes the mistake is gone after the better move. */
+function escapesFork(m: ReviewedMove): boolean {
+  const chess = new Chess(m.fenBefore);
+  chess.move(m.best!.uci);
+  const { lan, to, color } = new Chess(m.fenAfter).move(m.replyLine[0]);
+  try {
+    chess.move(lan);
+  } catch {
+    return true;
+  }
+  return !forkTargets(chess.fen(), to, color).length;
+}
+
+/** What the better move does about the trouble the mistake runs into; nothing when it wins something itself, which is said elsewhere. */
+function helps(m: ReviewedMove): { text: string; point: Point } | null {
+  const e = t.explain;
+  if (!m.best || !m.replyLine.length) return null;
+  const f = findMotifs({ ...m, bestSan: m.best.san, reply: m.replyLine[0] });
+  const { wins, loses } = lineGap(m);
+  if (f.missedMate || f.missedCapture || f.missedFork) return null;
+  const { san } = m.best;
+  const said = (text: string, until = 1, real = false) => ({ text, point: point(m.bestLine, until, real) });
+  if (f.allowedMate) return said(e.noMate(san));
+  if (f.forked || f.lost) {
+    const text = f.forked ? escapesFork(m) && e.noFork(san, m.replyLine[0]) : keeps(m);
+    if (text) return said(text);
+    const next = threat(m.fenBefore, m.best.uci);
+    return next && { text: e.threatens(san, next.piece, next.san), point: answered(m.bestLine, 1, next.next) };
+  }
+  if (wins) return null;
+  if (loses) return lineGain(m.fenBefore, m.bestLine, m.color).gain === 0 && m.bestLine.length >= loses.line.length ? said(e.losesNothing(san)) : null;
+  const { theirs } = answerThreat(m) ? { theirs: null } : runners(m);
+  if (!theirs) return null;
+  const taken = pawnTaken(m, theirs.at);
+  return taken ? said(e.stopsPawn(san, endOf(m.fenBefore, m.bestLine.slice(0, taken))), taken, true) : m.bestLine.length >= theirs.at ? said(e.holdsPawn(san), theirs.at) : null;
+}
+
+/** The move of the better line that takes the pawn which gets through after the mistake. */
+function pawnTaken(m: ReviewedMove, at: number): number {
+  const played = new Chess(m.fenBefore);
+  for (const san of [m.san, ...m.replyLine].slice(0, at)) played.move(san);
+  const moves = played.history({ verbose: true });
+  let sq = moves.at(-1)!.from;
+  for (const x of moves.slice(0, -1).reverse()) if (x.to === sq && x.piece === 'p') sq = x.from;
+  const better = new Chess(m.fenBefore);
+  for (const [i, san] of m.bestLine.entries()) {
+    const x = better.move(san);
+    if (x.color === m.color && x.to === sq && x.captured === 'p') return i + 1;
+    if (x.from === sq) sq = x.to;
+  }
+  return 0;
 }
 
 /** What the opponent's best answer attacks, when the mistake loses nothing at once. */
@@ -144,11 +218,12 @@ export function proof(m: ReviewedMove): { played: Point; better: Point } {
     const taken = chess.move(line[2]);
     return taken.captured && taken.to !== answer.to && targets.includes(taken.to) ? 3 : 1;
   };
+  const help = helps(m);
   const played = mateFor(m.after, opp) || mateFor(m.after, m.color) ? all : f.lost ? 1 : f.forked ? fork(m.fenAfter, m.replyLine) : loses ? loses.line.length - 1 : theirs ? theirs.at - 1 : 1;
   const better = f.missedMate ? all : f.missedCapture ? 1 : f.missedFork ? fork(m.fenBefore, m.bestLine) : wins ? wins.line.length : mine ? mine.at : 1;
   return {
     played: theirThreat ? answered([m.san, ...m.replyLine], 2, theirThreat.next) : point([m.san, ...m.replyLine], 1 + Math.max(1, played), wrong && !!(f.lost || f.forked || loses || theirs || back)),
-    better: ownThreat ? answered(m.bestLine, 1, ownThreat.next) : point(m.bestLine, better, !!(f.missedCapture || f.missedFork || wins || mine)),
+    better: help ? help.point : ownThreat ? answered(m.bestLine, 1, ownThreat.next) : point(m.bestLine, better, !!(f.missedCapture || f.missedFork || wins || mine)),
   };
 }
 
@@ -245,6 +320,8 @@ export function leadsTo(m: { color: Color; uci: string; fenBefore: string; fenAf
 export function whyBest(m: ReviewedMove): { text: string; point: Point } | null {
   const f = findMotifs({ ...m, bestSan: m.best?.san, reply: m.replyLine[0] });
   if (mateFor(m.before, m.color) || f.missedCapture || f.missedFork || lineGap(m).wins) return null;
+  const help = helps(m);
+  if (help) return help;
   const next = threat(m.fenBefore, m.best!.uci);
   if (next) return { text: t.explain.threatens(m.best!.san, next.piece, next.san), point: answered(m.bestLine, 1, next.next) };
   const { mine } = runners(m);
