@@ -60,7 +60,7 @@ export const ru: Messages = {
     moreLoading: 'Загружаю…',
     paste: 'Вставить ссылку или PGN',
     pasteLabel: 'Ссылка или PGN',
-    pasteHint: '1. e4 e5 2. Nf3 …  или  https://www.chess.com/game/live/…',
+    pasteHint: 'PGN: 1. e4 e5 2. Nf3 …\nlichess.org/…\nchess.com/game/… + ник сверху',
     review: 'Разобрать',
     emptyMode: 'В этом режиме партий пока не видно. Попробуй показать ещё.',
     noGames: (nick) => `У ${nick} пока нет законченных партий на chess.com. Можно открыть пример или вставить PGN.`,

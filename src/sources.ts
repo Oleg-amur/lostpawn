@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { t } from './i18n';
-import type { Game } from './types';
+import type { Game, Review } from './types';
 
 const API = 'https://api.chess.com/pub/player/';
 
@@ -76,14 +76,14 @@ export function fromPgn(pgn: string): Game {
   const elo = (v?: string) => Number(v) || undefined;
   const link = known(h.Link) ?? known(h.Site);
   // Only the address of one game will do: a tournament or study page would be shared by many.
-  // Lichess ids are random letters and digits; an all-lowercase word such as /analysis is a page.
-  const url = link && /^https:\/\/(www\.)?(chess\.com\/\S*game\/\S*\d{6}|lichess\.org\/(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{8}([A-Za-z0-9]{4})?([/#?]|$))/.test(link) ? link : undefined;
+  const url = link && gameUrl(link);
   const start = h.FEN ? `:${h.FEN}` : '';
   const result = (h.Result ?? '*').replace('1/2-1/2', '½-½');
   const date = known(h.UTCDate ?? h.Date)?.replaceAll('.', '-');
+  const at = time({ pgn } as Game);
   return {
-    // The same moves can be played twice: the day and the result tell such games apart.
-    id: url ?? `pgn:${chess.history().join(' ')}:${h.White}:${h.Black}${start} @${date ?? ''} ${result}`,
+    // The same moves can be played twice: the day, the time and the result tell such games apart.
+    id: url ?? `pgn:${chess.history().join(' ')}:${h.White}:${h.Black}${start} @${date ?? ''}${at ? `T${at}` : ''} ${result}`,
     url,
     white: known(h.White) ?? t.players.white,
     black: known(h.Black) ?? t.players.black,
@@ -96,10 +96,27 @@ export function fromPgn(pgn: string): Game {
   };
 }
 
-/** A pasted game that was saved when its name had no day and result yet keeps that name. */
-export function asSaved(game: Game, saved: (id: string) => Game | undefined): Game {
-  const old = saved(game.id.replace(/ @\S* \S+$/, ''));
-  return old && old.date === game.date && old.result === game.result ? old : game;
+/** One address for a game, the one the chess.com list uses, whichever of its pages a link leads to. */
+export function gameUrl(link: string): string | undefined {
+  // Lichess ids are random letters and digits; an all-lowercase word such as /analysis is a page.
+  const lichess = /^https:\/\/(?:www\.)?lichess\.org\/(?=[a-z]*[A-Z0-9])([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?:[/#?]|$)/.exec(link);
+  if (lichess) return `https://lichess.org/${lichess[1]}`;
+  const chesscom = /^https:\/\/(?:www\.)?chess\.com\/([^?#]*\bgame\/(?:[^?#]*\/)?)(\d{6,})/.exec(link);
+  return chesscom ? `https://www.chess.com/game/${chesscom[1].includes('daily') ? 'daily' : 'live'}/${chesscom[2]}` : undefined;
+}
+
+/** What names a pasted game without an address, apart from its day, time and result. */
+const moves = (id: string) => id.replace(/ @\S* \S+$/, '');
+const time = (g: Game) => /\[UTCTime "([\d:]+)"\]/.exec(g.pgn)?.[1];
+
+/** The same game as it was saved before, perhaps under another address or an older kind of name. */
+export function asSaved(game: Game, saved: Iterable<Review>): Game {
+  const games = [...saved].map((r) => r.game);
+  const same = (g: Game) =>
+    game.id.startsWith('pgn:')
+      ? moves(g.id) === moves(game.id) && g.date === game.date && g.result === game.result && time(g) === time(game)
+      : gameUrl(g.id) === game.id;
+  return games.find((g) => g.id === game.id) ?? games.find(same) ?? game;
 }
 
 /** Accepts a PGN, a lichess link, or a chess.com link (looked up in the player's recent months). */

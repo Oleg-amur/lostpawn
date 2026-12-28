@@ -178,7 +178,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     openBtn.disabled = true;
     inputStatus.textContent = '';
     try {
-      const game = asSaved(await openInput(input.value, nick.value.trim()), (id) => reviews.get(id)?.game);
+      const game = asSaved(await openInput(input.value, nick.value.trim()), reviews.values());
       // The user may have gone elsewhere while the link was loading.
       if (!alive) return;
       draft.id = game.id;

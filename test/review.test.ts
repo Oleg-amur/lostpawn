@@ -6,7 +6,7 @@ import { movesText, reviewPgn } from '../src/export';
 import { setLang } from '../src/i18n';
 import { bestCapture, buildReview, classify, epd, findMotifs, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
 import { asSaved, formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
-import type { Line, ReviewedMove, Score } from '../src/types';
+import type { Game, Line, Review, ReviewedMove, Score } from '../src/types';
 import { CLUB, OPERA } from './games';
 
 const cp = (v: number): Score => ({ type: 'cp', v });
@@ -160,8 +160,23 @@ describe('games', () => {
     const [first, second, lost] = [paste('2026.12.01', '1-0'), paste('2026.12.02', '1-0'), paste('2026.12.01', '0-1')];
     expect(new Set([first.id, second.id, lost.id]).size).toBe(3);
     const old = { ...first, id: 'pgn:e4 e5:A:B' };
-    const saved = (id: string) => (id === old.id ? old : undefined);
+    const saved = [{ game: old }] as Review[];
     expect([first, second, lost].map((g) => asSaved(g, saved).id)).toEqual([old.id, second.id, lost.id]);
+    // Two of them on one day differ by the hour.
+    const at = (time: string) => fromPgn(`[White "A"]\n[Black "B"]\n[UTCDate "2026.12.01"]\n[UTCTime "${time}"]\n[Result "1-0"]\n\n1. e4 e5 1-0`);
+    const [noon, night] = [at('12:00:00'), at('23:00:00')];
+    expect(noon.id).not.toBe(night.id);
+    const before = [{ game: { ...noon, id: first.id } }] as Review[];
+    expect([noon, night].map((g) => asSaved(g, before).id)).toEqual([first.id, night.id]);
+  });
+  it('knows a game by any of its addresses', () => {
+    const paste = (link: string) => fromPgn(`[Link "${link}"]\n\n1. e4 e5 *`).id;
+    const live = 'https://www.chess.com/game/live/123456789';
+    for (const link of [live, `${live}?move=4`, 'https://www.chess.com/analysis/game/live/123456789?tab=review', 'https://chess.com/live/game/123456789', 'https://www.chess.com/game/123456789']) expect(paste(link)).toBe(live);
+    expect(paste('https://www.chess.com/analysis/game/daily/123456789')).toBe('https://www.chess.com/game/daily/123456789');
+    expect(paste('https://lichess.org/abcdEf12wxyz/black#7')).toBe('https://lichess.org/abcdEf12');
+    const old = { id: `${live}?move=4` } as Game;
+    expect(asSaved({ id: live } as Game, [{ game: old }] as Review[])).toBe(old);
   });
   it('knows the result of a finished position without the engine', () => {
     const p = prepare(OPERA);
@@ -291,6 +306,16 @@ describe('games', () => {
     expect(why(m)).toMatch(/After Rd7 nothing is lost in the end: 40\.\.\.Rxb2, then 42\.Rxd5\.$/);
     expect(proof(m).better).toEqual({ until: 7, real: true });
   });
+  it('says what the better line still loses, also when a capture is made up for before that', () => {
+    setLang('en');
+    const fenBefore = 'r3r1k1/1ppqbpp1/p1np1n1p/8/4PP1P/2NP4/PPP4N/R1BQK2R w Q - 1 13';
+    const m = {
+      color: 'w', san: 'f5', uci: 'f4f5', cls: 'mistake', loss: 20, before: cp(0), after: cp(-300), fenBefore, fenAfter: new Chess(fenBefore).move('f5').after, best: { uci: 'd1e2', san: 'Qe2' },
+      bestLine: ['Qe2', 'd5', 'e5', 'd4', 'Ne4', 'Nxe4', 'Qxe4', 'Bxh4+', 'Kd1'], replyLine: ['d5', 'Nxd5', 'Nxd5', 'Rg1', 'Kf8', 'Rxg7', 'Kxg7'],
+    } as unknown as ReviewedMove;
+    expect(why(m)).toMatch(/Qe2 loses less: a pawn, 16\.\.\.Bxh4\+\.$/);
+    expect(proof(m).better).toEqual({ until: 8, real: true });
+  });
   it('does not blame a capture when both lines end with the same balance', () => {
     const fenBefore = 'rnbqkb1r/pppp1ppp/5n2/4p3/4P1P1/8/PPPP1P1P/RNBQKBNR w KQkq - 0 3';
     const m = { color: 'w', san: 'Na3', uci: 'b1a3', fenBefore, fenAfter: 'rnbqkb1r/pppp1ppp/5n2/4p3/4P1P1/N7/PPPP1P1P/R1BQKBNR b KQkq - 1 3', before: cp(-160), after: cp(-480), bestSan: 'Nc3', reply: 'Nxe4', replyLine: ['Nxe4', 'd3', 'Nf6'] };
@@ -305,16 +330,6 @@ describe('games', () => {
     const missed = (...bestLine: string[]) => findMotifs({ ...m, bestLine } as unknown as Parameters<typeof findMotifs>[0]).missedCapture;
     expect(missed('Bxd5', 'c6', 'Bb3', 'Qxf7')).toBeUndefined();
     expect(missed('Bxd5', 'h6', 'Nxh8')).toBe('n');
-  });
-  it('says what the better line still loses, also when a capture is made up for before that', () => {
-    setLang('en');
-    const fenBefore = 'r3r1k1/1ppqbpp1/p1np1n1p/8/4PP1P/2NP4/PPP4N/R1BQK2R w Q - 1 13';
-    const m = {
-      color: 'w', san: 'f5', uci: 'f4f5', cls: 'mistake', loss: 20, before: cp(0), after: cp(-300), fenBefore, fenAfter: new Chess(fenBefore).move('f5').after, best: { uci: 'd1e2', san: 'Qe2' },
-      bestLine: ['Qe2', 'd5', 'e5', 'd4', 'Ne4', 'Nxe4', 'Qxe4', 'Bxh4+', 'Kd1'], replyLine: ['d5', 'Nxd5', 'Nxd5', 'Rg1', 'Kf8', 'Rxg7', 'Kxg7'],
-    } as unknown as ReviewedMove;
-    expect(why(m)).toMatch(/Qe2 loses less: a pawn, 16\.\.\.Bxh4\+\.$/);
-    expect(proof(m).better).toEqual({ until: 8, real: true });
   });
   it('says where a tried move leads without naming a better one', () => {
     setLang('en');

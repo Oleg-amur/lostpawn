@@ -60,7 +60,7 @@ export const uk: Messages = {
     moreLoading: 'Завантажую…',
     paste: 'Вставити посилання або PGN',
     pasteLabel: 'Посилання або PGN',
-    pasteHint: '1. e4 e5 2. Nf3 …  або  https://www.chess.com/game/live/…',
+    pasteHint: 'PGN: 1. e4 e5 2. Nf3 …\nlichess.org/…\nchess.com/game/… + нік угорі',
     review: 'Розібрати',
     emptyMode: 'У цьому режимі партій поки не видно. Спробуй показати ще.',
     noGames: (nick) => `У ${nick} поки немає завершених партій на chess.com. Можна відкрити приклад або вставити PGN.`,
