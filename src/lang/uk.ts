@@ -301,6 +301,7 @@ export const uk: Messages = {
     showPiece: 'Чим ходити?',
     onBoard: 'На дошці',
     reviewMove: (move) => `Розбір ${move}`,
+    after: (move) => `Після ${move}`,
     ask: {
       allowedMate: (san, by) => `Як ${rival[by]} дістануться короля після ${san}?`,
       lostPiece: (san, by) => `Що ${rival[by]} можуть забрати після ${san}?`,

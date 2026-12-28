@@ -306,6 +306,7 @@ export const en = {
     showPiece: 'Show the piece',
     onBoard: 'On the board',
     reviewMove: (move: string) => `Review ${move}`,
+    after: (move: string) => `After ${move}`,
     ask: {
       allowedMate: (san: string, by: Color) => `How does ${rival[by]} get to your king after ${san}?`,
       lostPiece: (san: string, by: Color) => `What can ${rival[by]} take after ${san}?`,

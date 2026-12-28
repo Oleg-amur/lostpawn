@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { concrete, idea, leadsTo, pointOf, proof, whyBest, why, type Point } from './explain';
+import { concrete, endOf, idea, leadsTo, pointOf, proof, whyBest, why, type Point } from './explain';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winFor } from './review';
@@ -408,6 +408,11 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
   }
 
   function mark() {
+    // While a line stands on the board the puzzle does not, and nothing asks for a move.
+    const away = shown?.at ? shown.line : undefined;
+    const title = panel.querySelector('h1');
+    if (title && now) title.textContent = away ? t.train.after(endOf(now.p.move.fenBefore, away.line.slice(0, shown!.at))) : now.p.move.color === 'w' ? t.train.white : t.train.black;
+    if (title) panel.querySelector<HTMLElement>('.feedback')!.hidden = !!away && !now!.tries.some((x) => x.uci === away.uci && x.line.length === away.line.length);
     // The way back to the puzzle takes the place of the hint: a phone has room for two buttons.
     for (const back of el.querySelectorAll<HTMLElement>('.back')) back.hidden = !shown?.at;
     for (const b of el.querySelectorAll<HTMLElement>('.hint')) b.hidden = !!shown?.at;
@@ -441,7 +446,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     panel.replaceChildren(
       h('div', { class: 'row session' }, dots(), only ? h('span', { class: 'muted' }, only.label) : null),
       open && only ? h('p', { class: 'cue' }, only.cue) : '',
-      open ? h('h1', {}, p.move.color === 'w' ? t.train.white : t.train.black) : '',
+      open ? h('h1', {}) : '',
       h('p', { class: `feedback ${kind}`, role: 'status' }, text),
       open ? asking(c) : '',
       // While looking for the move the buttons come first; with the answer the comparison does.
