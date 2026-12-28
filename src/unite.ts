@@ -31,9 +31,10 @@ export async function unite(reviews: Map<string, Review>): Promise<void> {
 
 /** Gives reviews from a file the names their games have here, and what came with them as well. */
 export function adopt(found: Review[], reviews: Map<string, Review>): void {
+  const known = new Map([...[...reviews.values()].map((r) => r.game), ...(archive?.games ?? [])].map((g) => [g.id, g]));
   for (const r of found) {
     const from = r.game.id;
-    const to = gameUrl(from) ?? asSaved(r.game, [...reviews.values()].map((x) => x.game)).id;
+    const to = gameUrl(from) ?? asSaved(r.game, known.values()).id;
     if (to === from) continue;
     rename(from, to);
     r.game = { ...r.game, id: to };

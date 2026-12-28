@@ -1,4 +1,5 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { refresh } from '../src/archive';
 import { loadProgress, today } from '../src/progress';
 import { packedSets } from '../src/sets';
 import { fromPgn } from '../src/sources';
@@ -43,4 +44,14 @@ it('knows a pasted game by its older name', () => {
   const found = [{ game }] as Review[];
   adopt(found, new Map([[old.game.id, old]]));
   expect(found[0].game.id).toBe(old.game.id);
+});
+
+it('finds the game of a restored review in the list, before it is reviewed here', async () => {
+  const pgn = '[White "Me"]\n[Black "You"]\n[Date "2026.12.01"]\n[Result "1-0"]\n\n1. e4 e5 1-0';
+  const listed = { url, pgn, end_time: 1_796_000_000, rules: 'chess', time_control: '600', white: { username: 'Me', result: 'win' }, black: { username: 'You', result: 'resigned' } };
+  vi.stubGlobal('fetch', async (at: string) => ({ ok: true, status: 200, json: async () => (at.endsWith('archives') ? { archives: ['https://api.chess.com/pub/player/me/games/2026/12'] } : { games: [listed] }) }));
+  await refresh('me');
+  const found = [{ game: fromPgn(pgn) }] as Review[];
+  adopt(found, new Map());
+  expect(found[0].game.id).toBe(url);
 });
