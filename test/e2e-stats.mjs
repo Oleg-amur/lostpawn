@@ -58,6 +58,8 @@ try {
 
   // Three rapid games exist, one of them in the older month: the batch finds it.
   await page.click('nav >> text=Statistics');
+  // The statistics have a choice of their own.
+  await page.click('.filter >> text=Rapid');
   // Results need no engine. 90 days reach into November but not into last year.
   const row = (ending) => page.locator(`[data-ending="${ending}"] td`).allTextContents();
   const lastRequest = () => requests.at(-1);
@@ -219,6 +221,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 860 });
 
   // A review saved under another address of its game moves to the one address with its puzzles, and its link opens it without the network.
+  await page.click('.filter >> text=All');
   const rows = await page.locator('.game').count();
   const trained = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => /^zevok:(progress|set:)/.test(k)).map(([k, v]) => [k, k.includes(':set:') ? JSON.parse(v).session : Object.entries(JSON.parse(v)).sort()]).sort());
   const history = await trained();
@@ -263,8 +266,8 @@ try {
   // Its time control is known from the list.
   await page.locator('.filter button', { hasText: 'Rapid' }).click();
   await page.waitForSelector('text=Based on reviewed games: 3 of 3');
-  await page.locator('.filter button', { hasText: 'All' }).click();
   await page.click('nav >> text=Games');
+  assert.equal(await page.locator('.game').count(), rows, 'the choice in the statistics is not that of the list');
   await page.locator('.paste summary').first().click();
   await page.fill('#pgn', link.replace('/game/', '/analysis/game/'));
   await page.fill('#nick', '');

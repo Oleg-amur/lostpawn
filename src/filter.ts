@@ -6,8 +6,11 @@ import { h } from './ui';
 
 export type ModeFilter = Mode | '';
 
-export const savedMode = (): ModeFilter => {
-  const m = getItem('mode') as Mode;
+/** The game list and the statistics have a choice of their own each. */
+export type ModeKey = 'mode' | 'statsMode';
+
+export const savedMode = (key: ModeKey = 'mode'): ModeFilter => {
+  const m = getItem(key) as Mode;
   return MODES.includes(m) ? m : '';
 };
 
@@ -30,16 +33,16 @@ export function periodFilter(changed: () => void) {
   return select;
 }
 
-/** One row of modes with counts. The choice is shared by the game list and the statistics. */
-export function modeFilter(modes: (Mode | undefined)[], changed: () => void) {
-  const current = savedMode();
+/** One row of modes with counts. */
+export function modeFilter(modes: (Mode | undefined)[], changed: () => void, key: ModeKey = 'mode') {
+  const current = savedMode(key);
   const option = (value: ModeFilter, label: string, count: number) =>
     h(
       'button',
       {
         'aria-pressed': String(value === current),
         onclick: () => {
-          setItem('mode', value);
+          setItem(key, value);
           changed();
         },
       },

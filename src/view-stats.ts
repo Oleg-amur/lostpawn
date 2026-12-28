@@ -84,7 +84,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
   }
 
   async function start() {
-    const mode = savedMode();
+    const mode = savedMode('statsMode');
     const from = since(savedPeriod());
     const owner = nick();
     looking = true;
@@ -119,7 +119,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       );
       return;
     }
-    const mode = savedMode();
+    const mode = savedMode('statsMode');
     // Nothing left to review in what is loaded, and nothing older to fetch: no point in offering.
     const from = since(savedPeriod());
     const left = archive.games.some((g) => !reviews.has(g.id) && inPeriod(g, from) && (!mode || modeOf(g.timeControl) === mode));
@@ -144,7 +144,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
   function draw() {
     describe(reviews);
     drawControl();
-    const mode = savedMode();
+    const mode = savedMode('statsMode');
     const from = since(savedPeriod());
     // Every known game of this player: loaded ones, plus reviewed ones that came from elsewhere.
     const known = new Map([...reviews.values()].map((r) => [r.game.id, r.game]));
@@ -155,7 +155,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       h(
         'div',
         { class: 'filters' },
-        modeFilter(played.map((g) => modeOf(g.timeControl)), draw),
+        modeFilter(played.map((g) => modeOf(g.timeControl)), draw, 'statsMode'),
         periodFilter(() => {
           draw();
           void fill();
@@ -204,7 +204,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
       aim(motif);
       actions.train(motif, games);
     };
-    const only = (modes: Mode[]) => modes.flatMap((m) => [' ', h('button', { class: 'link', onclick: () => (setItem('mode', m), draw()) }, t.modes[m])]);
+    const only = (modes: Mode[]) => modes.flatMap((m) => [' ', h('button', { class: 'link', onclick: () => (setItem('statsMode', m), draw()) }, t.modes[m])]);
     focus.replaceChildren(...focusOn(s, train, pick, actions, apartNote(s, only)));
     kinds.replaceChildren(motifs(s, pick));
     focus.hidden = kinds.hidden = false;
@@ -212,7 +212,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
     body.replaceChildren(
       tiles(s),
       phaseTiles(s),
-      trend(games, afterGaps(shown, games), actions.open, only),
+      trend(games, afterGaps(shown, games), actions.open),
       h('section', {}, brilliants(s, actions.open)),
       openings(s),
       known_
@@ -425,17 +425,19 @@ function openings(s: Stats) {
 const shortDate = (g: Mine) => formatDate(g.review.game.date, { day: 'numeric', month: 'short' });
 
 /** The line breaks and its average starts anew after a game in `gaps`: some before it are not reviewed. */
-function trend(all: Mine[], gaps: Set<string>, open: Actions['open'], only: Only) {
+function trend(all: Mine[], gaps: Set<string>, open: Actions['open']) {
   const games = all.filter((g) => g.review.game.date);
   if (games.length < 3) return '';
   // An average over blitz and rapid would show which of them was played, not how well.
-  const { modes, alike } = modesOf(games);
+  const { alike } = modesOf(games);
   const values = games.map((g) => g.review.accuracy[g.side]);
   const starts = games.map((g, i) => (!i || gaps.has(g.review.game.id) ? i : -1));
+  /** Over five games in a row, so it begins with the fifth after every gap. */
   const average = values.map((_, i) => {
     const w = values.slice(Math.max(0, i - 4, ...starts.slice(0, i + 1)), i + 1);
-    return w.reduce((a, b) => a + b, 0) / w.length;
+    return alike && w.length === 5 ? w.reduce((a, b) => a + b, 0) / 5 : undefined;
   });
+  const lined = average.some((v) => v !== undefined);
   const low = Math.min(80, Math.floor(Math.min(...values) / 10) * 10);
   const x = (i: number) => (i / (games.length - 1)) * 100;
   const y = (v: number) => 100 - ((v - low) / (100 - low)) * 100;
@@ -443,7 +445,7 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open'], only: Only
   const ticks: number[] = [];
   for (let v = 100; v >= low; v -= step) ticks.push(v);
 
-  const plot = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, ...(alike ? [svg('path', { d: average.map((v, i) => `${starts[i] < 0 ? 'L' : 'M'}${x(i)} ${y(v)}`).join('') })] : []));
+  const plot = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, ...(lined ? [svg('path', { d: average.map((v, i) => (v === undefined ? '' : `${average[i - 1] === undefined ? 'M' : 'L'}${x(i)} ${y(v)}`)).join('') })] : []));
   const cross = h('i', { class: 'cross', hidden: true });
   const chosen = h('div', { class: 'row chosen' });
   const tip = h('div', { class: 'tip', hidden: true });
@@ -461,6 +463,7 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open'], only: Only
     at = Math.max(0, Math.min(games.length - 1, i));
     const { review, side } = games[at];
     const date = formatDate(review.game.date);
+    const mean = average[at];
     cross.hidden = tip.hidden = false;
     cross.style.left = `${x(at)}%`;
     tip.style.left = `${x(at)}%`;
@@ -468,7 +471,7 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open'], only: Only
     tip.replaceChildren(
       h('b', {}, `${values[at].toFixed(1)}%`),
       h('span', {}, t.stats.against(side === 'w' ? review.game.black : review.game.white)),
-      h('small', {}, [alike && t.stats.average(average[at].toFixed(1)), date].filter(Boolean).join(', ')),
+      h('small', {}, [mean !== undefined && t.stats.average(mean.toFixed(1)), date].filter(Boolean).join(', ')),
     );
   };
   const hide = () => (cross.hidden = tip.hidden = true);
@@ -503,7 +506,7 @@ function trend(all: Mine[], gaps: Set<string>, open: Actions['open'], only: Only
     'section',
     { class: 'trend' },
     h('h3', {}, t.stats.trend),
-    h('p', { class: 'muted' }, ...(alike ? [t.stats.trendNote] : [t.stats.trendDots(!!modes.length), ...only(modes)]), alike && starts.some((i) => i > 0) && ` ${t.stats.breaks}`, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
+    h('p', { class: 'muted' }, lined ? t.stats.trendNote : t.stats.trendDots, lined && starts.some((i) => i > 0) && ` ${t.stats.breaks}`, games.length < all.length && ` ${t.stats.timeless(all.length - games.length)}`),
     area,
     h('div', { class: 'ends' }, ...[games[0], games.at(-1)!].map((g) => h('small', {}, shortDate(g)))),
     chosen,

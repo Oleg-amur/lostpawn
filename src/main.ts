@@ -288,7 +288,7 @@ function showTrain(set: TrainSet, more = false) {
 
 function showStats() {
   // The same kind of mistake in other games is another set.
-  const key = (motif: Motif) => `stats:${motif}:${savedMode()}:${savedPeriod()}`;
+  const key = (motif: Motif) => `stats:${motif}:${savedMode('statsMode')}:${savedPeriod()}`;
   const train = (motif: Motif, games: Source[]) => showTrain(openSet(key(motif)) ?? newSet(key(motif), { games, motif, from: 'stats' }));
   show(statsView(reviews, batch, { open: showReview, train, step: (motif) => stepIn(openSet(key(motif))), home: showHome }), 'stats', showStats);
 }
