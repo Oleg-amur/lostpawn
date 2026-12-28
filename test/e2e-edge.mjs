@@ -412,6 +412,8 @@ async function hint() {
   assert.equal(await page.locator('text=Hint').count(), 0, 'the hint is still given');
   await page.click('nav >> text=Statistics');
   await page.click('nav >> text=Training');
+  assert.equal(await page.locator('.search >> text=Hint').count(), 1, 'the mix of the day is another set');
+  await page.click('.also button');
   assert.equal(await page.locator('text=Hint').count(), 0, 'the hint is still given');
   // A set is about one side: after a correction it is not offered, neither in the game nor on the first page.
   await page.click('text=/open the review$/');
@@ -468,7 +470,11 @@ async function hint() {
 }
 
 try {
-  await Promise.all([closedStorage(), silentEngine(), whoseGame(), hint(), answerDuringCheck(), undated(), example(), repetition(), brokenEngine(), rareCases(), importDuringSearch(), cancelWhileTheBookLoads()]);
+  // Four at a time: every page starts several engines, and with all at once one can wait too long for its turn.
+  const left = [rareCases, repetition, hint, whoseGame, closedStorage, silentEngine, answerDuringCheck, undated, example, brokenEngine, importDuringSearch, cancelWhileTheBookLoads];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let next; (next = left.shift()); ) await next();
+  }));
   assert.deepEqual(refused.flat(), []);
   console.log('ok');
 } finally {

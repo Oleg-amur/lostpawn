@@ -251,6 +251,7 @@ export const en = {
     streak: (n: number) => `${plural(n, 'day', 'days')} of training in a row`,
     more5: (due: number, fresh: number) =>
       due && fresh ? `${due + fresh} more: ${due} to remember, ${fresh} new` : due ? `Repeat ${plural(due, 'position', 'positions')} due today` : `Practice ${plural(fresh, 'new position', 'new positions')}`,
+    elsewhere: 'This set was finished in another tab.',
     kept: (n: number, total: number) => `Remembered without help: ${n} of ${plural(total, 'returning position', 'returning positions')}.`,
     anyway: 'Train anyway',
     toGames: 'To games',

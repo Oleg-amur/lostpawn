@@ -124,6 +124,6 @@ export async function copy(text: string, done: string) {
   }
 }
 
-/** Unfinished sets besides the one offered first. */
+/** Unfinished sets besides the one offered first; a single one needs no unfolding. */
 export const alsoOpen = (sets: { name: string; go: () => void }[]) =>
-  sets.length ? h('details', { class: 'also' }, h('summary', {}, t.home.others(sets.length)), ...sets.map(({ name, go }) => h('button', { class: 'link', onclick: go }, name))) : '';
+  sets.length === 1 ? h('p', { class: 'also' }, h('button', { class: 'link', onclick: sets[0].go }, `${t.home.goOn}: ${sets[0].name}`)) : sets.length ? h('details', { class: 'also' }, h('summary', {}, t.home.others(sets.length)), ...sets.map(({ name, go }) => h('button', { class: 'link', onclick: go }, name))) : '';

@@ -118,15 +118,16 @@ try {
   await page.waitForSelector('.feedback');
   assert.equal(await page.locator('text=Hint').count(), 0);
   await page.click('nav >> text=Games');
-  await page.waitForSelector('text=You are in the middle of a set');
-  await page.waitForSelector('text=/, position 1 of/');
+  // It stands beside today's mix and does not take its place.
+  await page.waitForSelector('text=/^Today: /');
+  await page.waitForSelector('text=/^Continue: .*, position 1 of/');
   // Another set does not push it out, and neither does a reload.
   await page.locator('.game').first().click();
   await page.click('text=Retry mistakes');
   await page.click('text=Hint');
   await page.click('nav >> text=Games');
-  await page.click('text=Also unfinished: 1');
-  await page.waitForSelector('.today .also button >> text=/, position 1 of/');
+  await page.click('text=Also unfinished: 2');
+  assert.equal(await page.locator('.today .also button').count(), 2);
   await page.reload();
   await page.click('nav >> text=Statistics');
   await page.click('text=/^Continue: position 1 of/');
@@ -161,12 +162,15 @@ try {
   await tab.waitForSelector('text=/^The answer is/');
   const size = await tab.locator('.dots li').count();
   console.log('positions in the shared set:', size);
+  // The way back from a review leads to where the set stands now, not to where it was left.
+  await tab.click('text=/open the review$/');
   await page.click('.train .btn.primary >> visible=true');
+  await tab.click('.return');
   // How many there are depends on the engine; when that was the last one, the other tab has nothing to go on with.
   if (size > 1) {
     await tab.waitForSelector('.dots li.missed');
     await tab.waitForSelector('.search >> text=Show the answer');
-  } else await tab.waitForSelector('.home');
+  } else await tab.waitForSelector('.toast >> text=finished in another tab');
   await page.click('nav >> text=Statistics');
   await page.locator('.filter button', { hasText: 'All' }).click();
   await tab.close();
@@ -178,7 +182,7 @@ try {
     for (const k of keys) localStorage.removeItem(k);
   });
   await page.reload();
-  await page.waitForSelector('text=You are in the middle of a set');
+  await page.waitForSelector('.also');
   assert.deepEqual(await stored(), kept);
   assert.equal(await page.evaluate(() => localStorage.getItem('zevok:sets')), null);
   await page.click('nav >> text=Games');

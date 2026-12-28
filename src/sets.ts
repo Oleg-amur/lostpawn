@@ -37,7 +37,7 @@ export const fits = (s: TrainSet) =>
 const goesOn = (s: TrainSet) => s.nick === getItem('nick') && unfinished(s.session) && fits(s);
 
 export const openSet = (key?: string) => sets.find((s) => goesOn(s) && (!key || s.key === key));
-export const otherSets = (than: TrainSet) => sets.filter((s) => s.key !== than.key && goesOn(s));
+export const otherSets = (than?: TrainSet) => sets.filter((s) => s.key !== than?.key && goesOn(s));
 /** Whether both stand at the same place. */
 export const sameStep = (a: TrainSet, b: TrainSet) => JSON.stringify(packSession(a.session)) === JSON.stringify(packSession(b.session));
 

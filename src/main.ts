@@ -156,7 +156,11 @@ addEventListener('popstate', (e) => {
 });
 
 function showHome() {
-  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan: () => ({ ...waiting(allSources()), next: nextDay(allSources()), open: nameOf(openSet()), others: others(openSet()) }) };
+  const plan = () => {
+    const set = daily();
+    return { ...waiting(allSources()), next: nextDay(allSources()), open: nameOf(set), others: others(set) };
+  };
+  const actions = { open: openGame, add: restoreReviews, example: showExample, train: openTrain, plan };
   // Coming from a game, the list is where it was left; pressing "Games" in the list goes to its top.
   const y = inList ? 0 : listY;
   show(homeView(reviews, actions), 'home', showHome);
@@ -198,6 +202,9 @@ async function showExample() {
   }
 }
 
+/** The set of all games. */
+const DAILY = 'all';
+
 const stepIn = (set?: TrainSet) => set && stepOf(set.session).toLowerCase();
 /** What a set is about and where it stopped: "Lost a piece, position 2 of 5". */
 function nameOf(set?: TrainSet) {
@@ -206,19 +213,29 @@ function nameOf(set?: TrainSet) {
   return `${game ? `${game.white} – ${game.black}` : set.motif ? t.stats.motifs[set.motif] : t.train.anyGame}, ${stepIn(set)}`;
 }
 
-const others = (set?: TrainSet) => (set && !set.example ? otherSets(set).map((s) => ({ name: nameOf(s)!, go: () => showTrain(s) })) : []);
+const others = (set?: TrainSet) => (!set?.example ? otherSets(set).map((s) => ({ name: nameOf(s)!, go: () => showTrain(s) })) : []);
 
 /** The mistakes of one game. */
 function trainGame(r: Review, example = false) {
   const key = `game:${r.game.id}`;
   showTrain((!example && openSet(key)) || newSet(key, { games: [{ review: r, side: r.side }], from: 'review', example }));
 }
-const openTrain = () => showTrain(openSet() ?? newSet('all'));
+/** Training goes on with the mix of the day. A set begun elsewhere takes its place only when nothing waits today. */
+function daily() {
+  const { due, fresh } = waiting(allSources());
+  return openSet(DAILY) ?? (due + fresh ? undefined : openSet());
+}
+const openTrain = () => showTrain(daily() ?? newSet(DAILY));
 
 function showTrain(set: TrainSet) {
   const { games, motif, from, example, session } = set;
   const resume = () => {
-    if (example || fits(set)) showTrain(set);
+    // Another tab may have gone on with it meanwhile, or finished it.
+    loadSets();
+    const { puzzles, outcomes } = session;
+    const now = example || (puzzles.length && outcomes.length >= puzzles.length) ? set : openSet(set.key);
+    if (now) showTrain(now);
+    else if (fits(set)) unfinished(session) ? finishedElsewhere() : showTrain(set);
     else if (from === 'review') back.review();
     else openTrain();
   };
@@ -356,6 +373,11 @@ for (const r of await loadReviews()) {
 }
 await restore(getItem('nick'));
 loadSets(reviews);
+function finishedElsewhere() {
+  showHome();
+  toast(t.train.elsewhere);
+}
+
 /** Another tab may have gone on with the set on the screen: this one follows instead of answering from behind. */
 function follow() {
   loadSets();
@@ -364,7 +386,7 @@ function follow() {
   if (mine.example || mine.session.outcomes.length >= mine.session.puzzles.length) return;
   const theirs = openSet(mine.key);
   if (theirs ? sameStep(mine, theirs) : !unfinished(mine.session)) return;
-  redraw(theirs ? () => showTrain(theirs) : showHome);
+  redraw(theirs ? () => showTrain(theirs) : finishedElsewhere);
   trail[here].again = reopen!;
 }
 addEventListener('storage', (e) => e.key?.startsWith('zevok:set:') && follow());

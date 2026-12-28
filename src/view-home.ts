@@ -318,7 +318,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     return h(
       'div',
       { class: 'today' },
-      h('div', {}, h('b', {}, t.home.today(count)), h('span', { class: 'muted' }, [due ? t.home.todayMix(due, fresh) : t.home.todayNote, days > 1 && `${t.train.streak(days)}.`].filter(Boolean).join(' '))),
+      h('div', {}, h('b', {}, t.home.today(count)), h('span', { class: 'muted' }, [due ? t.home.todayMix(due, fresh) : t.home.todayNote, days > 1 && `${t.train.streak(days)}.`].filter(Boolean).join(' ')), alsoOpen(others)),
       h('button', { class: 'btn primary', onclick: train }, t.home.trainNow),
     );
   }

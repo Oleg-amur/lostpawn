@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { Board } from './board';
 import { Engine } from './engine';
-import { leadsTo, pointOf, whyBest, why } from './explain';
+import { leadsTo, pointOf, proof, whyBest, why, type Point } from './explain';
 import { formatDate, t } from './i18n';
 import type { View } from './main';
 import { byLoss, captured, finished, formatScore, isError, numbered, toSan, winFor } from './review';
@@ -336,13 +336,20 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     const chess = new Chess(c.p.move.fenBefore);
     for (const san of line.line.slice(0, shown.at)) chess.move(san);
     const last = chess.history({ verbose: true }).at(-1)!;
-    const { until, real } = point(c, line);
+    const { until, real, target: aim } = point(c, line);
+    const uci = aim?.at === shown.at ? aim.uci : undefined;
     const target = real && shown.at > 1 && shown.at === until ? { square: last.to, good: line.loss <= TOLERANCE } : undefined;
-    board!.show({ fen: chess.fen(), last: last.lan, cls: shown.at === 1 ? line.cls : undefined, point: target, locked: true });
+    board!.show({ fen: chess.fen(), last: last.lan, cls: shown.at === 1 ? line.cls : undefined, point: target, [line.loss <= TOLERANCE ? 'arrow' : 'threat']: uci, locked: true });
     mark();
   }
 
-  const point = (c: Current, x: Try) => pointOf(c.p.move.fenBefore, x.line, x.after, c.p.move.color, x.loss >= 5);
+  /** With the answer open the two moves show what their words say. */
+  function point(c: Current, x: Try): Point {
+    const { move } = c.p;
+    const told = c.state === 'open' ? undefined : x.uci === move.uci ? proof(move).played : x.uci === move.best!.uci && whyBest(move) ? proof(move).better : undefined;
+    if (told) return told.until > x.line.length ? { until: x.line.length, real: false } : told;
+    return pointOf(move.fenBefore, x.line, x.after, move.color, x.loss >= 5);
+  }
 
   /** Plays a line from the position of the puzzle up to the move that makes the point. */
   function play(c: Current, x: Try) {
