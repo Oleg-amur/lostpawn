@@ -142,6 +142,7 @@ export function statsView(reviews: Map<string, Review>, batch: Batch, actions: A
 
   function draw() {
     drawControl();
+    describe(reviews);
     const mode = savedMode();
     const from = since(savedPeriod());
     // Every known game of this player: loaded ones, plus reviewed ones that came from elsewhere.

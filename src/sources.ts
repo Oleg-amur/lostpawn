@@ -109,13 +109,11 @@ export function gameUrl(link: string): string | undefined {
 const moves = (id: string) => id.replace(/ @\S* \S+$/, '');
 const time = (g: Game) => /\[UTCTime "([\d:]+)"\]/.exec(g.pgn)?.[1];
 
-/** The same game as it was saved before, perhaps under another address or an older kind of name. */
+/** The same pasted game as it was saved before, perhaps under an older kind of name. */
 export function asSaved(game: Game, saved: Iterable<Review>): Game {
+  if (!game.id.startsWith('pgn:')) return game;
   const games = [...saved].map((r) => r.game);
-  const same = (g: Game) =>
-    game.id.startsWith('pgn:')
-      ? moves(g.id) === moves(game.id) && g.date === game.date && g.result === game.result && time(g) === time(game)
-      : gameUrl(g.id) === game.id;
+  const same = (g: Game) => moves(g.id) === moves(game.id) && g.date === game.date && g.result === game.result && time(g) === time(game);
   return games.find((g) => g.id === game.id) ?? games.find(same) ?? game;
 }
 

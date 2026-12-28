@@ -1,6 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { adopt, archive, newestGames, refresh } from '../src/archive';
-import type { Review } from '../src/types';
+import { archive, newestGames, refresh } from '../src/archive';
 
 const API = 'https://api.chess.com/pub/player';
 let answers: Record<string, () => Promise<unknown>>;
@@ -60,24 +59,4 @@ it('returns nothing when the player changes during the search', async () => {
   release();
   expect(archive?.games).toHaveLength(1);
   expect(await search).toEqual([]);
-});
-
-it('calls a game by the name of its review, also one saved under another address', async () => {
-  const url = 'https://www.chess.com/game/live/123456789';
-  answers = {
-    'carol/games/archives': months('carol', '2026/12'),
-    'carol/games/2026/12': async () => ({ games: [{ url, pgn: '1. e4', end_time: 1, rules: 'chess', time_control: '600', white: { result: 'win' }, black: {} }] }),
-  };
-  await refresh('carol');
-  const ids = () => archive!.games.map((g) => g.id);
-  expect(ids()).toEqual([url]);
-  const saved = (...names: string[]) => new Map(names.map((id) => [id, { game: { id } } as Review]));
-  adopt(saved(`${url}?move=4`));
-  expect(ids()).toEqual([`${url}?move=4`]);
-  await refresh('carol');
-  expect(ids()).toEqual([`${url}?move=4`]);
-  // Two reviews of one game: one stays.
-  const both = saved(`${url}?move=4`, url);
-  adopt(both);
-  expect([[...both.keys()], ids()]).toEqual([[url], [url]]);
 });

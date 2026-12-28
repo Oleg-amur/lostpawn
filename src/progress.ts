@@ -90,6 +90,15 @@ export function mergeProgress(more: Progress, days: number[]) {
   save(progress, Object.keys(more));
 }
 
+/** A game goes by another name now, and so do its puzzles. */
+export function renameProgress(from: string, to: string) {
+  const all = Object.entries(loadProgress());
+  const moved = all.filter(([id]) => id.startsWith(`${from}#`));
+  if (!moved.length) return;
+  save(Object.fromEntries(all.filter((e) => !moved.includes(e))), []);
+  mergeProgress(Object.fromEntries(moved.map(([id, e]) => [to + id.slice(from.length), e])), []);
+}
+
 export type Pick<T> = { due: T[]; fresh: T[]; later: T[] };
 
 /** Splits puzzles into those to repeat now, new ones, and those whose day has not come. */

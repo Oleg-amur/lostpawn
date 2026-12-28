@@ -13,6 +13,7 @@ import type { Color, Game, Review } from './types';
 import { Board } from './board';
 import { progressSaved, saveProgress, streak } from './progress';
 import { alsoOpen, badge, h, toast } from './ui';
+import { describe } from './unite';
 
 const PAGE = 50;
 
@@ -89,6 +90,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
 
   function draw() {
     if (first && !isEmpty()) layout();
+    describe(reviews);
     top.replaceChildren(unsavedNote(), todayCard());
     const all = allGames();
     const mode = savedMode();
@@ -180,7 +182,7 @@ export function homeView(reviews: Map<string, Review>, { open, add, example, tra
     try {
       // What is on this device needs neither the network nor a username.
       const url = gameUrl(input.value.trim());
-      const here = url && allGames().find((g) => g.id === url || gameUrl(g.id) === url);
+      const here = url && allGames().find((g) => g.id === url);
       const game = here || asSaved(await openInput(input.value, nick.value.trim()), reviews.values());
       // The user may have gone elsewhere while the link was loading.
       if (!alive) return;

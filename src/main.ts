@@ -2,7 +2,8 @@ import '@fontsource-variable/golos-text';
 import 'chessground/assets/chessground.base.css';
 import 'chessground/assets/chessground.cburnett.css';
 import './style.css';
-import { adopt, archive, restore } from './archive';
+import { archive, restore } from './archive';
+import { adopt, unite } from './unite';
 import { readReviews } from './backup';
 import { Batch } from './batch';
 import { analyseAll } from './engine';
@@ -175,13 +176,13 @@ function showHome() {
 
 /** Adds reviews from a backup file, keeping the deeper one where both exist. Returns how many were added. */
 async function restoreReviews(found: Review[]): Promise<number> {
+  adopt(found, reviews);
   const added = new Map<string, Review>();
   for (const r of found) {
     if (r.nodes <= (reviews.get(r.game.id)?.nodes ?? 0)) continue;
     reviews.set(r.game.id, r);
     added.set(r.game.id, r);
   }
-  adopt(reviews);
   await Promise.all([...added.values()].map(async (r) => (await saveReview(r)) && tabs.postMessage(r.game.id)));
   // Sets from the same backup can need them.
   loadSets();
@@ -431,7 +432,7 @@ for (const r of await loadReviews()) {
   if (regrade(r)) void saveReview(r);
   reviews.set(r.game.id, r);
 }
-adopt(reviews);
+await unite(reviews);
 await restore(getItem('nick'));
 loadSets(reviews);
 function finishedElsewhere() {

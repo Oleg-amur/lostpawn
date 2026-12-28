@@ -100,6 +100,22 @@ export function loadSets(from = reviews) {
   });
 }
 
+/** A game goes by another name now. Of two sets about the same thing the one used last stays. */
+export function renameSets(from: string, to: string) {
+  const name = (_: string, v: unknown) =>
+    typeof v !== 'string' ? v : v === from ? to : v.startsWith(`${from}#`) ? to + v.slice(from.length) : /^(one|game):/.test(v) && v.endsWith(`:${from}`) ? v.slice(0, -from.length) + to : v;
+  splitOld();
+  for (const s of packedSets()) {
+    const old = JSON.stringify(s);
+    const text = JSON.stringify(s, name);
+    if (text === old) continue;
+    const key = entry(JSON.parse(text));
+    if (key !== entry(s)) removeItem(entry(s));
+    const there = key !== entry(s) && getItem(key);
+    if (!there || (JSON.parse(there) as PackedSet).at < s.at) setItem(key, text);
+  }
+}
+
 /** Takes over what the reviews say now, for a set that is open and perhaps not stored. */
 export function renew({ session, example }: TrainSet) {
   if (example || !session.puzzles.every((p) => reviews.has(p.review.game.id))) return;
@@ -128,6 +144,8 @@ export function addSets(found: unknown) {
       state: current.state === 'solved' || current.state === 'shown' ? current.state : ('open' as const),
       searched: !!current.searched,
       hinted: !!current.hinted,
+      asked: !!current.asked,
+      pointed: !!current.pointed,
       turn: 0,
       by: typeof current.by === 'string' ? current.by : undefined,
     };

@@ -6,7 +6,7 @@ import { movesText, reviewPgn } from '../src/export';
 import { setLang } from '../src/i18n';
 import { bestCapture, buildReview, classify, epd, findMotifs, lineGain, prepare, reconcile, regrade, sacrifice, threat, winFor, winWhite } from '../src/review';
 import { asSaved, formatTimeControl, fromApi, fromPgn, openInput } from '../src/sources';
-import type { Game, Line, Review, ReviewedMove, Score } from '../src/types';
+import type { Line, Review, ReviewedMove, Score } from '../src/types';
 import { CLUB, OPERA } from './games';
 
 const cp = (v: number): Score => ({ type: 'cp', v });
@@ -175,8 +175,6 @@ describe('games', () => {
     for (const link of [live, `${live}?move=4`, 'https://www.chess.com/analysis/game/live/123456789?tab=review', 'https://chess.com/live/game/123456789', 'https://www.chess.com/game/123456789']) expect(paste(link)).toBe(live);
     expect(paste('https://www.chess.com/analysis/game/daily/123456789')).toBe('https://www.chess.com/game/daily/123456789');
     expect(paste('https://lichess.org/abcdEf12wxyz/black#7')).toBe('https://lichess.org/abcdEf12');
-    const old = { id: `${live}?move=4` } as Game;
-    expect(asSaved({ id: live } as Game, [{ game: old }] as Review[])).toBe(old);
   });
   it('knows the result of a finished position without the engine', () => {
     const p = prepare(OPERA);

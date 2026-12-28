@@ -218,17 +218,26 @@ try {
   assert.equal(await y(), 0);
   await page.setViewportSize({ width: 1280, height: 860 });
 
-  // A review saved under another address of its game stays one game with its review, and its link opens it without the network.
+  // A review saved under another address of its game moves to the one address with its puzzles, and its link opens it without the network.
   const rows = await page.locator('.game').count();
+  const trained = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => /^zevok:(progress|set:)/.test(k)).map(([k, v]) => [k, k.includes(':set:') ? JSON.parse(v).session : Object.entries(JSON.parse(v)).sort()]).sort());
+  const history = await trained();
   const link = await page.evaluate(() => new Promise((done) => {
     const open = indexedDB.open('zevok');
     open.onsuccess = () => {
       const store = open.result.transaction('reviews', 'readwrite').objectStore('reviews');
       store.getAll().onsuccess = (e) => {
-        const review = e.target.result[0];
+        // The newest one: its mistakes were trained. A pasted copy may lack the time control as well.
+        const review = e.target.result.find((r) => localStorage.getItem('zevok:progress').includes(r.game.id));
         const { id } = review.game;
         store.delete(id);
         review.game.id = `${id}?move=4`;
+        delete review.game.timeControl;
+        for (const [k, v] of Object.entries(localStorage)) {
+          if (!v.includes(id)) continue;
+          localStorage.removeItem(k);
+          localStorage.setItem(k.replace(id, review.game.id), v.replaceAll(id, review.game.id));
+        }
         store.put(review).onsuccess = () => done(id);
       };
     };
@@ -237,8 +246,24 @@ try {
   await page.waitForSelector('.game');
   assert.equal(await page.locator('.game').count(), rows);
   assert.equal(await page.locator('.game .acc:text("%")').count(), 5);
+  assert.deepEqual(await trained(), history);
+  // A file with another copy of that game changes neither.
+  const copy = await page.evaluate(() => new Promise((done) => {
+    const open = indexedDB.open('zevok');
+    open.onsuccess = () => {
+      open.result.transaction('reviews').objectStore('reviews').getAll().onsuccess = (e) => done(JSON.stringify({ app: 'lostpawn', version: 1, reviews: e.target.result }));
+    };
+  }));
+  await page.locator('input[type=file]').setInputFiles({ name: 'copy.json', mimeType: 'application/json', buffer: Buffer.from(copy.replaceAll(`"id":"${link}"`, `"id":"${link}?move=7"`)) });
+  await page.waitForSelector('.toast');
+  assert.equal(await page.locator('.game').count(), rows);
+  assert.deepEqual(await trained(), history);
   await page.click('nav >> text=Statistics');
   await page.waitForSelector('text=Based on reviewed games: 5 of 5');
+  // Its time control is known from the list.
+  await page.locator('.filter button', { hasText: 'Rapid' }).click();
+  await page.waitForSelector('text=Based on reviewed games: 3 of 3');
+  await page.locator('.filter button', { hasText: 'All' }).click();
   await page.click('nav >> text=Games');
   await page.locator('.paste summary').first().click();
   await page.fill('#pgn', link.replace('/game/', '/analysis/game/'));

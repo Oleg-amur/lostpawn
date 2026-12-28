@@ -71,6 +71,7 @@ export const saveReview = (r: Review): Promise<Review | undefined> =>
     () => void refused.set(r.game.id, r),
   );
 export const loadReview = (id: string): Promise<Review | undefined> => run('reviews', 'readonly', (s) => s.get(id)).catch(() => undefined);
+export const deleteReview = (id: string) => run('reviews', 'readwrite', (s) => s.delete(id)).catch(() => undefined);
 export const loadReviews = (): Promise<Review[]> => run('reviews', 'readonly', (s) => s.getAll()).catch(() => []);
 
 export const saveArchive = (a: Archive) => run('archives', 'readwrite', (s) => s.put(a)).catch(() => undefined);
