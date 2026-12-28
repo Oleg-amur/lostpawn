@@ -14,7 +14,9 @@ function game(scores: number[], result: string, side: 'w' | 'b' = 'w', terminati
     const color = i % 2 ? 'b' : 'w';
     const lost = (color === 'w' ? before - v : v - before) / 10;
     const cls: Cls = lost >= 20 ? 'blunder' : 'best';
-    return { ply: i + 1, color, before: cp(before), after: cp(v), cls, loss: Math.max(0, lost), replyLine: [], bestLine: [] };
+    // The moves themselves do not matter here, but they have to be possible.
+    const { san, before: fenBefore, after: fenAfter } = new Chess(i % 2 ? 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1' : undefined).move(i % 2 ? 'a6' : 'a3');
+    return { ply: i + 1, san, uci: i % 2 ? 'a7a6' : 'a2a3', fenBefore, fenAfter, color, before: cp(before), after: cp(v), cls, loss: Math.max(0, lost), replyLine: [], bestLine: [] };
   });
   return { game: { result, pgn: `[Termination "${termination}"]` }, side, moves } as unknown as Review;
 }
@@ -26,7 +28,7 @@ it('shows one tactic once', () => {
   const moves = ['Bxb2', 'Qb3+', 'Kh8'].map((san, i) => {
     const m = chess.move(san);
     const reply = [['Qb3+', 'Be6', 'Qxb2'], [], ['Qxb2+']][i];
-    return { ply: 32 + i, color: m.color, san, fenBefore: m.before, before: cp(0), after: cp(0), cls: i === 1 ? 'best' : 'blunder', loss: [30, 0, 40][i], replyLine: reply, bestLine: [] };
+    return { ply: 32 + i, color: m.color, san, uci: m.lan, fenBefore: m.before, fenAfter: m.after, before: cp(0), after: cp(0), cls: i === 1 ? 'best' : 'blunder', loss: [30, 0, 40][i], replyLine: reply, bestLine: [] };
   });
   const r = { game: { result: '*', pgn: '' }, side: 'b', moves } as unknown as Review;
   expect(keyMoments(r).map((m) => m.san)).toEqual(['Bxb2']);

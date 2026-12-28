@@ -1,5 +1,6 @@
 import { endingOf } from './results';
 import { Chess } from 'chess.js';
+import { concrete } from './explain';
 import { isError, lineGain, winFor } from './review';
 import type { Color, Review, ReviewedMove } from './types';
 
@@ -58,6 +59,7 @@ function turningPoint(r: Review, wins: number[], who: Color, from: number, to: n
 }
 
 const MOMENTS = 5;
+const ENOUGH = 3;
 
 type Capture = { piece: string; square: string; ply: number };
 
@@ -97,7 +99,9 @@ export function keyMoments(r: Review): ReviewedMove[] {
     if (same < 0) picked.push(m);
     else if (m === decisive) picked[same] = m;
   }
-  return picked
+  // A swing that only the evaluation shows teaches little: it is left to the list of moves when enough others explain themselves.
+  const clear = picked.filter((m) => m === decisive || !isError(m.cls) || concrete(m));
+  return (clear.length >= ENOUGH ? clear : picked)
     .sort((a, b) => worth(b) - worth(a))
     .slice(0, MOMENTS)
     .sort((a, b) => a.ply - b.ply);
