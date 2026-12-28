@@ -496,6 +496,7 @@ dialog textarea { margin: .5rem 0; }
   .review .right { contain: none; height: calc(100svh - var(--head, 0px) - var(--bar, 0px)); overflow-y: auto; padding: 0 0 .5rem; }
   /* Before the first move the page header is still in sight. */
   .review.at-summary { --side: calc(100svh - 7.5rem); --head: 3.25rem; }
+  .summary > .accuracy, .summary > .accuracy ~ :not(.row) { order: 1; }
   .game-review .right > *, .game-review .right > .coach { flex: none; order: 0; overflow: visible; }
   .game-review .right > .moves { height: 12rem; max-height: none; overflow-y: auto; }
   .train.over { grid-template-columns: minmax(0, 34rem); }
@@ -503,11 +504,13 @@ dialog textarea { margin: .5rem 0; }
 @media (max-height: 500px) and (min-aspect-ratio: 1/1) and (max-width: 700px) {
   .top { gap: .25rem; padding-inline: .5rem; }
   .logo { white-space: nowrap; font-size: 1rem; }
+  .top nav { gap: 0; }
+  .top nav button { padding-inline: .375rem; }
   .lang { width: 6.75rem; padding-inline: .25rem; }
   .controls .btn { width: 2.25rem; }
   .review > .way .btn { padding-inline: .25rem; }
-  /* Beside the board and its buttons the bar is narrow: two lines instead of a cut label. */
-  .game-review > .way .btn { flex: 1 1 0; font-size: .8125rem; line-height: 1.15; white-space: normal; }
+  /* Beside the board the bar is narrow: two lines instead of a cut label. */
+  .review > .way .btn { flex: 1 1 0; font-size: .8125rem; line-height: 1.15; white-space: normal; }
   .verdict { flex-wrap: wrap; }
   .verdict small { font-size: .75rem; }
   .try .verdict { flex-wrap: nowrap; }
