@@ -115,7 +115,11 @@ try {
   await page.locator('.line [data-at="better 1"]').click();
   await moveOnBoard('a7', 'a6');
   await page.waitForSelector('text=Your line');
-  assert.match(await page.textContent('.played'), / a6$/);
+  // The move gets a grade of its own, on the board as well.
+  await page.waitForSelector('.coach .verdict .badge', { timeout: 60_000 });
+  assert.match(await page.textContent('.coach .verdict'), /\.a6|\.\.\.a6/);
+  assert.ok(await page.locator('.cg-custom-svgs circle').count());
+  assert.ok(await page.locator('.line.mine button').count());
   await page.click('text=Back to the game');
   assert.equal(await here(), '11');
 
@@ -253,8 +257,7 @@ try {
   await page.click('[aria-label="To the start"]');
   await page.waitForTimeout(250);
   await moveOnBoard('d2', 'd4', true);
-  await page.waitForSelector('text=Your line');
-  await page.waitForTimeout(800);
+  await page.waitForSelector('.coach .verdict .badge', { timeout: 60_000 });
   await shot('flipped');
   const texts = [];
   for (const b of await page.locator('.moves button').all()) texts.push(await b.getAttribute('aria-label'));

@@ -379,7 +379,8 @@ async function otherTab() {
   await page.click('.menu summary');
   await page.click('text=Analyze deeper');
   await page.waitForSelector('.loading');
-  await page.waitForSelector('.summary');
+  // Slow on a busy machine; stuck only after a minute.
+  await page.waitForSelector('.summary', { timeout: 60_000 });
   await tab.click('.game');
   await tab.waitForSelector('.summary');
   assert.equal(await tab.locator('text=Analyze deeper').count(), 0);

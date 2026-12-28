@@ -7,10 +7,10 @@ import { t } from './i18n';
 import type { View } from './main';
 import { openingName } from './openings';
 import { endingOf } from './results';
-import { bookMoves, findMotifs, finished, formatScore, isError, numbered, toSan, winWhite } from './review';
+import { bookMoves, epd, findMotifs, finished, formatScore, isError, judgeTry, numbered, toSan, toUci, winWhite } from './review';
 import { motifOf, openingOf, phasesOf } from './stats';
 import { keyMoments, storyOf } from './story';
-import type { Cls, Color, Review, ReviewedMove, Score } from './types';
+import type { Cls, Color, Line, Review, ReviewedMove, Score } from './types';
 import { puzzlesFrom } from './view-train';
 import { badge, CLS, copy, fold, h, icon, ICONS, lineRow, LOUD, says, setEvalBar, svg, uncover } from './ui';
 
@@ -46,6 +46,9 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
   let engine: Engine | undefined;
   let request = 0;
   let drawn = false;
+  /** Side lines: finished searches and graded moves, by the moves that lead there. */
+  const searched = new Map<string, Line[]>();
+  const tried = new Map<string, ReviewedMove>();
   /** On the way through the moments a mistake is shown from the position where it was made; stepping through the game shows the move. */
   let guided = true;
 
@@ -211,8 +214,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
       fen: m.fenAfter,
       last: m.uci,
       cls: m.cls,
-      // An arrow to a square that is taken by now would say nothing.
-      arrow: better && m.best!.uci.slice(2, 4) !== m.uci.slice(2, 4) ? m.best!.uci : undefined,
+      // The same piece to the same square is a promotion to another piece: an arrow would say nothing.
+      arrow: better && m.best!.uci.slice(0, 4) !== m.uci.slice(0, 4) ? m.best!.uci : undefined,
       ghost: moved ? new Chess(m.fenBefore).get(m.uci.slice(0, 2) as Square)?.type : undefined,
       threat: reply,
     });
@@ -271,56 +274,88 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     );
   }
 
-  /** Engine line whose moves can be clicked to see them on the board. */
-  function line(label: string, base: number, sans: string[]) {
-    return h(
-      'div',
-      { class: 'line' },
-      h('small', {}, label),
-      ...sans.map((san, i) => h('button', { onclick: () => explore(base, sans.slice(0, i + 1)) }, san)),
-    );
-  }
-
+  /** A move tried on the board gets a grade like the moves of the game, so the position before it is searched as well. */
   function renderVariation(v: Variation) {
     const chess = play(v);
     const fen = chess.fen();
-    const last = chess.history({ verbose: true }).at(-1)!.lan;
-    board.show({ fen, last });
-    const score = h('span', { class: 'score' }, '…');
-    const next = h('div', { class: 'line' });
-    coach.replaceChildren(says('calm', h('div', { class: 'verdict' }, h('b', {}, t.game.line), score), h('p', { class: 'played' }, v.sans.join(' '))), next);
-    way.replaceChildren(h('button', { class: 'btn primary', onclick: () => go(ply, guided) }, t.game.back));
-    const over = finished(chess);
-    if (over) {
-      score.textContent = formatScore(over);
-      setEvalBar(bar, over, flipped);
-      return;
-    }
+    const line = chess.history({ verbose: true });
+    const move = line.at(-1)!;
     const id = request;
-    const used = (engine ??= new Engine());
-    const uci = chess.history({ verbose: true }).map((m) => m.lan);
-    used
-      .analyse({ startFen: r.startFen, moves: uci, blackToMove: chess.turn() === 'b' }, LIVE_NODES, ([best]) => {
-        if (id !== request) {
-          // A newer position is waiting in the queue.
-          used.stop();
-          return;
-        }
-        score.textContent = formatScore(best.score);
-        setEvalBar(bar, best.score, flipped);
-        board.show({ fen, last, arrow: best.pv[0] });
-        next.replaceChildren(...line(t.game.next, v.base, toSan(fen, best.pv)).childNodes);
-        next.querySelectorAll('button').forEach((b, i) => {
-          b.replaceWith(h('button', { onclick: () => explore(v.base, [...v.sans, ...toSan(fen, best.pv).slice(0, i + 1)]) }, b.textContent));
-        });
-      })
-      .catch((e: Error) => {
-        // A failed engine never recovers; the next line gets a new one.
-        used.dispose();
-        if (engine === used) engine = undefined;
-        if (id === request) score.textContent = e.message;
+    const key = (n: number) => line.slice(0, n).map((m) => m.lan).join(' ');
+    const n = line.length;
+    /** The game itself was searched already. */
+    const known = (k: number): Line[] | undefined => {
+      const m = k === v.base ? r.moves[k] : undefined;
+      if (!m?.best) return searched.get(key(k));
+      return [{ score: m.before, pv: toUci(m.fenBefore, m.bestLine), depth: 0 }, ...(m.alt ? [{ score: m.alt, pv: [], depth: 0 }] : [])];
+    };
+
+    const draw = (now?: Line, m = tried.get(key(n))) => {
+      const score = now && formatScore(now.score);
+      const next = now ? toSan(fen, now.pv) : [];
+      if (now) setEvalBar(bar, now.score, flipped);
+      board.show({ fen, last: move.lan, cls: m?.cls, arrow: now?.pv[0] });
+      const better = m && hasBetter(m) ? m.bestLine.slice(0, 6) : [];
+      const before = v.sans.slice(0, -1);
+      coach.replaceChildren(
+        says(
+          !m ? 'calm' : isError(m.cls) ? 'sad' : ['brilliant', 'great', 'best'].includes(m.cls) ? 'glad' : 'calm',
+          h(
+            'div',
+            { class: 'verdict' },
+            m ? badge(m.cls, false) : null,
+            h('b', {}, numbered({ fenBefore: move.before, color: move.color, san: move.san })),
+            m ? h('span', { class: 'cls', style: `--c:${CLS[m.cls].color}` }, t.cls[m.cls]) : null,
+            h('span', { class: 'score' }, score ?? '…'),
+          ),
+          h('p', {}, m ? explain(m, false) : t.game.checking),
+        ),
+        // The way here: every move of it can be returned to.
+        before.length ? links(t.game.line, before, (i) => explore(v.base, v.sans.slice(0, i + 1)), 'mine') : '',
+        better.length ? links(t.game.better, better, (i) => explore(v.base, [...before, ...better.slice(0, i + 1)])) : '',
+        next.length ? links(t.game.next, next, (i) => explore(v.base, [...v.sans, ...next.slice(0, i + 1)])) : '',
+      );
+    };
+    way.replaceChildren(h('button', { class: 'btn primary', onclick: () => go(ply, guided) }, t.game.back));
+
+    /** Searches the position after `k` moves unless that is known. Nothing when another position is on the board by then. */
+    const search = async (used: Engine, k: number, onUpdate?: (l: Line) => void) => {
+      const done = known(k);
+      if (done) return done;
+      const lines = await used.analyse({ startFen: r.startFen, moves: line.slice(0, k).map((m) => m.lan), blackToMove: (chess.turn() === 'b') === ((n - k) % 2 === 0) }, LIVE_NODES, ([best]) => {
+        // A newer position is waiting in the queue.
+        if (id !== request) used.stop();
+        else onUpdate?.(best);
       });
+      if (id !== request) return;
+      searched.set(key(k), lines);
+      return lines;
+    };
+
+    const over = finished(chess);
+    if (over) searched.set(key(n), [{ score: over, pv: [], depth: 0 }]);
+    draw(known(n)?.[0]);
+    if (tried.has(key(n))) return;
+    const used = (engine ??= new Engine());
+    void (async () => {
+      const next = await search(used, n, draw);
+      const lines = next && (await search(used, n - 1));
+      const book = lines && (await actions.book().catch(() => ({}) as Record<string, string>));
+      if (!book || id !== request) return;
+      const inBook = book[epd(move.before)] !== undefined || n === 1 ? book[epd(move.after)] : undefined;
+      tried.set(key(n), judgeTry(move, n, lines, next, tried.get(key(n - 1)) ?? (n - 1 === v.base ? r.moves[n - 2] : undefined), inBook));
+      draw(next[0]);
+    })().catch((e: Error) => {
+      // A failed engine never recovers; the next line gets a new one.
+      used.dispose();
+      if (engine === used) engine = undefined;
+      if (id === request) coach.querySelector('.bubble p')!.textContent = e.message;
+    });
   }
+
+  /** Moves in a row; each leads to the position after it. */
+  const links = (label: string, sans: string[], show: (i: number) => void, cls = '') =>
+    h('div', { class: `line ${cls}` }, h('small', {}, label), h('span', { class: 'sans' }, ...sans.map((san, i) => h('button', { onclick: () => show(i) }, san))));
 
   /** Score, how it ended and who stood better: a loss on time looks different from a lost position. */
   function outcome() {
