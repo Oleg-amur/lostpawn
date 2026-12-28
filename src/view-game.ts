@@ -14,7 +14,7 @@ import type { Cls, Color, Review, ReviewedMove, Score } from './types';
 import { puzzlesFrom } from './view-train';
 import { badge, CLS, copy, fold, h, lineRow, LOUD, uncover, setEvalBar, svg } from './ui';
 
-type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void; /** Where an unfinished set about this game stopped. */ step: () => string | undefined; example: boolean   /** Where the review was opened from in the middle of something. */
+type Actions = { book: () => Promise<Record<string, string>>; deeper?: () => void; changed: () => void; moved: (ply: number) => void; train: () => void; /** One position to try before the walk through the moments. */ guess: () => void; /** Where an unfinished set about this game stopped. */ step: () => string | undefined; example: boolean   /** Where the review was opened from in the middle of something. */
   back?: { label: () => string; go: () => void };
 };
 
@@ -243,13 +243,11 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
     const next = moments.find((m) => m.ply > ply);
     const [label, act]: [string, () => void] = next ? [t.game.nextMoment, () => nextMoment(1)] : at >= 0 && mistakes() ? [retry(), actions.train] : [t.game.toSummary, () => go(0)];
     const on = () => h('button', { class: `btn advance${at < 0 ? '' : ' primary'}`, onclick: act }, label);
-    way.replaceChildren(on());
-    return h(
-      'div',
-      { class: 'row' },
-      on(),
-      !next && at >= 0 && mistakes() ? h('button', { class: 'btn', onclick: () => go(0) }, t.game.toSummary) : null,
-    );
+    const out = () => (act === actions.train || next ? h('button', { class: 'btn', onclick: () => go(0) }, t.game.toSummary) : null);
+    // On a phone this bar is all that is in sight, so it also holds the way out.
+    const back = actions.back && h('button', { class: 'btn out', onclick: actions.back.go }, actions.back.label());
+    way.replaceChildren(...[back ?? out(), on()].filter((b) => !!b));
+    return h('div', { class: 'row' }, on(), out());
   }
 
   /** A line that plays on the board: first only as far as the point, the rest on request. */
@@ -455,7 +453,8 @@ export function gameView(r: Review, startPly: number, actions: Actions): View {
         'div',
         { class: 'row' },
         moments.length ? walk() : null,
-        mistakes() ? h('button', { class: 'btn', onclick: actions.train }, retry()) : null,
+        // The set of all mistakes is offered after the walk; one that was begun goes on from here.
+        !mistakes() ? null : actions.step() || !moments.length ? h('button', { class: 'btn', onclick: actions.train }, retry()) : h('button', { class: 'btn', onclick: actions.guess }, t.game.guess),
       ),
       momentRows(),
       fold('review', t.game.details, h(

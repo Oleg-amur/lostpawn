@@ -186,6 +186,8 @@ type Options = {
   /** The user asked for exactly these mistakes, so they are shown even when their day has not come. */
   chosen?: boolean;
   only?: { label: string; /** What to look for. */ cue: string; test: (m: ReviewedMove) => boolean };
+  /** Where the last answer leads, instead of the results. */
+  then?: { label: string; go: () => void };
   /** Back to where this training was started from. */
   back?: () => void;
   from?: 'review' | 'stats';
@@ -199,7 +201,7 @@ type Options = {
   others: () => { name: string; go: () => void }[];
 };
 
-export function trainView(sources: Source[], session: Session, { openReview, home, chosen = false, only, back, from, example, done, changed, others }: Options): View {
+export function trainView(sources: Source[], session: Session, { openReview, home, chosen = false, only, then, back, from, example, done, changed, others }: Options): View {
   const all = puzzlesFrom(sources).filter((p) => !only || only.test(p.move));
   if (!all.length) {
     return {
@@ -415,7 +417,8 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       toStart(c);
     };
     const btn = (label: string, onclick: () => void, kind = '') => h('button', { class: `btn ${kind}`, onclick }, label);
-    const goOn = () => btn(t.train.next, () => leave(c), 'primary advance');
+    const last = then && session.outcomes.length + 1 >= session.puzzles.length;
+    const goOn = () => btn(last ? then.label : t.train.next, () => leave(c), 'primary advance');
     const search = () => [
       c.hinted || c.wrong > 1 ? null : btn(t.train.hint, () => hint(c), 'hint'),
       btn(t.train.show, () => reveal(c)),
@@ -433,7 +436,7 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       open ? h('div', { class: 'row search' }, ...search()) : '',
       c.tries.length ? h('div', { class: 'tries' }, ...c.tries.map((x) => card(c, x, text))) : '',
       open ? '' : h('div', { class: 'row' }, goOn(), btn(t.train.another, again, 'again'), c.searched ? null : btn(t.train.more, () => void more(c))),
-      h('button', { class: 'link', onclick: () => openReview(p.review, p.move.ply, () => t.train.backTo(step())) }, t.train.open(game.white, game.black)),
+      h('button', { class: 'link', onclick: () => (open && peek(c), openReview(p.review, p.move.ply, () => (session.puzzles.length > 1 ? t.train.backTo(step()) : t.train.toPuzzle))) }, open ? t.train.seeAnswer : t.train.open(game.white, game.black)),
       alsoOpen(others()),
     );
     mark();
@@ -470,6 +473,10 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
   function leave(c: Current) {
     session.current = undefined;
     session.outcomes.push(c.state === 'shown' ? 'missed' : c.wrong || c.hinted ? 'helped' : 'clean');
+    if (then && session.outcomes.length >= session.puzzles.length) {
+      changed();
+      return then.go();
+    }
     next();
   }
 
@@ -490,6 +497,12 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     c.hinted = true;
     draw(c, t.train.hinted);
     toStart(c);
+  }
+
+  /** The review shows the answer, so what is solved after it is solved with help. */
+  function peek(c: Current) {
+    c.hinted = true;
+    changed();
   }
 
   function reveal(c: Current) {
@@ -588,8 +601,14 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
     const moments = new Set(keyMoments(review));
     const seen = all.filter((p) => moments.has(p.move));
     const decisive = storyOf(review)?.move;
-    const main = seen.find((p) => p.move === decisive) ?? [...seen].sort((a, b) => b.move.loss - a.move.loss)[0];
-    return [...new Set([...(main ? [main] : []), ...seen, ...choose(true)])].slice(0, SESSION);
+    const costly = [...seen].sort((a, b) => b.move.loss - a.move.loss);
+    const main = seen.find((p) => p.move === decisive) ?? costly[0];
+    // A single position should have an answer that can be seen on the board.
+    if (then) return [[main, ...costly].find((p) => p && !whyBest(p.move)?.bare) ?? main ?? all[0]];
+    // What was solved already, perhaps right before the walk, comes last.
+    const solved = new Set(sortOut(all).later);
+    const rest = [...new Set([...(main ? [main] : []), ...seen, ...choose(true)])];
+    return [...rest.filter((p) => !solved.has(p)), ...rest.filter((p) => solved.has(p))].slice(0, SESSION);
   }
 
   if (session.puzzles.length) next();

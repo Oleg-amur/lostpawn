@@ -435,6 +435,8 @@ dialog textarea { margin: .5rem 0; }
   /* What to press next is always at the bottom of the screen. */
   .review > .way:not(:empty) { display: flex; gap: .5rem; position: sticky; bottom: 0; z-index: 100; margin: 0 -.5rem; padding: .5rem; background: var(--bg); border-top: 1px solid var(--line); }
   .review > .way .btn { flex: 1 1 auto; padding-inline: .5rem; white-space: nowrap; }
+  .review > .way .out { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .review:has(> .way .out) .return { display: none; }
   .right .advance, .right .again, .right .search { display: none; }
   .outcomes button { grid-template-columns: auto auto minmax(0, 1fr); gap: 0 .75rem; }
   .outcomes small { grid-column: 2 / -1; }
@@ -487,6 +489,8 @@ dialog textarea { margin: .5rem 0; }
   .review:has(> .way:not(:empty)) { --bar: 3.5rem; row-gap: 0; }
   .review > .way:not(:empty) { display: flex; gap: .5rem; grid-area: 2 / 2; position: static; margin: 0; padding: .5rem 0; }
   .review > .way .btn { flex: 1 1 auto; padding-inline: .5rem; white-space: nowrap; }
+  .review > .way .out { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .review:has(> .way .out) .return { display: none; }
   .right .advance, .right .again, .right .search { display: none; }
   .review .right { contain: none; height: calc(100svh - var(--head, 0px) - var(--bar, 0px)); overflow-y: auto; padding: 0 0 .5rem; }
   /* Before the first move the page header is still in sight. */
@@ -498,9 +502,11 @@ dialog textarea { margin: .5rem 0; }
 @media (max-height: 500px) and (min-aspect-ratio: 1/1) and (max-width: 700px) {
   .top { gap: .25rem; padding-inline: .5rem; }
   .logo { white-space: nowrap; font-size: 1rem; }
-  .lang { width: 6rem; padding-inline: .25rem; }
+  .lang { width: 6.75rem; padding-inline: .25rem; }
   .controls .btn { width: 2.25rem; }
   .review > .way .btn { padding-inline: .25rem; }
+  /* Beside the board and its buttons the bar is narrow: two lines instead of a cut label. */
+  .game-review > .way .btn { flex: 1 1 0; font-size: .8125rem; line-height: 1.15; white-space: normal; }
   .verdict { flex-wrap: wrap; }
   .verdict small { font-size: .75rem; }
   .try .verdict { flex-wrap: nowrap; }

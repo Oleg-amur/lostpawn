@@ -8,6 +8,7 @@ import { Batch } from './batch';
 import { analyseAll } from './engine';
 import { APP, lang, LANGS, setLang, t, type Lang } from './i18n';
 import { savedMode, savedPeriod } from './filter';
+import { keyMoments } from './story';
 import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
@@ -224,6 +225,11 @@ function trainGame(r: Review, example = false) {
   const key = `game:${r.game.id}`;
   showTrain((!example && openSet(key)) || newSet(key, { games: [{ review: r, side: r.side }], from: 'review', example }));
 }
+/** One position of a game to try before the walk through its key moments. */
+function guessFirst(r: Review, example = false) {
+  const key = `one:${r.game.id}`;
+  showTrain((!example && openSet(key)) || newSet(key, { games: [{ review: r, side: r.side }], from: 'review', example }));
+}
 /** The mix of the day was finished today: more is an offer, not a task. */
 const doneToday = () => getItem('daily') === String(today());
 
@@ -258,6 +264,7 @@ function showTrain(set: TrainSet, more = false) {
       chosen: !!games,
       only: motif && { label: t.stats.motifs[motif], cue: t.stats.habits[motif as Exclude<Motif, 'other'>], test: (m: ReviewedMove) => motifOf(m) === motif },
       from,
+      then: set.key.startsWith('one:') ? { label: t.game.keyMoments, go: () => showReview(games![0].review, keyMoments(games![0].review)[0]?.ply, example) } : undefined,
       back: from && back[from],
       example,
       done: set.key === DAILY && !more && doneToday(),
@@ -332,6 +339,7 @@ function showReview(r: Review, ply = 0, example = false, back?: { label: () => s
       example,
       moved: (to) => (ply = to),
       train: () => trainGame(r, example),
+      guess: () => guessFirst(r, example),
       step: () => (example ? undefined : stepIn(openSet(`game:${r.game.id}`))),
       back,
     }),

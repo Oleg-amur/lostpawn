@@ -124,7 +124,8 @@ try {
   await page.waitForSelector('text=/^Continue: .*, position 1 of/');
   // Another set does not push it out, and neither does a reload.
   await page.locator('.game').first().click();
-  await page.click('text=Retry mistakes');
+  while (!(await page.locator('.coach >> text=Retry mistakes').count())) await page.keyboard.press('ArrowDown');
+  await page.click('.coach >> text=Retry mistakes');
   await page.click('text=Hint');
   await page.click('nav >> text=Games');
   await page.click('text=Also unfinished: 2');

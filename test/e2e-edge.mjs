@@ -15,6 +15,12 @@ const MATE = `[White "Me"]\n[Black "${LONG}"]\n[WhiteElo "1200"]\n[BlackElo "120
 const NAMED = '[White "Other"]\n[Black "Rival"]\n[Date "2026.12.22"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0';
 const STALEMATE = '[White "Me"]\n[Black "Rival"]\n[Date "2026.12.21"]\n[Result "1/2-1/2"]\n[SetUp "1"]\n[FEN "8/k1P5/2K5/8/8/8/8/8 w - - 0 1"]\n\n1. c8=Q 1/2-1/2';
 
+/** All mistakes of a game are offered at the end of the walk through its key moments. */
+const retry = async (page) => {
+  while (!(await page.locator('.coach >> text=Retry mistakes').count())) await page.keyboard.press('ArrowDown');
+  await page.click('.coach >> text=Retry mistakes');
+};
+
 const refused = [];
 async function open(viewport = { width: 1280, height: 860 }) {
   const page = await (await browser.newContext({ locale: 'en-US', viewport })).newPage();
@@ -57,7 +63,7 @@ async function rareCases() {
   await shot('edge-summary');
 
   // Only this game's mistake; the queen is the wrong piece, the rook the right one.
-  await page.click('text=Retry mistakes');
+  await retry(page);
   await page.waitForSelector('.dots');
   assert.equal(await page.locator('.dots li').count(), 1);
   await page.waitForTimeout(700);
@@ -217,8 +223,21 @@ async function example() {
   await page.waitForSelector('text=/^Moment 4 of 5/');
   assert.match(await page.textContent('.verdict'), /Nxe6.*Miss/);
   await shot('example');
-  await page.click('.coach >> text=Next moment');
-  await page.click('.coach >> text=Retry mistakes');
+  // One position can be tried before the walk; its answer leads into the walk. A look at the review counts as help.
+  await page.click('.coach >> text=Summary');
+  await page.click('text=Guess the key move first');
+  await page.click('text=See the answer in the review');
+  await page.click('.return');
+  await page.waitForSelector('.feedback >> text=The highlighted piece');
+  await page.click('text=Show answer');
+  await page.click('.train .btn.primary >> text=Key moments');
+  await page.waitForSelector('text=/^Moment 1 of 5/');
+  // On a phone the way out stands beside the next step.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.click('.way >> text=Summary');
+  await page.waitForSelector('.summary');
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await retry(page);
   for (let n = await page.locator('.dots li').count(); n; n--) {
     await page.click('text=Show answer');
     await page.click('.train .btn.primary');
@@ -268,7 +287,7 @@ async function repetition() {
   await page.goto(`http://localhost:${port}/`);
   await paste(MATE);
   await page.waitForSelector('.summary');
-  await page.click('text=Retry mistakes');
+  await retry(page);
   const count = await page.locator('.dots li').count();
   for (let i = 0; i < count; i++) {
     await page.click('text=Show answer');
@@ -321,7 +340,7 @@ async function answerDuringCheck() {
   let release;
   const held = new Promise((r) => (release = r));
   await page.route('**/stockfish.wasm', async (r) => { await held; await r.continue(); });
-  await page.click('text=Retry mistakes');
+  await retry(page);
   await page.waitForTimeout(700);
   const box = await page.locator('cg-board').boundingBox();
   const click = (file, rank) => page.mouse.click(box.x + ((file + 0.5) * box.width) / 8, box.y + ((8.5 - rank) * box.height) / 8);
@@ -379,12 +398,12 @@ async function otherTab() {
 
   // An open review follows when another tab says whose moves they are, and training does not promise a day without games.
   await page.click('.controls button >> nth=0');
-  await page.waitForSelector('text=/^(Retry mistakes|Continue: )/');
+  await page.waitForSelector('text=/^(Guess the key move first|Continue: )/');
   await tab.click('nav >> text=Games');
   await tab.click('.game');
   await tab.selectOption('.right select', 'none');
   await page.waitForFunction(() => document.querySelector('.right select').value === 'none');
-  assert.equal(await page.locator('text=/^(Retry mistakes|Continue: )/').count(), 0);
+  assert.equal(await page.locator('text=/^(Guess the key move first|Retry mistakes|Continue: )/').count(), 0);
   await tab.click('nav >> text=Training');
   await tab.waitForSelector('text=Your mistakes will appear here');
   assert.deepEqual(errors, []);
@@ -432,7 +451,7 @@ async function whoseGame() {
   assert.match(await page.textContent('.story'), /your opponent’s move: 2\.g4/);
   await paste(STALEMATE, 2);
   await page.waitForSelector('.summary');
-  assert.equal(await page.locator('text=Retry mistakes').count(), 0);
+  assert.equal(await page.locator('text=/Retry mistakes|Guess the key move/').count(), 0);
   // A name typed but never searched still says whose side it is.
   await page.click('.logo');
   await page.fill('#nick', 'Rival');
@@ -455,12 +474,12 @@ async function hint() {
   await page.goto(`http://localhost:${port}/`);
   await paste(STALEMATE);
   await page.waitForSelector('.summary');
-  await page.click('text=Retry mistakes');
+  await retry(page);
   await page.click('text=Hint');
   await page.waitForSelector('text=The highlighted piece');
   // A look at the game and a visit to another page do not lose the place in the set.
   const step = await page.getAttribute('.dots', 'aria-label');
-  await page.click('text=/open the review$/');
+  await page.click('text=See the answer in the review');
   await page.click('.return');
   assert.equal(await page.getAttribute('.dots', 'aria-label'), step);
   assert.equal(await page.locator('text=Hint').count(), 0, 'the hint is still given');
@@ -470,7 +489,7 @@ async function hint() {
   await page.click('.also button');
   assert.equal(await page.locator('text=Hint').count(), 0, 'the hint is still given');
   // A set is about one side: after a correction it is not offered, neither in the game nor on the first page.
-  await page.click('text=/open the review$/');
+  await page.click('text=See the answer in the review');
   await page.click('.controls button >> nth=0');
   const goOn = page.locator('text=/^Continue/');
   await page.waitForSelector('.summary >> text=/^Continue: position 1 of/');
@@ -483,7 +502,7 @@ async function hint() {
   await page.locator('.game').first().click();
   await page.selectOption('.right select', 'w');
   await page.click('.summary >> text=/^Continue: position 1 of/');
-  await page.click('text=/open the review$/');
+  await page.click('text=See the answer in the review');
   await page.selectOption('.right select', 'none');
   await page.click('.return');
   await page.waitForSelector('.summary');
