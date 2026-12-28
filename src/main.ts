@@ -12,7 +12,7 @@ import { gameView } from './view-game';
 import { homeView } from './view-home';
 import { statsView } from './view-stats';
 import { setSound, soundOn } from './sound';
-import { fits, keepSet, loadSets, newSet, openSet, otherSets, sameStep, type TrainSet } from './sets';
+import { fits, keepSet, loadSets, newSet, openSet, otherSets, renew, sameStep, type TrainSet } from './sets';
 import { nextDay, stepOf, trainView, unfinished, waiting, weigh, type Source } from './view-train';
 import { buildReview, prepare, regrade } from './review';
 import { motifOf, sideOf, type Motif } from './stats';
@@ -242,6 +242,7 @@ function showTrain(set: TrainSet, more = false) {
   const resume = () => {
     // Another tab may have gone on with it meanwhile, or finished it.
     loadSets();
+    renew(set);
     const { puzzles, outcomes } = session;
     const now = example || (puzzles.length && outcomes.length >= puzzles.length) ? set : openSet(set.key);
     if (now) showTrain(now);
@@ -295,7 +296,7 @@ tabs.onmessage = async ({ data }: MessageEvent<string>) => {
   reviews.set(data, known ? Object.assign(known, r) : r);
   loadSets();
   // What is offered depends on whose moves they are and on the analysis.
-  const affected = !same && (viewing === data || (training && !training.example && !fits(training)));
+  const affected = !same && (viewing === data || (training && !training.example && (!fits(training) || training.session.puzzles.slice(training.session.outcomes.length).some((p) => p.review.game.id === data))));
   if (!affected || !reopen) return current?.refresh?.();
   const y = scrollY;
   redraw(reopen);

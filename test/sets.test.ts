@@ -1,10 +1,10 @@
 import { beforeEach, expect, it } from 'vitest';
-import { addSets, keepSet, loadSets, newSet, openSet, packedSets } from '../src/sets';
+import { addSets, keepSet, loadSets, newSet, openSet, packedSets, renew } from '../src/sets';
 import { keysOf, removeItem, setItem } from '../src/store';
 import type { Review } from '../src/types';
 import type { Puzzle } from '../src/view-train';
 
-const move = (ply: number) => ({ ply, color: 'w', san: 'a3', cls: 'blunder' });
+const move = (ply: number) => ({ ply, color: 'w', san: 'a3', cls: 'blunder', best: { uci: 'e2e4', san: 'e4' }, before: { type: 'cp', v: 0 }, bestLine: ['e4'], replyLine: [] });
 const review = (id: string) => ({ game: { id, white: 'Me', black: 'You' }, side: 'w', moves: [move(1), move(2), move(3)] }) as unknown as Review;
 const reviews = new Map(['a', 'b'].map((id) => [id, review(id)]));
 
@@ -83,4 +83,25 @@ it('brings an answered position back answered, with moves that can be played', (
   const back = openSet('answered')!.session.current!;
   expect(back).toMatchObject({ state: 'solved', wrong: 1, by: 'd2d4' });
   expect(back.tries.map((x) => x.san)).toEqual(['e4', 'd4', 'g4']);
+});
+
+it('takes over a deeper analysis and passes over what it cleared', () => {
+  const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const played = (ply: number, after: number, cls = 'blunder') => ({ ...move(ply), uci: 'g2g4', san: 'g4', cls, loss: 30, after: { type: 'cp', v: after }, fenBefore: fen, fenAfter: fen, bestLine: ['e4'], replyLine: [] });
+  const r = { ...review('d'), moves: [played(1, -300), played(2, -300), played(3, -300)] } as unknown as Review;
+  loadSets(new Map([['d', r]]));
+  const set = newSet('deep');
+  set.session.puzzles = r.moves.map((m) => ({ id: `d#${m.ply}`, review: r, move: m }) as Puzzle);
+  set.session.outcomes = ['missed'];
+  // The second position is open with the move from the game tried; nothing says yet that it is no mistake.
+  set.session.current = { p: set.session.puzzles[1], tries: [{ uci: 'g2g4', san: 'g4', cls: 'blunder', loss: 30, after: { type: 'cp', v: -300 }, line: ['g4'] }], wrong: 1, state: 'open', searched: false, hinted: false, turn: 0 };
+  Object.assign(r, { moves: [played(1, 0, 'good'), played(2, -500), played(3, 0, 'good')] });
+  renew(set);
+  expect(set.session.puzzles.map((p) => p.id)).toEqual(['d#1', 'd#2']);
+  expect(set.session.current!.tries.map((x) => x.after.v)).toEqual([-500]);
+  Object.assign(r, { moves: [played(1, 0, 'good'), played(2, 0, 'good'), played(3, -300)] });
+  set.session.puzzles.push({ id: 'd#3', review: r, move: r.moves[2] } as Puzzle);
+  renew(set);
+  expect(set.session).toMatchObject({ outcomes: ['missed'], current: undefined });
+  expect(set.session.puzzles.map((p) => p.id)).toEqual(['d#1', 'd#3']);
 });

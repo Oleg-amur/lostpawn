@@ -100,6 +100,12 @@ export function loadSets(from = reviews) {
   });
 }
 
+/** Takes over what the reviews say now, for a set that is open and perhaps not stored. */
+export function renew({ session, example }: TrainSet) {
+  if (example || !session.puzzles.every((p) => reviews.has(p.review.game.id))) return;
+  Object.assign(session, unpackSession(packSession(session), reviews));
+}
+
 const unsavedSets = () => keysOf(PREFIX).filter((k) => !isStored(k));
 export const setsSaved = () => !unsavedSets().length;
 /** Tries again to store what the browser refused. */

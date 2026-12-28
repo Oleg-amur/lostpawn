@@ -30,13 +30,15 @@ type Current = { p: Puzzle; tries: Try[]; wrong: number; state: 'open' | 'solved
 /** A review and the side whose mistakes to train. */
 export type Source = { review: Review; side: Color };
 
+/** Lost positions teach little: those where even the best move does not help are skipped. */
+const teaches = (m: ReviewedMove) => isError(m.cls) && !!m.best && winFor(m.before, m.color) >= 25;
+
 export function puzzlesFrom(sources: Source[]): Puzzle[] {
   return [...sources]
     .sort((a, b) => b.review.savedAt - a.review.savedAt)
     .flatMap(({ review, side }) =>
       review.moves
-        // Lost positions teach little: skip those where even the best move does not help.
-        .filter((m) => m.color === side && isError(m.cls) && m.best && winFor(m.before, m.color) >= 25)
+        .filter((m) => m.color === side && teaches(m))
         .map((move) => ({ review, move, id: `${review.game.id}#${move.ply}` })),
     );
 }
@@ -125,18 +127,20 @@ export function unpackSession(data: ReturnType<typeof packSession>, reviews: Map
       return [id, { id, review, move: review.moves[Number(id.slice(cut + 1)) - 1] }] as const;
     }),
   );
-  const puzzles = [...found.values()];
+  // A deeper analysis may have cleared a move that is still to come.
+  const puzzles = [...found.values()].filter(({ move }, i) => i < data.outcomes.length || teaches(move));
   const p = puzzles[data.outcomes.length];
+  const same = p?.id === data.puzzles[data.outcomes.length];
   return {
     puzzles,
     outcomes: data.outcomes,
     returned: new Set(data.returned.map((id) => found.get(id)!)),
     before: data.before && new Map(data.before.flatMap(([id, o]) => (found.has(id) ? [[found.get(id)!, o] as const] : []))),
-    current: data.current && restored({ ...data.current, p }),
+    current: data.current && same ? restored({ ...data.current, p }) : undefined,
   };
 }
 
-/** Only moves that can be played are kept, and an answered position has its answer. */
+/** Only moves that can be played are kept, graded by the review as it is now, and an answered position has its answer. */
 function restored(c: Current): Current {
   const { fenBefore, best } = c.p.move;
   c.tries = c.tries.filter(({ uci, line }) => {
@@ -147,11 +151,18 @@ function restored(c: Current): Current {
       return false;
     }
   });
+  const known = [bestTry(c.p), gameTry(c.p)];
+  c.tries = c.tries.map((x) => known.find((k) => k.uci === x.uci) ?? makeTry(c.p, x.uci, x.san, x.after, x.line.slice(1)));
   if (c.state === 'open') return c;
   add(c, bestTry(c.p));
   add(c, gameTry(c.p));
   if (c.state === 'solved' && !c.tries.some((x) => x.uci === c.by)) c.by = best!.uci;
   return c;
+}
+
+function makeTry(p: Puzzle, uci: string, san: string, after: Score, rest: string[]): Try {
+  const loss = Math.max(0, winFor(p.move.before, p.move.color) - winFor(after, p.move.color));
+  return { uci, san, cls: byLoss(loss), loss, after, line: [san, ...rest] };
 }
 
 /** Adds a move to the list, strongest first. */
@@ -451,11 +462,6 @@ export function trainView(sources: Source[], session: Session, { openReview, hom
       said.includes(meaning(c, x)) ? null : h('p', {}, meaning(c, x)),
       h('div', { class: 'line' }, lineRow(x.line, point(c, x), x.uci, (at) => go(c, x, at))),
     );
-  }
-
-  function makeTry(p: Puzzle, uci: string, san: string, after: Score, rest: string[]): Try {
-    const loss = Math.max(0, winFor(p.move.before, p.move.color) - winFor(after, p.move.color));
-    return { uci, san, cls: byLoss(loss), loss, after, line: [san, ...rest] };
   }
 
   function leave(c: Current) {
